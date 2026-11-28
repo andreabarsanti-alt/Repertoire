@@ -898,6 +898,9 @@ select.fi { cursor: pointer; }
 }
 .live-req.fresh { border-color: var(--accent); box-shadow: 0 0 0 1px rgba(61,158,140,.35); }
 .live-req.done { opacity: .5; }
+.live-req-group { flex-direction: column; align-items: stretch; gap: 0; }
+.live-req-top { display: flex; align-items: center; gap: 10px; }
+.live-req-sub { display: flex; align-items: center; gap: 10px; margin-top: 8px; padding: 6px 0 0 12px; border-top: 1px solid var(--border); }
 .live-req-main { flex: 1; min-width: 0; }
 .live-req-title { font-weight: 600; font-size: 0.95rem; overflow-wrap: anywhere; }
 .live-req-title a { color: var(--text); }
@@ -5264,7 +5267,7 @@ async function doPull(cfg) {
 // ─────────────────────────────────────────
 // App build stamp (Italian time), shown at the bottom of the header ⋯ menu so a reload can be
 // checked against the latest deploy. Bump it in every commit that changes the app.
-const APP_BUILD = '2026-11-28 18:42';
+const APP_BUILD = '2026-11-29 00:30';
 document.getElementById('app-build').textContent = 'Build ' + APP_BUILD;
 
 const UG_TYPES = ['ukulele-chords','bass-tabs','drum-tabs','power-tab','chords','tabs','tab','official','pro'];
@@ -6296,6 +6299,36 @@ async function liveDeleteReq(id) {
   if (liveReqs[id]) { delete liveReqs[id]; liveOnReqsChanged(); }
   toast('Request deleted');
 }
+// A grouped row's ✓ (free text) / ✕ / ↺: the same as liveMarkReq on each of its requests.
+async function liveMarkReqGroup(gi, status) {
+  const g = liveReqGroupsShown[gi];
+  if (!g) return;
+  const unplay = !status && g.reqs.some(r => r.status === 'played') && g.reqs[0].songId;
+  try {
+    for (const r of g.reqs) {
+      liveFresh.delete(r.id);
+      if (liveReqs[r.id]) await fbReq('PATCH', `requests/${encodeURIComponent(r.id)}`, { status: status || null });
+    }
+    if (unplay && liveInfo?.played?.[fbKey(g.reqs[0].songId)]) await liveSetPlayed(g.reqs[0].songId, false);
+  } catch (e) { toast('Failed: ' + e.message); }
+}
+// A grouped row's 🗑: deletes every request in it, after one confirm.
+async function liveDeleteReqGroup(gi) {
+  const g = liveReqGroupsShown[gi];
+  if (!g) return;
+  const r0 = g.reqs[0];
+  const what = r0.text ? `"${r0.text}"` : (db.songs.find(x => x.id === r0.songId)?.title || 'this song');
+  if (!confirm(`Delete all ${g.reqs.length} requests for ${what}? This can't be undone.`)) return;
+  let n = 0;
+  for (const r of g.reqs) {
+    try { await fbReq('DELETE', `requests/${encodeURIComponent(r.id)}`); n++; }
+    catch (e) { toast('Delete failed: ' + e.message); break; }
+    liveFresh.delete(r.id);
+    delete liveReqs[r.id];
+  }
+  liveOnReqsChanged();
+  if (n) toast(`${n} request${n > 1 ? 's' : ''} deleted`);
+}
 // closeCrdReader: closing the chord reader on a published song marks it played (Live tab and
 // audience page), only while a live is running (Now playing ● Start). Undo with its ✓.
 function liveAutoPlayed(id) {
@@ -7234,7 +7267,9 @@ setInterval(() => {
 // Requests tab (split out of the Live tab, Andrea): the request list with its own bar —
 // Requests open switch, Clear requests. Needs the Live tab's Firebase setup/sign-in first.
 const LIVE_REQ_SORT_KEY = 'rep_live_req_sort';
-function liveReqNewest() { try { return localStorage.getItem(LIVE_REQ_SORT_KEY) === 'newest'; } catch { return false; } }
+// 'top' (default, Andrea 2026-11-28: requests for the same song grouped into one row, most
+// requested first), 'oldest' or 'newest' (one row per request, by date).
+function liveReqSortMode() { try { const v = localStorage.getItem(LIVE_REQ_SORT_KEY); return v === 'oldest' || v === 'newest' ? v : 'top'; } catch { return 'top'; } }
 function liveSetReqSort(v) { try { localStorage.setItem(LIVE_REQ_SORT_KEY, v); } catch {} renderLiveLists(); }
 function renderRequestsTab() {
   const el = document.getElementById('requests-root');
@@ -7249,9 +7284,9 @@ function renderRequestsTab() {
     <div class="live-bar">
       <h3 class="live-req-h">Requests <span class="live-box-sum" id="live-req-count"></span></h3>
       ${pub ? `<label class="tune-toggle"><input type="checkbox" ${open ? 'checked' : ''} onchange="liveSetOpen(this.checked)"> Requests open</label>` : ''}
-      <select class="profile-select" onchange="liveSetReqSort(this.value)" title="Sort requests by the time they were sent">
-        <option value="oldest" ${liveReqNewest() ? '' : 'selected'}>Oldest first</option>
-        <option value="newest" ${liveReqNewest() ? 'selected' : ''}>Newest first</option>
+      <select class="profile-select" onchange="liveSetReqSort(this.value)" title="Group requests by song (most requested first), or list each one by the time it was sent">
+        ${[['top', 'Most requested'], ['oldest', 'Oldest first'], ['newest', 'Newest first']]
+          .map(([v, l]) => `<option value="${v}" ${liveReqSortMode() === v ? 'selected' : ''}>${l}</option>`).join('')}
       </select>
       <span class="live-bar-right">
         <button class="btn btn-secondary btn-sm" onclick="livePastOpen()" title="Saved live snapshots">🗂 Show past</button>
@@ -7261,6 +7296,21 @@ function renderRequestsTab() {
     <div id="live-reqs"></div>`;
   renderLiveLists();
 }
+let liveReqGroupsShown = [];   // groups on screen, so a group row's buttons can refer to them by index
+// Requests grouped by song (or by free text, ignoring case and spaces): [{reqs (oldest first), done}],
+// most requests first, ties by the earliest request.
+function liveReqGroup(reqs, done) {
+  const m = new Map();
+  reqs.forEach(r => {
+    const k = r.songId ? 's:' + r.songId : 't:' + String(r.text || '').trim().replace(/\s+/g, ' ').toLowerCase();
+    if (!m.has(k)) m.set(k, []);
+    m.get(k).push(r);
+  });
+  const first = g => Math.min(...g.map(r => r.at || 0));
+  return [...m.values()].map(g => g.sort((a, b) => (a.at || 0) - (b.at || 0)))
+    .sort((a, b) => b.length - a.length || first(a) - first(b))
+    .map(g => ({ reqs: g, done }));
+}
 function renderLiveLists() {
   const reqEl = document.getElementById('live-reqs');
   const songEl = document.getElementById('live-songs');
@@ -7268,7 +7318,8 @@ function renderLiveLists() {
   const pub = livePublished();
   const list = liveReqList();
   // Requests tab's date sort (Andrea): one choice for both lists, kept per device.
-  const dir = liveReqNewest() ? -1 : 1;
+  const mode = liveReqSortMode();
+  const dir = mode === 'newest' ? -1 : 1;
   const byDate = (a, b) => dir * ((a.at || 0) - (b.at || 0));
   const pending = list.filter(r => !r.status).sort(byDate);
   const done = list.filter(r => r.status).sort(byDate);
@@ -7296,11 +7347,45 @@ function renderLiveLists() {
       <div class="live-req-actions">${actions}${del}</div>
     </div>`;
   };
+  // Most requested (Andrea): requests for the same song (or the same free text, ignoring case)
+  // share one row with ×N and every requester listed under it; most requested first, ties by the
+  // earliest request. A lone request keeps its normal row.
+  liveReqGroupsShown = [];
+  const groupRow = (g) => {
+    if (g.reqs.length === 1) return reqRow(g.reqs[0]);
+    const gi = liveReqGroupsShown.push(g) - 1;
+    const r0 = g.reqs[0], s = r0.songId ? db.songs.find(x => x.id === r0.songId) : null;
+    const title = r0.text ? `<span class="live-free">💬 ${esc(r0.text)}</span>` : s ? songTitleLink(s) : 'Unknown song';
+    const st = g.done ? (g.reqs.every(r => r.status === 'played') ? '✓ Played' : g.reqs.every(r => r.status === 'dismissed') ? 'Dismissed' : 'Done') : '';
+    const actions = g.done
+      ? `<span class="live-req-state">${st}</span>
+         <button class="btn btn-secondary btn-sm btn-icon" onclick="liveMarkReqGroup(${gi}, null)" title="All back to pending">↺</button>`
+      : `${r0.songId ? `<button class="btn btn-primary btn-sm" onclick="liveSetPlayed('${esc(r0.songId)}', true).catch(e => toast('Failed: ' + e.message))" title="Mark the song played (settles all its requests)">✓ Played</button>`
+                     : `<button class="btn btn-primary btn-sm" onclick="liveMarkReqGroup(${gi}, 'played')" title="Mark all played or done">✓ Played</button>`}
+         <button class="btn btn-secondary btn-sm btn-icon" onclick="liveMarkReqGroup(${gi}, 'dismissed')" title="Dismiss all">✕</button>`;
+    const sub = g.reqs.map(r => `<div class="live-req-sub">
+        <div class="live-req-main">
+          <div class="live-req-who">${r.name ? `<span class="live-req-name">👤 ${esc(r.name)}</span>` : '<span class="live-req-name anon">👤 Anonymous</span>'}${liveLocBadge(r)}</div>
+          ${r.msg ? `<div class="live-req-from">“${esc(r.msg)}”</div>` : ''}
+          <div class="live-req-time">${time(r.at)}</div>
+        </div>
+        <button class="btn btn-danger btn-sm btn-icon" onclick="liveDeleteReq('${esc(r.id)}')" title="Delete this request">🗑</button>
+      </div>`).join('');
+    return `<div class="live-req live-req-group${g.done ? ' done' : ''}${g.reqs.some(r => liveFresh.has(r.id)) ? ' fresh' : ''}">
+      <div class="live-req-top">
+        <div class="live-req-main"><div class="live-req-title">${title} <span class="live-count" title="Requests">×${g.reqs.length}</span></div></div>
+        <div class="live-req-actions">${actions}
+          <button class="btn btn-danger btn-sm btn-icon" onclick="liveDeleteReqGroup(${gi})" title="Delete all ${g.reqs.length} requests">🗑</button></div>
+      </div>
+      ${sub}
+    </div>`;
+  };
+  const rows = (reqs, done) => mode === 'top' ? liveReqGroup(reqs, done).map(groupRow).join('') : reqs.map(reqRow).join('');
   if (reqEl) reqEl.innerHTML =
-    (pending.length ? pending.map(reqRow).join('')
+    (pending.length ? rows(pending, false)
                     : `<div class="empty" style="padding:24px 10px">${pub ? 'No requests waiting' : 'Publish a setlist to start taking requests'}</div>`) +
     (done.length ? `<button class="btn btn-secondary btn-sm" style="margin:6px 0 10px" onclick="liveShowDone=!liveShowDone;renderLiveLists()">${liveShowDone ? 'Hide' : 'Show'} done (${done.length})</button>` +
-                   (liveShowDone ? done.map(reqRow).join('') : '') : '');
+                   (liveShowDone ? rows(done, true) : '') : '');
   const cnt = document.getElementById('live-req-count');
   if (cnt) cnt.textContent = pending.length ? `· ${pending.length} waiting` : '';
   if (!songEl) return;
