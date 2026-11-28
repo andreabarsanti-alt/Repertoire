@@ -900,6 +900,9 @@ select.fi { cursor: pointer; }
 .live-req.done { opacity: .5; }
 .live-req-group { flex-direction: column; align-items: stretch; gap: 0; }
 .live-req-top { display: flex; align-items: center; gap: 10px; }
+.live-req-person > .live-req { margin: 8px 0 0; background: var(--surface); }
+.live-req-person > .live-req.done { opacity: .6; }
+.live-req-person.done > .live-req.done { opacity: 1; }
 .live-req-sub { display: flex; align-items: center; gap: 10px; margin-top: 8px; padding: 6px 0 0 12px; border-top: 1px solid var(--border); }
 .live-req-main { flex: 1; min-width: 0; }
 .live-req-title { font-weight: 600; font-size: 0.95rem; overflow-wrap: anywhere; }
@@ -5267,7 +5270,7 @@ async function doPull(cfg) {
 // ─────────────────────────────────────────
 // App build stamp (Italian time), shown at the bottom of the header ⋯ menu so a reload can be
 // checked against the latest deploy. Bump it in every commit that changes the app.
-const APP_BUILD = '2026-11-29 00:30';
+const APP_BUILD = '2026-11-29 00:40';
 document.getElementById('app-build').textContent = 'Build ' + APP_BUILD;
 
 const UG_TYPES = ['ukulele-chords','bass-tabs','drum-tabs','power-tab','chords','tabs','tab','official','pro'];
@@ -7268,8 +7271,9 @@ setInterval(() => {
 // Requests open switch, Clear requests. Needs the Live tab's Firebase setup/sign-in first.
 const LIVE_REQ_SORT_KEY = 'rep_live_req_sort';
 // 'top' (default, Andrea 2026-11-28: requests for the same song grouped into one row, most
-// requested first), 'oldest' or 'newest' (one row per request, by date).
-function liveReqSortMode() { try { const v = localStorage.getItem(LIVE_REQ_SORT_KEY); return v === 'oldest' || v === 'newest' ? v : 'top'; } catch { return 'top'; } }
+// requested first), 'person' (grouped by the requester's name, most requests first),
+// 'oldest' or 'newest' (one row per request, by date).
+function liveReqSortMode() { try { const v = localStorage.getItem(LIVE_REQ_SORT_KEY); return v === 'oldest' || v === 'newest' || v === 'person' ? v : 'top'; } catch { return 'top'; } }
 function liveSetReqSort(v) { try { localStorage.setItem(LIVE_REQ_SORT_KEY, v); } catch {} renderLiveLists(); }
 function renderRequestsTab() {
   const el = document.getElementById('requests-root');
@@ -7285,7 +7289,7 @@ function renderRequestsTab() {
       <h3 class="live-req-h">Requests <span class="live-box-sum" id="live-req-count"></span></h3>
       ${pub ? `<label class="tune-toggle"><input type="checkbox" ${open ? 'checked' : ''} onchange="liveSetOpen(this.checked)"> Requests open</label>` : ''}
       <select class="profile-select" onchange="liveSetReqSort(this.value)" title="Group requests by song (most requested first), or list each one by the time it was sent">
-        ${[['top', 'Most requested'], ['oldest', 'Oldest first'], ['newest', 'Newest first']]
+        ${[['top', 'Most requested'], ['person', 'By person'], ['oldest', 'Oldest first'], ['newest', 'Newest first']]
           .map(([v, l]) => `<option value="${v}" ${liveReqSortMode() === v ? 'selected' : ''}>${l}</option>`).join('')}
       </select>
       <span class="live-bar-right">
@@ -7311,6 +7315,20 @@ function liveReqGroup(reqs, done) {
     .sort((a, b) => b.length - a.length || first(a) - first(b))
     .map(g => ({ reqs: g, done }));
 }
+// Requests grouped by requester name (case/space-insensitive): [[req, …] oldest first], most
+// requests first, ties by the earliest; nameless requests last, together.
+function liveReqByPerson(reqs) {
+  const m = new Map();
+  reqs.forEach(r => {
+    const k = String(r.name || '').trim().replace(/\s+/g, ' ').toLowerCase();
+    if (!m.has(k)) m.set(k, []);
+    m.get(k).push(r);
+  });
+  const first = g => Math.min(...g.map(r => r.at || 0));
+  return [...m.entries()].map(([k, g]) => [k, g.sort((a, b) => (a.at || 0) - (b.at || 0))])
+    .sort(([ka, a], [kb, b]) => (!ka) - (!kb) || b.length - a.length || first(a) - first(b))
+    .map(([, g]) => g);
+}
 function renderLiveLists() {
   const reqEl = document.getElementById('live-reqs');
   const songEl = document.getElementById('live-songs');
@@ -7325,7 +7343,7 @@ function renderLiveLists() {
   const done = list.filter(r => r.status).sort(byDate);
   // Date and time a request was sent (Andrea), e.g. "25 Nov 23:41".
   const time = ms => ms ? new Date(ms).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
-  const reqRow = r => {
+  const reqRow = (r, noWho) => {
     const s = r.songId ? db.songs.find(x => x.id === r.songId) : null;
     const title = r.text ? `<span class="live-free">💬 ${esc(r.text)}</span>`
                 : s ? songTitleLink(s) : 'Unknown song';
@@ -7340,7 +7358,7 @@ function renderLiveLists() {
     return `<div class="live-req${r.status ? ' done' : ''}${liveFresh.has(r.id) ? ' fresh' : ''}">
       <div class="live-req-main">
         <div class="live-req-title">${title}</div>
-        <div class="live-req-who">${who}${liveLocBadge(r)}</div>
+        ${noWho === true ? '' : `<div class="live-req-who">${who}${liveLocBadge(r)}</div>`}
         ${r.msg ? `<div class="live-req-from">“${esc(r.msg)}”</div>` : ''}
         <div class="live-req-time">${time(r.at)}</div>
       </div>
@@ -7380,7 +7398,23 @@ function renderLiveLists() {
       ${sub}
     </div>`;
   };
-  const rows = (reqs, done) => mode === 'top' ? liveReqGroup(reqs, done).map(groupRow).join('') : reqs.map(reqRow).join('');
+  // By person (Andrea): one box per requester name (ignoring case/spaces) with ×N, most requests
+  // first, ties by the earliest; their requests (normal rows, each with its own buttons) inside,
+  // oldest first. Requests with no name share an "Anonymous" box at the end.
+  const personRow = g => {
+    const name = g[0].name && String(g[0].name).trim();
+    const last = g[g.length - 1];
+    return `<div class="live-req live-req-group live-req-person${g.every(r => r.status) ? ' done' : ''}">
+      <div class="live-req-top">
+        <div class="live-req-main"><div class="live-req-who">${name ? `<span class="live-req-name">👤 ${esc(name)}</span>` : '<span class="live-req-name anon">👤 Anonymous</span>'}
+          <span class="live-count" title="Requests">×${g.length}</span>${name ? liveLocBadge(last) : ''}</div></div>
+      </div>
+      ${g.map(r => reqRow(r, true)).join('')}
+    </div>`;
+  };
+  const rows = (reqs, done) => mode === 'top' ? liveReqGroup(reqs, done).map(groupRow).join('')
+    : mode === 'person' ? liveReqByPerson(reqs).map(personRow).join('')
+    : reqs.map(r => reqRow(r)).join('');
   if (reqEl) reqEl.innerHTML =
     (pending.length ? rows(pending, false)
                     : `<div class="empty" style="padding:24px 10px">${pub ? 'No requests waiting' : 'Publish a setlist to start taking requests'}</div>`) +
