@@ -542,13 +542,14 @@ textarea.fi { resize: vertical; font-family: var(--fm); line-height: 1.5; }
   background: rgba(0,0,0,.6); border-bottom: 1px solid rgba(255,255,255,.08);
   transition: max-height .25s ease, opacity .2s ease, padding .25s ease;
 }
-/* Collapsed (tap the sheet; Andrea, 2026-11-30): not full screen any more — one slim row with the
-   title and the capo beside it; Back, Key/Playing key, the actions and the toolbar are hidden. */
+/* Collapsed (the default on open; Andrea, 2026-11-30): one slim row with Back, the title, the capo
+   and ⌄ More; Key/Playing key, the actions and the toolbar are hidden. There's no full screen. */
 .crd-title-row { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
 #crd-mini-capo { display: none; }
-.crd-chrome.crd-hidden .crd-back-btn, .crd-chrome.crd-hidden #crd-meta,
+.crd-chrome.crd-hidden #crd-meta,
 .crd-chrome.crd-hidden .crd-reader-actions, .crd-chrome.crd-hidden .crd-toolbar { display: none; }
-.crd-chrome.crd-hidden .crd-reader-header { padding: 6px 16px; }
+.crd-chrome.crd-hidden .crd-reader-header { padding: 6px 16px; align-items: center; }
+.crd-title-row #crd-expand-btn { align-self: center; }
 .crd-chrome.crd-hidden .crd-reader-title h2 { margin-bottom: 0; }
 .crd-chrome.crd-hidden #crd-mini-capo { display: inline-block; }
 .crd-reader-header {
@@ -1356,7 +1357,8 @@ select.fi { cursor: pointer; }
       <div class="crd-reader-header">
         <button class="crd-back-btn" onclick="closeCrdReader()" title="Back to setlist / songs">← Back</button>
         <div class="crd-reader-title">
-          <div class="crd-title-row"><h2 id="crd-title"></h2><span class="kch" id="crd-mini-capo"></span></div>
+          <div class="crd-title-row"><h2 id="crd-title"></h2><span class="kch" id="crd-mini-capo"></span>
+            <button class="btn btn-secondary btn-sm" id="crd-expand-btn" onclick="crdToggleChromeOnly()" title="Show / hide the keys and the toolbar">⌄ More</button></div>
           <div id="crd-meta"></div>
         </div>
         <div class="crd-reader-actions">
@@ -2917,7 +2919,7 @@ function openCrdReader(id) {
   }
   crdEditKey  = s.key || '';
   crdEditTKey = deriveDefaultTKey(s);
-  document.getElementById('crd-chrome').classList.remove('crd-hidden');
+  crdSetChrome(false);                             // opens collapsed (Andrea)
   renderCrdBody();
   crdUpdateScrollPctLabel();
   crdAutoStop();
@@ -3012,17 +3014,23 @@ function crdUpdateMiniCapo() {
   const el = document.getElementById('crd-mini-capo');
   if (el) el.textContent = capoBadgeText(computeCapo(crdEditKey, crdEditTKey));
 }
-function crdToggleChromeOnly() {
-  document.getElementById('crd-chrome').classList.toggle('crd-hidden');
+// ⌄ More / ⌃ Less (and the Pedal Auto-scroll status pill) expand or collapse the reader's controls.
+function crdSetChrome(open) {
+  document.getElementById('crd-chrome').classList.toggle('crd-hidden', !open);
+  const b = document.getElementById('crd-expand-btn');
+  if (b) b.textContent = open ? '⌃ Less' : '⌄ More';
 }
-// Tapping the sheet: normally shows/hides the toolbar. In Pedal Auto-scroll mode it plays/pauses
-// instead (tap the status pill, bottom right, to show/hide the toolbar).
+function crdToggleChromeOnly() {
+  crdSetChrome(document.getElementById('crd-chrome').classList.contains('crd-hidden'));
+}
+// Tapping the sheet: does nothing (the controls open with ⌄ More; Andrea, 2026-11-30). In Pedal
+// Auto-scroll mode it plays/pauses.
 // Tapping a chord shows its diagram instead; while a diagram is open, any tap just closes it.
 function toggleCrdChrome(e) {
   if (hideChordDiagram()) return;
   const chord = e && e.target.closest && e.target.closest('.crd-chord');
   if (chord && showChordDiagram(chord)) return;
-  if (pedalAutoMode) crdAutoToggle(); else crdToggleChromeOnly();
+  if (pedalAutoMode) crdAutoToggle();
 }
 
 // −/+ nudge the playing key by a semitone (handy one-handed); ↺ discards any pending playing-key
@@ -5547,7 +5555,7 @@ async function doPull(cfg) {
 // ─────────────────────────────────────────
 // App build stamp (Italian time), shown at the bottom of the header ⋯ menu so a reload can be
 // checked against the latest deploy. Bump it in every commit that changes the app.
-const APP_BUILD = '2026-11-30 01:00';
+const APP_BUILD = '2026-11-30 01:10';
 document.getElementById('app-build').textContent = 'Build ' + APP_BUILD;
 
 const UG_TYPES = ['ukulele-chords','bass-tabs','drum-tabs','power-tab','chords','tabs','tab','official','pro'];
