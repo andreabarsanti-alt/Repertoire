@@ -131,7 +131,7 @@ These rules say: anyone may *read* the published setlist and *send* a request wh
             ".read": true,
             ".write": "!data.exists() && newData.exists() && (root.child('gigs').child($gig).child('info').child('open').val() === true || (root.child('gigs').child($gig).child('info').exists() && !newData.hasChild('songId')))",
             ".validate": "newData.hasChild('at') && (newData.hasChild('songId') || newData.hasChild('text'))",
-            "at":     { ".validate": "newData.isNumber() && (data.exists() ? newData.val() === data.val() : newData.val() === now)" },
+            "at":     { ".validate": "newData.isNumber() && (data.exists() ? newData.val() === data.val() : (newData.val() === now || (auth != null && auth.token.email === 'YOUR_EMAIL')))" },
             "songId": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 64" },
             "text":   { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 200" },
             "name":   { ".validate": "newData.isString() && newData.val().length <= 40" },
@@ -144,6 +144,7 @@ These rules say: anyone may *read* the published setlist and *send* a request wh
               "$o":  { ".validate": false }
             },
             "status": { ".validate": "auth != null && auth.token.email === 'YOUR_EMAIL' && (newData.val() === 'played' || newData.val() === 'dismissed')" },
+            "locNote": { ".validate": "auth != null && auth.token.email === 'YOUR_EMAIL' && newData.isString() && newData.val().length <= 80" },
             "$other": { ".validate": false }
           }
         }

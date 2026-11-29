@@ -5270,7 +5270,7 @@ async function doPull(cfg) {
 // ─────────────────────────────────────────
 // App build stamp (Italian time), shown at the bottom of the header ⋯ menu so a reload can be
 // checked against the latest deploy. Bump it in every commit that changes the app.
-const APP_BUILD = '2026-11-29 02:15';
+const APP_BUILD = '2026-11-29 02:30';
 document.getElementById('app-build').textContent = 'Build ' + APP_BUILD;
 
 const UG_TYPES = ['ukulele-chords','bass-tabs','drum-tabs','power-tab','chords','tabs','tab','official','pro'];
@@ -5630,13 +5630,19 @@ function fmtDist(m) { return m < 1000 ? Math.round(m / 10) * 10 + ' m' : (m < 10
 // 'none' (no location sent), 'novenue', 'near' (in the audience) or 'far'.
 function liveLocState(r) {
   const v = getVenueLoc(), l = r.loc;
-  if (!l || typeof l.lat !== 'number' || typeof l.lng !== 'number') return 'none';
+  if (!l || typeof l.lat !== 'number' || typeof l.lng !== 'number') return r.locNote ? liveLocNoteState(r.locNote) : 'none';
   if (!v) return 'novenue';
   return distM(v, l) <= LIVE_NEAR_M + Math.min(+l.acc || 0, 1500) + Math.min(+v.acc || 0, 1500) ? 'near' : 'far';
 }
+// A request loaded from a snapshot has no coordinates, only the verdict saved then (locNote).
+function liveLocNoteState(t) { return /Not in the audience/i.test(t) ? 'far' : /In the audience/i.test(t) ? 'near' : /Venue not set/i.test(t) ? 'novenue' : 'none'; }
 function liveLocBadge(r) {
   const v = getVenueLoc();
   const l = r.loc;
+  if ((!l || typeof l.lat !== 'number') && r.locNote) {
+    const st = liveLocNoteState(r.locNote);
+    return `<span class="live-loc ${st === 'near' ? 'near' : st === 'far' ? 'far' : 'unknown'}" title="As checked when the snapshot was taken">${esc(r.locNote)}</span>`;
+  }
   if (!l || typeof l.lat !== 'number' || typeof l.lng !== 'number') return '<span class="live-loc unknown" title="The phone didn\'t share its location">📍 No location</span>';
   if (!v) return '<span class="live-loc unknown" title="Set the venue location to check">📍 Venue not set</span>';
   const d = distM(v, l);
@@ -5805,7 +5811,7 @@ function liveOnReqsChanged() {
     const fresh = list.filter(r => !liveSeen.has(r.id));
     fresh.forEach(r => liveSeen.add(r.id));
     const pending = fresh.filter(r => !r.status);
-    if (pending.length) liveAlert(pending);
+    if (pending.length && Date.now() > liveMuteUntil) liveAlert(pending);
   }
   list.forEach(r => { if (r.status) liveFresh.delete(r.id); });
   renderLiveBadge();
@@ -5816,6 +5822,7 @@ function liveReqLabel(r) {
   if (r.text) return r.text;
   return db.songs.find(s => s.id === r.songId)?.title || 'Unknown song';
 }
+let liveMuteUntil = 0;   // no chime/toast for requests loaded from a snapshot
 function liveAlert(reqs) {
   reqs.forEach(r => liveFresh.add(r.id));
   liveBeep();
@@ -6038,6 +6045,7 @@ function renderLivePast() {
     const likes = (d.likes || []).length ? `<div class="live-past-sub">❤ Likes</div>` + d.likes.map(l => `<div class="live-past-like"><span>${esc(l.title || 'Unknown song')}</span><span>❤ ${+l.count || 0}</span></div>`).join('') : '';
     const acts = `<div class="live-past-acts">
       <button class="btn btn-secondary btn-sm" onclick="livePastToSetlist('${esc(path)}')" title="Make a setlist of the songs played, in order">⧉ Save as setlist</button>
+      ${(d.requests || []).length ? `<button class="btn btn-secondary btn-sm" onclick="livePastLoadReqs('${esc(path)}')" title="Add this snapshot's requests to the Requests tab">🙋 Load requests</button>` : ''}
       <button class="btn btn-secondary btn-sm" onclick="livePastPdf('${esc(path)}')" title="A PDF of this snapshot to share with the band">⎙ PDF</button>
       <button class="btn btn-danger btn-sm" onclick="livePastDelete('${esc(path)}')" title="Delete this snapshot">🗑 Delete</button></div>`;
     return `<div class="live-past-body">${acts}${[head, now, vis].filter(Boolean).map(x => `<div class="live-past-head">${x}</div>`).join('')}
@@ -6125,6 +6133,59 @@ function livePastToSetlist(path) {
   activeSetId = db.setlists[db.setlists.length - 1].id; selectedItemIdx = null;
   save(); renderSets(); renderSetDetail();
   toast(`Setlist "${name}" made (${ids.length} songs) — it's in the Setlists tab`, 4000);
+}
+// 🙋 Load requests (Andrea, 2026-11-29): adds a snapshot's requests back to Firebase `requests`,
+// so the Requests tab (and its sorts) work on them again. Only adds, never replaces or deletes;
+// requests already there (same time, song/text and name) are skipped. Each keeps its time, name,
+// message, status and location verdict (`locNote`) — that needs the rules from 2026-11-29 (owner
+// may set `at` and `locNote`); older rules refuse it and it falls back to the load time, no verdict.
+async function livePastLoadReqs(path) {
+  const d = livePastGet(path);
+  if (!d) return;
+  if (!liveSignedIn()) { toast('Sign in on the Live tab first'); return; }
+  const key = (at, r) => `${at}|${r.songId || ''}|${r.songId ? '' : (r.text || '').trim().toLowerCase()}|${(r.name || '').trim().toLowerCase()}`;
+  const have = new Set(liveReqList().map(r => key(r.at || 0, r)));
+  const items = [], skipped = { dup: 0, gone: 0 };
+  (d.requests || []).forEach(r => {
+    const at = Date.parse(r.at) || 0;
+    if (!r.songId && !(r.text || '').trim()) return;
+    if (r.songId && !db.songs.some(s => s.id === r.songId)) { skipped.gone++; return; }
+    if (have.has(key(at, r))) { skipped.dup++; return; }
+    have.add(key(at, r));
+    const b = r.songId ? { songId: r.songId } : { text: String(r.text).trim().slice(0, 200) };
+    if (r.name) b.name = String(r.name).slice(0, 40);
+    if (r.msg) b.msg = String(r.msg).slice(0, 200);
+    if (r.status === 'played' || r.status === 'dismissed') b.status = r.status;
+    if (r.location) b.locNote = String(r.location).slice(0, 80);
+    items.push({ at, b });
+  });
+  const extra = [skipped.dup && `${skipped.dup} already there`, skipped.gone && `${skipped.gone} for songs no longer in your list`].filter(Boolean).join(', ');
+  if (!items.length) { toast(`Nothing to load${extra ? ' — ' + extra : ''}`, 4000); return; }
+  const { date } = livePastLabel(path, d);
+  if (!confirm(`Load ${items.length} request${items.length === 1 ? '' : 's'} from the ${date} snapshot into the Requests tab?\n\nThey're added to the requests already there — nothing is replaced or deleted.${extra ? `\nSkipped: ${extra}.` : ''}`)) return;
+  let n = 0, oldRules = false;
+  liveMuteUntil = Date.now() + 15000;
+  try {
+    for (const it of items) {
+      let body = { ...it.b, at: it.at || Date.now() }, res;
+      if (!oldRules) {
+        try { res = await fbReq('POST', 'requests', body); }
+        catch (e) { oldRules = true; }
+      }
+      if (oldRules) {
+        const { locNote, ...rest } = it.b;
+        body = { ...rest, at: { '.sv': 'timestamp' } };
+        res = await fbReq('POST', 'requests', body);
+        body.at = Date.now();
+      }
+      if (res?.name) liveReqs[res.name] = body;
+      n++;
+    }
+  } catch (e) { toast(`Stopped after ${n}: ${e.message}`, 5000); }
+  liveMuteUntil = Date.now() + 5000;
+  if (liveSeen) Object.keys(liveReqs).forEach(id => liveSeen.add(id));
+  liveOnReqsChanged();
+  if (n) toast(`${n} request${n === 1 ? '' : 's'} loaded into the Requests tab${oldRules ? ' — with today\'s time and no location: paste the new Firebase rules to keep them' : ''}`, oldRules ? 6000 : 3500);
 }
 // ⎙ PDF: the snapshot as a readable sheet for the band (played list, likes, requests and comments).
 function livePastPdf(path) {
