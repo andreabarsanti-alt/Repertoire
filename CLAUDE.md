@@ -27,6 +27,7 @@ Repertoire is a single-page web app for managing a musical repertoire. It runs o
 | `request.html` | Public audience song-request page (phone), opened from the Live tab's QR code — standalone, shares no code with `index.html`; shows past gigs while nothing is published |
 | `r/index.html` | Short audience link (`r/?<project>[/<profile>]`), redirects to `request.html`; static title/og:title "Two of Us" (its default profile) |
 | `r/<profile>/index.html` | Per-profile audience link (`r/two_of_us/`, `r/loose_ends/`; `?<project>` optional, default `two-of-us-live`), redirects to `request.html`; static `<title>`/`og:title` = the band name, so WhatsApp/iMessage link previews show it |
+| `dev/index.html` | A copy of the `dev` branch's `index.html` (the next version: data model v2 on `data-next`), so it can be tested on the iPad at `…/Repertoire/dev/`. Its own `_next` storage keys; it leaves the Live state alone. Refreshed by hand from `dev`; not edited here |
 | `FIREBASE_SETUP.md` | Andrea's step-by-step Firebase console setup for the Live tab, including the database rules |
 | `repertoire_two_of_us.json` *(on the `data` branch)* | Data for the default (`two_of_us`) profile — the one actually loaded day to day |
 | `repertoire_loose_ends.json` *(on the `data` branch)* | Data for the `loose_ends` profile (`?profile=loose_ends`) |
