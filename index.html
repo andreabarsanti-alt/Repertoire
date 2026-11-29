@@ -566,8 +566,7 @@ textarea.fi { resize: vertical; font-family: var(--fm); line-height: 1.5; }
 .crd-toolbar-label { font-size: 0.68rem; color: var(--text-dim); text-transform: uppercase; letter-spacing: .08em; }
 /* Pedal mode: a plain "Pedal mode" button on top; the real <select> is invisible over it, so a
    tap opens the native picker with the full descriptions while the toolbar stays compact. */
-.crd-pedal-mode { position: relative; display: inline-flex; }
-.crd-pedal-mode select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font-size: 16px; }
+.tune-toggle.is-disabled { opacity: 0.45; }
 .crd-transpose, .crd-toolbar-right { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .crd-transpose-val { font-family: var(--fm); font-size: 0.85rem; min-width: 28px; text-align: center; color: var(--text); }
 #crd-scroll { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
@@ -1014,8 +1013,11 @@ select.fi { cursor: pointer; }
       <label class="tune-toggle" title="Shows Capo as Transpose instead, for keyboard players — wraps fret counts over 6 down an octave (capo 7 → Transpose -5). Display only, doesn't change any saved data">
         <input type="checkbox" id="keyboard-mode-toggle" onchange="toggleKeyboardMode()"> Keyboard Mode
       </label>
-      <label class="tune-toggle" title="For a foot pedal that sends Up/Down keys. Off: the pedal scrolls the chord sheet. On: a short tap of either key plays/pauses auto-scroll; holding Down speeds it up, holding Up slows it down">
+      <label class="tune-toggle" title="For a foot pedal that sends Up/Down keys. Off: the pedal scrolls the chord sheet. On: the chord reader auto-scrolls; a tap / double press plays-pauses or changes speed (see Pedal tap = speed), holding a side scrolls">
         <input type="checkbox" id="pedal-auto-toggle" onchange="togglePedalAutoMode()"> Pedal Auto-scroll
+      </label>
+      <label class="tune-toggle" id="pedal-tap-label" title="Pedal Auto-scroll only. Off: tap = play/pause, double press = speed (Down faster, Up slower). On: swapped — tap = speed, double press = play/pause. A hold always scrolls">
+        <input type="checkbox" id="pedal-tap-toggle" onchange="setPedalTapSpeed(this.checked); this.blur()"> Pedal tap = speed
       </label>
       </div>
       <button class="btn btn-secondary btn-sm" onclick="pasteUGLink()" id="btn-paste-ug" title="New song from Ultimate Guitar: copy the song's link in the UG app (Share → Copy link), then tap this">📋 Paste UG</button>
@@ -2954,6 +2956,7 @@ function syncTuneToggles() {
   if (k) k.checked = keyboardMode;
   const pa = document.getElementById('pedal-auto-toggle');
   if (pa) pa.checked = pedalAutoMode;
+  syncPedalTapToggle();
   const lblF = document.getElementById('lbl-f-capo');
   if (lblF) lblF.textContent = capoWord();
   const lblU = document.getElementById('lbl-ug-capo');
@@ -3262,6 +3265,7 @@ function togglePedalAutoMode() {
   crdAutoStop();
   crdPedalCancel();
   crdApplyAutoMode();
+  syncPedalTapToggle();
 }
 function crdAutoStart() {
   const el = document.getElementById('crd-scroll');
@@ -3393,15 +3397,21 @@ function crdPedalUp(key) {
   clearTimeout(p.tapTimer);
   p.tapTimer = setTimeout(() => { if (crdPedal === p && !p.down) crdPedalTapFire(); }, CRD_DOUBLE_MS);
 }
-// Which gesture does what is a global device-local setting (Live tab's Pedal mode, #crd-pedal-map, localStorage
-// 'rep_pedal_tap_speed'): default = tap plays/pauses, double press changes speed; swapped =
-// tap changes speed, double press plays/pauses. A hold always scrolls.
+// Which gesture does what is a global device-local setting (header checkbox "Pedal tap = speed",
+// #pedal-tap-toggle, localStorage 'rep_pedal_tap_speed'): unchecked = tap plays/pauses, double press
+// changes speed; checked = tap changes speed, double press plays/pauses. A hold always scrolls.
+// Always shown next to Pedal Auto-scroll, greyed out (disabled) while that is off.
 function setPedalTapSpeed(on) {
   pedalTapSpeed = !!on;
   localStorage.setItem('rep_pedal_tap_speed', pedalTapSpeed ? '1' : '0');
-  const lab = document.getElementById('crd-pedal-map-label');
-  if (lab) lab.textContent = pedalTapSpeed ? 'Tap speed' : 'Tap play';
   crdPedalCancel();
+  syncPedalTapToggle();
+}
+function syncPedalTapToggle() {
+  const cb = document.getElementById('pedal-tap-toggle');
+  if (cb) { cb.checked = pedalTapSpeed; cb.disabled = !pedalAutoMode; }
+  const lab = document.getElementById('pedal-tap-label');
+  if (lab) lab.classList.toggle('is-disabled', !pedalAutoMode);
 }
 function crdPedalAction(p, isDouble) {
   if (isDouble === pedalTapSpeed) crdAutoToggle();   // play / pause (either side)
@@ -5308,7 +5318,7 @@ async function doPull(cfg) {
 // ─────────────────────────────────────────
 // App build stamp (Italian time), shown at the bottom of the header ⋯ menu so a reload can be
 // checked against the latest deploy. Bump it in every commit that changes the app.
-const APP_BUILD = '2026-11-29 03:25';
+const APP_BUILD = '2026-11-30 00:05';
 document.getElementById('app-build').textContent = 'Build ' + APP_BUILD;
 
 const UG_TYPES = ['ukulele-chords','bass-tabs','drum-tabs','power-tab','chords','tabs','tab','official','pro'];
@@ -7276,14 +7286,7 @@ function livePlayBar(withPublish) {
         <option value="${LIVE_NO_SET}" ${!setId && liveNoSet() ? 'selected' : ''}>No setlist</option>
         ${sets.map(s => `<option value="${esc(s.id)}" ${s.id === setId ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}
       </select>
-      <button class="btn btn-secondary btn-sm" onclick="openPlay(liveSetId())" ${setId ? '' : 'disabled'}>▶ Play</button>
-      <span class="crd-pedal-mode" title="Pedal mode (chord reader, Pedal Auto-scroll): what a single tap and a double press do — a hold always scrolls">
-        <span class="btn btn-secondary btn-sm" id="crd-pedal-map-label" aria-hidden="true">${pedalTapSpeed ? 'Tap speed' : 'Tap play'}</span>
-        <select id="crd-pedal-map" aria-label="Pedal mode" onchange="setPedalTapSpeed(this.value === 'speed'); this.blur()">
-          <option value="play" ${pedalTapSpeed ? '' : 'selected'}>Tap = play/pause · Double press = speed</option>
-          <option value="speed" ${pedalTapSpeed ? 'selected' : ''}>Tap = speed · Double press = play/pause</option>
-        </select>
-      </span>`;
+      <button class="btn btn-secondary btn-sm" onclick="openPlay(liveSetId())" ${setId ? '' : 'disabled'}>▶ Play</button>`;
 }
 // Collapsible boxes in the Live tab's left column (Andrea: all collapsible). Open/closed is kept
 // per device (rep_live_boxes), since renderLive rebuilds the whole tab on every change.
