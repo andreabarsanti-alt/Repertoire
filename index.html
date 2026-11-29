@@ -5270,7 +5270,7 @@ async function doPull(cfg) {
 // ─────────────────────────────────────────
 // App build stamp (Italian time), shown at the bottom of the header ⋯ menu so a reload can be
 // checked against the latest deploy. Bump it in every commit that changes the app.
-const APP_BUILD = '2026-11-29 00:40';
+const APP_BUILD = '2026-11-29 02:10';
 document.getElementById('app-build').textContent = 'Build ' + APP_BUILD;
 
 const UG_TYPES = ['ukulele-chords','bass-tabs','drum-tabs','power-tab','chords','tabs','tab','official','pro'];
@@ -6031,7 +6031,8 @@ function renderLivePast() {
     const likes = (d.likes || []).length ? `<div class="live-past-sub">❤ Likes</div>` + d.likes.map(l => `<div class="live-past-like"><span>${esc(l.title || 'Unknown song')}</span><span>❤ ${+l.count || 0}</span></div>`).join('') : '';
     const acts = `<div class="live-past-acts">
       <button class="btn btn-secondary btn-sm" onclick="livePastToSetlist('${esc(path)}')" title="Make a setlist of the songs played, in order">⧉ Save as setlist</button>
-      <button class="btn btn-secondary btn-sm" onclick="livePastPdf('${esc(path)}')" title="A PDF of this snapshot to share with the band">⎙ PDF</button></div>`;
+      <button class="btn btn-secondary btn-sm" onclick="livePastPdf('${esc(path)}')" title="A PDF of this snapshot to share with the band">⎙ PDF</button>
+      <button class="btn btn-danger btn-sm" onclick="livePastDelete('${esc(path)}')" title="Delete this snapshot">🗑 Delete</button></div>`;
     return `<div class="live-past-body">${acts}${[head, now, vis].filter(Boolean).map(x => `<div class="live-past-head">${x}</div>`).join('')}
       ${likes}${(au.played || []).length ? `<div class="live-past-sub">🎶 Played (Now playing history)</div><div class="live-past-set">${au.played.map((e, i) => `<div>${i + 1}. ${esc(e.title || 'Unknown song')} <span class="live-past-meta">${esc(e.at ? new Date(e.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '')}</span></div>`).join('')}</div>` : ''}${d.likes ? `<div class="live-past-sub">Requests</div>` : ''}
       ${(d.requests || []).map(r => `<div class="live-past-req${r.status && r.status !== 'pending' ? ' done' : ''}">
@@ -6054,6 +6055,35 @@ function renderLivePast() {
       </button>
       ${livePastOpenFile === a.path ? body(a.data, a.path) : ''}
     </div>`).join('') || (livePastFiles === null ? '' : '<div class="empty" style="padding:20px">No archived requests yet — tap 📸 Snapshot live in the Live tab to save one</div>'));
+}
+
+// 🗑 Delete a snapshot (confirm first): drops it from this iPad's queue if not pushed yet,
+// and DELETEs live_snapshots/<profile>/<file> from the data branch (needs the ⬆ Push token).
+async function livePastDelete(path) {
+  const local = liveArchiveQueue().some(x => x.file === path);
+  const remote = (livePastFiles || []).includes(path);
+  const cfg = getGithubConfig();
+  if (remote && (!cfg?.token || !cfg?.owner || !cfg?.repo)) { toast('Set up ⬆ Push (GitHub token) to delete a pushed snapshot', 4000); return; }
+  if (!confirm(`Delete the snapshot ${path.split('/').pop().replace(/\.json$/, '')}? Its likes, requests and comments record is removed for good (past gigs already uploaded keep theirs).`)) return;
+  if (remote) {
+    const headers = { 'Authorization': `token ${cfg.token}`, 'Content-Type': 'application/json', 'Accept': 'application/vnd.github.v3+json' };
+    const url = `https://api.github.com/repos/${cfg.owner}/${cfg.repo}/contents/${path}`;
+    try {
+      const g = await fetch(`${url}?ref=${encodeURIComponent(cfg.branch)}&_=${Date.now()}`, { headers, cache: 'no-store' });
+      if (g.ok) {
+        const sha = (await g.json()).sha;
+        const r = await fetch(url, { method: 'DELETE', headers, body: JSON.stringify({ message: `Delete live snapshot ${path.split('/').pop()} via Repertoire app`, sha, branch: cfg.branch }) });
+        if (!r.ok) { const e = await r.json().catch(() => ({})); throw new Error(e.message || `DELETE ${r.status}`); }
+      } else if (g.status !== 404) throw new Error(`GET ${g.status}`);
+    } catch (e) { toast('Snapshot not deleted: ' + e.message, 4500); return; }
+    livePastFiles = livePastFiles.filter(p => p !== path);
+  }
+  if (local) liveArchiveSave(liveArchiveQueue().filter(x => x.file !== path));
+  delete livePastData[path];
+  if (livePastOpenFile === path) livePastOpenFile = null;
+  renderLivePast();
+  if (document.getElementById('pg-snap-select')) renderPgTab();
+  toast('Snapshot deleted');
 }
 
 // A snapshot's data (local queue or loaded from GitHub) by its path.
