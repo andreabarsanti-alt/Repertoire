@@ -566,7 +566,6 @@ textarea.fi { resize: vertical; font-family: var(--fm); line-height: 1.5; }
 .crd-toolbar-label { font-size: 0.68rem; color: var(--text-dim); text-transform: uppercase; letter-spacing: .08em; }
 /* Pedal mode: a plain "Pedal mode" button on top; the real <select> is invisible over it, so a
    tap opens the native picker with the full descriptions while the toolbar stays compact. */
-.tune-toggle.is-disabled { opacity: 0.45; }
 .crd-transpose, .crd-toolbar-right { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .crd-transpose-val { font-family: var(--fm); font-size: 0.85rem; min-width: 28px; text-align: center; color: var(--text); }
 #crd-scroll { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
@@ -1013,11 +1012,8 @@ select.fi { cursor: pointer; }
       <label class="tune-toggle" title="Shows Capo as Transpose instead, for keyboard players — wraps fret counts over 6 down an octave (capo 7 → Transpose -5). Display only, doesn't change any saved data">
         <input type="checkbox" id="keyboard-mode-toggle" onchange="toggleKeyboardMode()"> Keyboard Mode
       </label>
-      <label class="tune-toggle" title="For a foot pedal that sends Up/Down keys. Off: the pedal scrolls the chord sheet. On: the chord reader auto-scrolls; a tap / double press plays-pauses or changes speed (see Pedal tap = speed), holding a side scrolls">
+      <label class="tune-toggle" title="For a foot pedal that sends Up/Down keys. Off: the pedal scrolls the chord sheet. On: the chord reader auto-scrolls; a tap plays/pauses, a double press on Down/Up speeds up/slows down, holding a side scrolls">
         <input type="checkbox" id="pedal-auto-toggle" onchange="togglePedalAutoMode()"> Pedal Auto-scroll
-      </label>
-      <label class="tune-toggle" id="pedal-tap-label" title="Pedal Auto-scroll only. Off: tap = play/pause, double press = speed (Down faster, Up slower). On: swapped — tap = speed, double press = play/pause. A hold always scrolls">
-        <input type="checkbox" id="pedal-tap-toggle" onchange="setPedalTapSpeed(this.checked); this.blur()"> Pedal tap = speed
       </label>
       </div>
       <button class="btn btn-secondary btn-sm" onclick="pasteUGLink()" id="btn-paste-ug" title="New song from Ultimate Guitar: copy the song's link in the UG app (Share → Copy link), then tap this">📋 Paste UG</button>
@@ -1025,6 +1021,9 @@ select.fi { cursor: pointer; }
         <button class="btn btn-secondary btn-sm" onclick="exportJSON()">Export</button>
         <label class="btn btn-secondary btn-sm" style="cursor:pointer">
           Import <input type="file" accept=".json,application/json" style="display:none" onchange="importJSON(event)">
+        </label>
+        <label class="tune-toggle" title="Pedal Auto-scroll: swaps the pedal's tap and double press. Off (default): tap = play/pause, double press = speed (Down faster, Up slower). On: tap = speed, double press = play/pause. A hold always scrolls">
+          <input type="checkbox" id="pedal-tap-toggle" onchange="setPedalTapSpeed(this.checked); this.blur()"> Pedal tap = speed
         </label>
         <div id="app-build" style="font-size:0.72rem;color:var(--text-dim);text-align:center;padding:2px 4px;white-space:nowrap"></div>
       </div>
@@ -1639,9 +1638,12 @@ let db = { songs:[], setlists:[], tagMeta:{}, tuneUp:false, chordsAsPlayed:true 
 let keyboardMode = localStorage.getItem('rep_keyboard_mode') === '1';
 // Pedal auto-scroll mode — a per-browser setting like Keyboard Mode. Off: arrow/page keys scroll the
 // chord sheet as always. On: a short tap of Up/Down (or PageUp/PageDown) plays/pauses auto-scroll,
-// holding Down speeds auto-scroll up, holding Up slows it down. See the Auto-scroll section by the CRD reader.
+// a double press on Down/Up changes the speed, a hold scrolls. See the Auto-scroll section by the CRD reader.
 let pedalAutoMode = localStorage.getItem('rep_pedal_auto') === '1';
-let pedalTapSpeed = localStorage.getItem('rep_pedal_tap_speed') === '1';
+// Swap tap and double press (⋯ menu checkbox, off by default). Its old key rep_pedal_tap_speed is
+// dropped, so every device starts back on the default (Andrea, 2026-11-30).
+try { localStorage.removeItem('rep_pedal_tap_speed'); } catch {}
+let pedalTapSpeed = localStorage.getItem('rep_pedal_tap_swap') === '1';
 let inlineEditId  = null;
 let slEditSongId  = null; // song being inline-edited from within a setlist row (separate from inlineEditId/the Songs tab, so the two never collide on the same DOM ids)
 let editSetId    = null;
@@ -1703,6 +1705,12 @@ async function boot() {
           dirty = true;
         }
       });
+      // One-time reset of every song's auto-scroll speed to 30 (Andrea, 2026-11-30), once per device and
+      // profile; the repo files on the data branch were set to 30 the same day, so they stay in sync.
+      if (localStorage.getItem('rep_speed30_' + PROFILE) !== '1') {
+        db.songs.forEach(s => { if (s.autoSpeed !== 30) { s.autoSpeed = 30; dirty = true; } });
+        localStorage.setItem('rep_speed30_' + PROFILE, '1');
+      }
       if (migrateAll()) dirty = true;
       if (dirty) save();
     } catch {}
@@ -2956,7 +2964,8 @@ function syncTuneToggles() {
   if (k) k.checked = keyboardMode;
   const pa = document.getElementById('pedal-auto-toggle');
   if (pa) pa.checked = pedalAutoMode;
-  syncPedalTapToggle();
+  const pt = document.getElementById('pedal-tap-toggle');
+  if (pt) pt.checked = pedalTapSpeed;
   const lblF = document.getElementById('lbl-f-capo');
   if (lblF) lblF.textContent = capoWord();
   const lblU = document.getElementById('lbl-ug-capo');
@@ -3228,7 +3237,7 @@ function crdSnapSpeed(v) {
     Math.round((parseInt(v, 10) || CRD_AUTO_SPEED_DEFAULT) / CRD_AUTO_SPEED_STEP) * CRD_AUTO_SPEED_STEP));
 }
 // Fixed starting speed for songs with no saved speed of their own (s.autoSpeed).
-const CRD_AUTO_SPEED_DEFAULT = 20;
+const CRD_AUTO_SPEED_DEFAULT = 30;
 let crdAutoSpeed = CRD_AUTO_SPEED_DEFAULT;
 let crdAutoOn = false, crdAutoRaf = 0, crdAutoLast = 0, crdAutoPos = 0, crdAutoHoldUntil = 0, crdAutoTouching = false;
 // Where Pause left the sheet ({ id, pos }). Play resumes from the current scroll position; this is
@@ -3265,7 +3274,6 @@ function togglePedalAutoMode() {
   crdAutoStop();
   crdPedalCancel();
   crdApplyAutoMode();
-  syncPedalTapToggle();
 }
 function crdAutoStart() {
   const el = document.getElementById('crd-scroll');
@@ -3397,21 +3405,12 @@ function crdPedalUp(key) {
   clearTimeout(p.tapTimer);
   p.tapTimer = setTimeout(() => { if (crdPedal === p && !p.down) crdPedalTapFire(); }, CRD_DOUBLE_MS);
 }
-// Which gesture does what is a global device-local setting (header checkbox "Pedal tap = speed",
-// #pedal-tap-toggle, localStorage 'rep_pedal_tap_speed'): unchecked = tap plays/pauses, double press
-// changes speed; checked = tap changes speed, double press plays/pauses. A hold always scrolls.
-// Always shown next to Pedal Auto-scroll, greyed out (disabled) while that is off.
+// Default: tap = play/pause (either side), double press = speed step; "Pedal tap = speed" in the ⋯ menu
+// (#pedal-tap-toggle, localStorage rep_pedal_tap_swap) swaps them. A hold always scrolls.
 function setPedalTapSpeed(on) {
   pedalTapSpeed = !!on;
-  localStorage.setItem('rep_pedal_tap_speed', pedalTapSpeed ? '1' : '0');
+  localStorage.setItem('rep_pedal_tap_swap', pedalTapSpeed ? '1' : '0');
   crdPedalCancel();
-  syncPedalTapToggle();
-}
-function syncPedalTapToggle() {
-  const cb = document.getElementById('pedal-tap-toggle');
-  if (cb) { cb.checked = pedalTapSpeed; cb.disabled = !pedalAutoMode; }
-  const lab = document.getElementById('pedal-tap-label');
-  if (lab) lab.classList.toggle('is-disabled', !pedalAutoMode);
 }
 function crdPedalAction(p, isDouble) {
   if (isDouble === pedalTapSpeed) crdAutoToggle();   // play / pause (either side)
@@ -5318,7 +5317,7 @@ async function doPull(cfg) {
 // ─────────────────────────────────────────
 // App build stamp (Italian time), shown at the bottom of the header ⋯ menu so a reload can be
 // checked against the latest deploy. Bump it in every commit that changes the app.
-const APP_BUILD = '2026-11-30 00:05';
+const APP_BUILD = '2026-11-30 00:20';
 document.getElementById('app-build').textContent = 'Build ' + APP_BUILD;
 
 const UG_TYPES = ['ukulele-chords','bass-tabs','drum-tabs','power-tab','chords','tabs','tab','official','pro'];
