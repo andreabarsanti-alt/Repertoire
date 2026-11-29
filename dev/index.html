@@ -3091,10 +3091,14 @@ function toggleKeyboardMode() {
   renderAll();
   if (crdSongId) renderCrdBody();
 }
-// Half-step down tuning keeps every song's shapes (the stored sheet) and capo and only moves
-// its root a semitone: down when turned on, back up when turned off (E shapes, capo 3: G, or F#
-// tuned down). db.tuneKeyMemo remembers each key exactly as it was spelled before the last flip,
-// so flipping back restores it byte for byte (G# → G → G#, not Ab) unless it was edited since.
+// Half-step down tuning (Andrea, 2026-11-30): the band key (s.key, the root) never moves; the capo
+// does. Turning it on raises every capo by one (the same shapes sound a half step lower tuned down),
+// turning it off lowers it by one. A guitar capo can't go below 0: a song at capo 0 turned off
+// (A shapes tuned down = Ab) drops its shapes two semitones and takes capo 1 (G shapes, capo 1 = Ab;
+// Andrea's choice) — the sheet is re-spelled for the new playing key. Keyboard Mode keeps the
+// negative transpose instead. db.tuneMemo = {id: {capo, shift, after}} remembers each song's capo
+// and shape shift before the last flip, so flipping back restores them exactly unless the capo was
+// edited since. (Until 2026-11-30 the toggle moved the root instead, via tuneKeyMemo.)
 function shiftKeyName(str, d) {
   const k = parseKeyName(str);
   return k ? formatKeyName(k.idx + d, k.qual) : str;
@@ -3102,24 +3106,36 @@ function shiftKeyName(str, d) {
 function toggleGlobalTune() {
   const cb = document.getElementById('global-tune-toggle');
   const turningOn = cb.checked;
-  if (!confirm(`This will move every song's root key ${turningOn ? 'down' : 'up'} a half step. Chords and ${capoWord().toLowerCase()} stay as they are. Continue?`)) {
+  const w = capoWord().toLowerCase();
+  if (!confirm(`Half-step down tuning ${turningOn ? 'on' : 'off'}: every song keeps its band key and its ${w} goes ${turningOn ? 'up' : 'down'} by one (a song with no ${w} moves to shapes two semitones lower, ${w} 1). Continue?`)) {
     cb.checked = !turningOn;
     return;
   }
-  const d = turningOn ? -1 : 1;
-  const memo = db.tuneKeyMemo || {}, next = {};
+  const d = turningOn ? 1 : -1;
+  const memo = db.tuneMemo || {}, next = {};
   db.songs.forEach(s => {
-    if (!parseKeyName(s.key)) return;
-    let nk = shiftKeyName(s.key, d);
+    const capo = parseInt(s.capo, 10) || 0;
     const prev = memo[s.id];
-    if (prev && shiftKeyName(prev, 0) === shiftKeyName(nk, 0)) nk = prev;
-    next[s.id] = s.key;
-    s.key = nk;
+    let nc, shift = 0;
+    if (prev && String(prev.after) === String(s.capo || '')) {
+      nc = parseInt(prev.capo, 10) || 0; shift = -(prev.shift || 0);   // exact way back
+    } else {
+      nc = capo + d;
+      if (nc < 0 && !keyboardMode) { shift = -2; nc += 2; }            // A shapes → G shapes, capo 1
+    }
+    const before = s.capo || '';
+    s.capo = nc ? String(nc) : '';
+    if (shift && s.crd) {
+      const play = playKeyFor(s, turningOn);                            // the new playing key
+      s.crd = withSpelling(play, () => transposeCrdText(s.crd, shift));
+    }
+    next[s.id] = { capo: before, shift, after: s.capo };
   });
-  db.tuneKeyMemo = next;
+  db.tuneMemo = next;
+  delete db.tuneKeyMemo;
   db.tuneUp = turningOn;
   save(); renderAll();
-  if (crdSongId) { const s = db.songs.find(x => x.id === crdSongId); if (s) crdEditKey = s.key || ''; renderCrdBody(); }
+  if (crdSongId) { const s = db.songs.find(x => x.id === crdSongId); if (s) { crdEditKey = s.key || ''; crdEditTKey = deriveDefaultTKey(s); } renderCrdBody(); }
 }
 
 // Rewrites the plain chord/lyric text (not HTML) at the given transpose — used by "Update root".
@@ -5555,7 +5571,7 @@ async function doPull(cfg) {
 // ─────────────────────────────────────────
 // App build stamp (Italian time), shown at the bottom of the header ⋯ menu so a reload can be
 // checked against the latest deploy. Bump it in every commit that changes the app.
-const APP_BUILD = '2026-11-30 01:10';
+const APP_BUILD = '2026-11-30 01:15';
 document.getElementById('app-build').textContent = 'Build ' + APP_BUILD;
 
 const UG_TYPES = ['ukulele-chords','bass-tabs','drum-tabs','power-tab','chords','tabs','tab','official','pro'];
