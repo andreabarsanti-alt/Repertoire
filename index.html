@@ -5308,7 +5308,7 @@ async function doPull(cfg) {
 // ─────────────────────────────────────────
 // App build stamp (Italian time), shown at the bottom of the header ⋯ menu so a reload can be
 // checked against the latest deploy. Bump it in every commit that changes the app.
-const APP_BUILD = '2026-11-29 02:45';
+const APP_BUILD = '2026-11-29 02:40';
 document.getElementById('app-build').textContent = 'Build ' + APP_BUILD;
 
 const UG_TYPES = ['ukulele-chords','bass-tabs','drum-tabs','power-tab','chords','tabs','tab','official','pro'];
@@ -6083,6 +6083,7 @@ function renderLivePast() {
     const likes = (d.likes || []).length ? `<div class="live-past-sub">❤ Likes</div>` + d.likes.map(l => `<div class="live-past-like"><span>${esc(l.title || 'Unknown song')}</span><span>❤ ${+l.count || 0}</span></div>`).join('') : '';
     const acts = `<div class="live-past-acts">
       <button class="btn btn-secondary btn-sm" onclick="livePastToSetlist('${esc(path)}')" title="Make a setlist of the songs played, in order">⧉ Save as setlist</button>
+      ${(d.likes || []).some(l => +l.count > 0) ? `<button class="btn btn-secondary btn-sm" onclick="livePastLoadLikes('${esc(path)}')" title="Bring the live likes up to this snapshot's counts">❤ Load likes</button>` : ''}
       ${(d.requests || []).length ? `<button class="btn btn-secondary btn-sm" onclick="livePastLoadReqs('${esc(path)}')" title="Add this snapshot's requests to the Requests tab">🙋 Load requests</button>` : ''}
       <button class="btn btn-secondary btn-sm" onclick="livePastPdf('${esc(path)}')" title="A PDF of this snapshot to share with the band">⎙ PDF</button>
       <button class="btn btn-danger btn-sm" onclick="livePastDelete('${esc(path)}')" title="Delete this snapshot">🗑 Delete</button></div>`;
@@ -6224,6 +6225,41 @@ async function livePastLoadReqs(path) {
   if (liveSeen) Object.keys(liveReqs).forEach(id => liveSeen.add(id));
   liveOnReqsChanged();
   if (n) toast(`${n} request${n === 1 ? '' : 's'} loaded into the Requests tab${oldRules ? ' — with today\'s time and no location: paste the new Firebase rules to keep them' : ''}`, oldRules ? 6000 : 3500);
+}
+// ❤ Load likes (Andrea, 2026-11-29): brings the live likes (`likes/<song>/<phone id>`) up to the
+// snapshot's count for each song. A snapshot has counts, not phone ids, so the missing hearts are
+// written under made-up ids (`snp<stamp>_<n>`, valid for the rules' 16–40 length). Tops up only:
+// a song already at or above the snapshot's count is left alone (so loading twice, or loading a
+// snapshot of likes that are still there, never doubles them), and nothing is ever removed.
+async function livePastLoadLikes(path) {
+  const d = livePastGet(path);
+  if (!d) return;
+  if (!liveSignedIn()) { toast('Sign in on the Live tab first'); return; }
+  let cur;
+  try { cur = (await fbReq('GET', 'likes')) || {}; } catch (e) { toast('Couldn\'t read the likes: ' + e.message, 4000); return; }
+  const stamp = (path.match(/(\d{4})-(\d\d)-(\d\d)_(\d\d)-(\d\d)/) || []).slice(1).join('') || String(Date.parse(d.savedAt) || Date.now());
+  const patch = {}; let add = 0, songs = 0, gone = 0;
+  (d.likes || []).forEach(l => {
+    const want = Math.min(+l.count || 0, 500);
+    if (!want) return;
+    if (!db.songs.some(s => s.id === l.songId)) { gone++; return; }
+    const k = fbKey(l.songId), have = cur[k] && typeof cur[k] === 'object' ? cur[k] : {};
+    let need = want - Object.keys(have).length;
+    if (need <= 0) return;
+    songs++;
+    for (let i = 0; need > 0 && i < want + 500; i++) {
+      const id = `snp${stamp}_${String(i).padStart(3, '0')}`;
+      if (have[id]) continue;
+      patch[`${k}/${id}`] = true; need--; add++;
+    }
+  });
+  if (!add) { toast(`Nothing to load — the live likes are already at the snapshot's counts${gone ? ` (${gone} song${gone === 1 ? '' : 's'} no longer in your list)` : ''}`, 4500); return; }
+  const { date } = livePastLabel(path, d);
+  if (!confirm(`Load ${add} like${add === 1 ? '' : 's'} on ${songs} song${songs === 1 ? '' : 's'} from the ${date} snapshot into the live likes?\n\nEach song is brought up to its count in the snapshot; songs already at or above it are left alone, and nothing is removed.${gone ? `\nSkipped: ${gone} song${gone === 1 ? '' : 's'} no longer in your list.` : ''}`)) return;
+  try { await fbReq('PATCH', 'likes', patch); }
+  catch (e) { toast('Likes not loaded: ' + e.message, 4500); return; }
+  await liveLoadLikes();
+  toast(`${add} like${add === 1 ? '' : 's'} loaded`);
 }
 // ⎙ PDF: the snapshot as a readable sheet for the band (played list, likes, requests and comments).
 function livePastPdf(path) {
