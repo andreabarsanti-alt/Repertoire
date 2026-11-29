@@ -2136,7 +2136,7 @@ async function clearSongTotals() {
   await livePgLoad(); await liveLoadLikes(); await liveLoadVisits();
   const t = db.songTally = db.songTally || {};
   delete t.base;
-  t.base = { likes: songLikeTotals(), reqs: songReqTotals(), visits: liveVisitsAllTime() };
+  t.base = { likes: songLikeTotals(), reqs: songReqTotals(), visits: liveVisitsAllTime(), phones: livePhonesAllTime() };
   save(); renderSongs(); renderLiveVisits(); toast('Totals cleared');
 }
 
@@ -5308,7 +5308,7 @@ async function doPull(cfg) {
 // ─────────────────────────────────────────
 // App build stamp (Italian time), shown at the bottom of the header ⋯ menu so a reload can be
 // checked against the latest deploy. Bump it in every commit that changes the app.
-const APP_BUILD = '2026-11-29 02:55';
+const APP_BUILD = '2026-11-29 03:05';
 document.getElementById('app-build').textContent = 'Build ' + APP_BUILD;
 
 const UG_TYPES = ['ukulele-chords','bass-tabs','drum-tabs','power-tab','chords','tabs','tab','official','pro'];
@@ -7434,26 +7434,64 @@ function renderLiveVisits() {
     txt = st.phones
       ? `👀 Audience page: <b>${st.phones}</b> phone${st.phones === 1 ? '' : 's'} · <b>${st.visits}</b> visit${st.visits === 1 ? '' : 's'} · today ${st.today} · last hour ${st.hour} · last ${esc(t)}`
       : '👀 Audience page: no visits yet';
-    const all = liveVisitsAllTime();
-    if (all !== st.visits) txt += ` · all-time <b>${all}</b>`;
+    const all = liveVisitsAllTime(), allP = livePhonesAllTime();
+    if (all !== st.visits || allP !== st.phones) txt += ` · all-time <b>${allP}</b> phone${allP === 1 ? '' : 's'} · <b>${all}</b> visit${all === 1 ? '' : 's'}`;
   }
   el.innerHTML = `<span>${txt}</span><span class="live-visits-btns">
     <button class="btn btn-secondary btn-sm btn-icon" onclick="liveLoadVisits()" title="Refresh">↻</button>
+    <button class="btn btn-secondary btn-sm" onclick="liveVisitsFromBackup()" title="Add the visits in the last ⬆ Push's Firebase backup to the all-time totals (if a Reset lost them)">↺ Backup</button>
     <button class="btn btn-secondary btn-sm" onclick="liveResetVisits()" title="Start counting from zero (e.g. before a gig)">Reset</button></span>`;
 }
-// All-time visits (Andrea, 2026-11-29): the visits kept from every Reset (db.songTally.visits) plus
-// the current count, minus the Clear totals baseline (songTally.base.visits).
+// All-time visits and phones (Andrea, 2026-11-29): db.songTally.phones = {phone id: visits} kept
+// from every Reset (summed per phone), plus the current visits; phones = kept ids ∪ current ids.
+// Minus the Clear totals baseline (songTally.base.visits/phones). An older `songTally.visits`
+// number (kept before phone ids were) counts only while there's no `phones` map.
 function liveVisitsAllTime() {
   const t = db.songTally || {};
-  return Math.max(0, (+t.visits || 0) + liveVisitStats().visits - (+t.base?.visits || 0));
+  const kept = t.phones ? Object.values(t.phones).reduce((a, n) => a + (+n || 0), 0) : (+t.visits || 0);
+  return Math.max(0, kept + liveVisitStats().visits - (+t.base?.visits || 0));
+}
+function livePhonesAllTime() {
+  const t = db.songTally || {};
+  const ids = new Set([...Object.keys(t.phones || {}).filter(k => k[0] !== '_'), ...Object.keys(liveVisits || {})]);
+  return Math.max(0, ids.size - (+t.base?.phones || 0));
+}
+function liveVisitsKeep(visits, mode) {   // mode 'add' (Reset) or 'max' (from a backup: never counts twice)
+  const ent = Object.entries(visits || {}).filter(([, v]) => v && typeof v === 'object');
+  if (!ent.length) return 0;
+  const t = db.songTally = db.songTally || {};
+  const ph = t.phones = t.phones || {};
+  let added = 0;
+  ent.forEach(([id, v]) => {
+    const n = +v.n || 0, old = +ph[id] || 0, nu = mode === 'max' ? Math.max(old, n) : old + n;
+    if (nu !== old || !(id in ph)) { added += nu - old; ph[id] = nu; }
+  });
+  delete t.visits;
+  save();
+  return added;
+}
+async function liveVisitsFromBackup() {
+  if (!confirm('Add the audience page visits saved in the last ⬆ Push\'s Firebase backup to the all-time totals? Phones already counted aren\'t counted twice.')) return;
+  const path = `firebase_backup/${PROFILE}.json`;
+  delete livePastData[path];
+  await livePastLoad(path);
+  const d = livePastData[path];
+  if (!d || d.error) { toast('Couldn\'t read the backup' + (d?.error ? ': ' + d.error : ''), 4500); return; }
+  const before = livePhonesAllTime();
+  const added = liveVisitsKeep(d.nodes?.visits, 'max');
+  delete livePastData[path];
+  renderLiveVisits();
+  toast(`Backup added: +${livePhonesAllTime() - before} phones, +${added} visits`, 4000);
 }
 async function liveResetVisits() {
   if (!confirm('Reset the audience page visit counter to zero? The all-time total keeps counting.')) return;
   await liveLoadVisits();
-  const kept = liveVisitStats().visits;
+  const kept = liveVisits || {};
   try { await fbReq('DELETE', 'visits'); }
   catch (e) { toast('Reset failed: ' + e.message, 4500); return; }
-  if (kept) { const t = db.songTally = db.songTally || {}; t.visits = (+t.visits || 0) + kept; save(); }
+  // A legacy kept number (before phone ids were kept) goes into the map under a placeholder id.
+  if (db.songTally?.visits && !db.songTally.phones) db.songTally.phones = { _older: +db.songTally.visits };
+  liveVisitsKeep(kept, 'add');
   liveVisits = {}; liveVisitsErr = ''; renderLiveVisits(); toast('Visit counter reset');
 }
 // Keep the numbers fresh while the Live tab is on screen.
