@@ -10,7 +10,7 @@ A single-page web app for managing a musical repertoire — built to run on an i
 - Two filter dropdowns, alongside the text search: chord sheet (Any chords / **Has chords** / **No chords**) and repertoire scope (Any song / **In repertoire** / **❓ Not ready**)
 - Check a song **❓ Not ready** right from its row — no need to type a tag — and it's excluded from "In repertoire" above until you uncheck it again
 - Check **🎤 Lyrics only** (row, Add Song or edit) and the chord reader shows just the lyrics and section labels — the chords stay in the sheet, untouched
-- **❤ Likes · 🙋 Requests** (toolbar button, hidden by default, remembered on the device) — adds a ❤ column with each song's audience likes and a 🙋 column with how often it was requested, added up over every past gig plus tonight's (tap a header to sort). Needs the Firebase sign-in from the Live tab. Hiding it changes nothing
+- **❤ Likes · 🙋 Requests** (toolbar button, hidden by default, remembered on the device) — adds a ❤ column with each song's audience likes and a 🙋 column with how often it was requested, added up over every past gig plus tonight's (tap a header to sort). The counts survive **Reset** likes and **Clear requests**: just before either wipes them, they're kept in the profile data (pushed with ⬆ Push), and a night later uploaded as a past gig isn't counted twice. **Clear totals** (shown next to it, asks first) sets both columns back to zero from now on, without touching past gigs or tonight's likes and requests. Needs the Firebase sign-in from the Live tab. Hiding it changes nothing
 - Add, inline-edit, and delete songs
 - Each song stores: Title, Tags, Key, Capo, Harp, Ultimate Guitar link
 - Key / Capo / Harp shown as badge chips in all views

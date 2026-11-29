@@ -1060,6 +1060,7 @@ select.fi { cursor: pointer; }
       </select>
     </div>
     <button class="btn btn-secondary btn-sm" id="songs-likes-btn" onclick="toggleSongsLikes()" title="Show or hide every song's audience likes, added up over all past gigs and tonight">❤ Likes · 🙋 Requests</button>
+    <button class="btn btn-secondary btn-sm" id="songs-tally-clear" style="display:none" onclick="clearSongTotals()" title="Set every song's ❤ and 🙋 totals back to zero">Clear totals</button>
     <input class="search-box" id="songs-search" type="search" placeholder="Search…" oninput="renderSongs()">
   </div>
   <div class="tbl-wrap">
@@ -1857,6 +1858,7 @@ function dbFingerprint(data) {
     setlists: byId(data.setlists, canonSetlist),
     tagMeta: canonVal(data.tagMeta) || null,
     tuneUp: !!data.tuneUp,
+    songTally: canonVal(data.songTally) || null,
   });
 }
 
@@ -2088,7 +2090,7 @@ function songLikeTotals() {
   if (!carried) Object.entries(liveLikes || {}).forEach(([k, v]) => add(k, v && typeof v === 'object' ? Object.keys(v).length : 0));
   const out = {};
   db.songs.forEach(s => { const n = byKey[fbKey(s.id)]; if (n) out[s.id] = n; });
-  return out;
+  return songTallyApply(out, 'likes', 'likesRound');
 }
 // song id -> times requested: every past gig's carried requests (pastLikes/<id>/_req) plus the
 // current requests — unless an upload already carried this request round (`reqRound`).
@@ -2100,7 +2102,42 @@ function songReqTotals() {
   const round = liveReqRound();
   if (!Object.values(livePg || {}).some(g => g && g.reqRound === round))
     Object.entries(liveReqCounts()).forEach(([id, n]) => { out[id] = (out[id] || 0) + n; });
+  return songTallyApply(out, 'reqs', 'reqRound');
+}
+// ── Kept totals (Andrea, 2026-11-29): Reset likes / Clear requests would otherwise lose the counts
+// of a night never uploaded as a past gig. Just before either wipes Firebase, the round's counts go
+// into db.songTally = { likes: {<round>: {songId: n}}, reqs: {…}, base?: {likes: {songId: n}, reqs} }
+// (saved and pushed with the profile JSON). A kept round is skipped once a past gig carries the same
+// round (`likesRound`/`reqRound`), so nothing is counted twice. `base` is set by Clear totals: the
+// totals at that moment, subtracted from what the Songs tab shows from then on.
+function songTallyKeep(kind, round, counts) {
+  if (!Object.keys(counts).length) return;
+  const t = db.songTally = db.songTally || {};
+  (t[kind] = t[kind] || {})[String(round)] = { ...counts };
+  save();
+}
+function songTallyApply(out, kind, roundField) {
+  const t = db.songTally || {};
+  Object.entries(t[kind] || {}).forEach(([round, counts]) => {
+    if (Object.values(livePg || {}).some(g => g && String(g[roundField]) === round)) return;
+    Object.entries(counts || {}).forEach(([id, n]) => { if (+n > 0 && db.songs.some(s => s.id === id)) out[id] = (out[id] || 0) + +n; });
+  });
+  Object.entries(t.base?.[kind] || {}).forEach(([id, n]) => { if (out[id] !== undefined) { out[id] -= +n || 0; if (out[id] <= 0) delete out[id]; } });
   return out;
+}
+// The kept round a snapshot saved at `saved` (ms) belongs to, if any (latest kept round started by then).
+function songTallyRoundAt(kind, saved) {
+  const rs = Object.keys(db.songTally?.[kind] || {}).map(Number).filter(r => r <= saved);
+  return rs.length ? Math.max(...rs) : undefined;
+}
+async function clearSongTotals() {
+  if (!liveSignedIn()) { toast('Sign in to Firebase in the Live tab first, so the totals are complete', 3500); return; }
+  if (!confirm('Clear every song\'s ❤ Likes and 🙋 Requests totals in the Songs tab back to zero? Past gigs, tonight\'s likes and requests are not touched — only these totals start again from now.')) return;
+  await livePgLoad(); await liveLoadLikes();
+  const t = db.songTally = db.songTally || {};
+  delete t.base;
+  t.base = { likes: songLikeTotals(), reqs: songReqTotals() };
+  save(); renderSongs(); toast('Totals cleared');
 }
 
 function setSongsScopeFilter(f) {
@@ -2129,6 +2166,7 @@ function renderSongs() {
   if (songsShowLikes) songsLikesEnsure(false);
   document.getElementById('songs-likes-btn')?.classList.toggle('btn-primary', songsShowLikes);
   document.getElementById('songs-likes-btn')?.classList.toggle('btn-secondary', !songsShowLikes);
+  { const b = document.getElementById('songs-tally-clear'); if (b) b.style.display = songsShowLikes ? '' : 'none'; }
   if ((sortCol === 'likes' || sortCol === 'reqs') && !songsShowLikes) sortCol = 'title';
 
   // Sort by the clicked column; 'artist' sorts by first tag, then title. Songs with no
@@ -5270,7 +5308,7 @@ async function doPull(cfg) {
 // ─────────────────────────────────────────
 // App build stamp (Italian time), shown at the bottom of the header ⋯ menu so a reload can be
 // checked against the latest deploy. Bump it in every commit that changes the app.
-const APP_BUILD = '2026-11-29 02:30';
+const APP_BUILD = '2026-11-29 02:45';
 document.getElementById('app-build').textContent = 'Build ' + APP_BUILD;
 
 const UG_TYPES = ['ukulele-chords','bass-tabs','drum-tabs','power-tab','chords','tabs','tab','official','pro'];
@@ -6333,10 +6371,14 @@ async function liveClearRequests() {
   if (!confirm('Clear all requests and the played list? Do this before each gig — the audience page\'s Played and Requested marks are emptied too. Likes stay (❤ Likes → Reset clears them).')) return;
   // A new request round makes audience phones forget their "L'hai chiesta tu" marks. Likes are
   // left alone (Andrea, 2026-11-26: they used to be cleared too) — ❤ Likes → Reset clears them.
+  // Keep this round's request counts for the Songs tab totals (fresh copy first).
+  try { liveReqs = (await fbReq('GET', 'requests')) || {}; } catch {}
+  const oldRound = liveReqRound(), kept = liveReqCounts();
   const round = Date.now();
-  localStorage.setItem(LIVE_ROUND_KEY, String(round));
   try {
     await fbReq('DELETE', 'requests');
+    songTallyKeep('reqs', oldRound, kept);
+    localStorage.setItem(LIVE_ROUND_KEY, String(round));
     if (livePublished()) await fbReq('PATCH', 'info', { played: null, requested: null, reqRound: round });
   } catch (e) { toast('Clear failed: ' + e.message, 4500); return; }
   liveReqs = {}; liveSeen = new Set(); liveFresh.clear(); liveBoardLast = '{}';
@@ -6613,10 +6655,14 @@ function renderLiveLikes() {
 }
 async function liveResetLikes() {
   if (!confirm('Reset all likes to zero? The hearts on the audience phones are emptied too.')) return;
+  // Keep this round's like counts for the Songs tab totals (fresh copy first).
+  await liveLoadLikes();
+  const oldRound = liveLikeRound(), kept = liveLikeCounts();
   const round = Date.now();
-  localStorage.setItem(LIVE_LIKE_ROUND_KEY, String(round));
   try {
     await fbReq('DELETE', 'likes');
+    songTallyKeep('likes', oldRound, kept);
+    localStorage.setItem(LIVE_LIKE_ROUND_KEY, String(round));
     if (livePublished()) await fbReq('PATCH', 'info', { likeRound: round });
   } catch (e) { toast('Reset failed: ' + e.message, 4500); return; }
   liveLikes = {}; liveLikesErr = ''; renderLiveLikes(); renderLiveLists(); if (songsShowLikes) renderSongs(); toast('Likes reset');
@@ -6764,7 +6810,9 @@ async function livePgEditSave() {
         const g = livePgSnapGig(addSnap, d), saved = d.savedAt ? new Date(d.savedAt).getTime() : 0;
         sum(addL, g.likes); sum(addR, g.reqs); notes.push(...g.notes);
         if (saved >= liveLikeRound()) likesRound = liveLikeRound();
+        else if (likesRound === undefined) likesRound = songTallyRoundAt('likes', saved);   // a kept round: don't count it twice
         if (saved >= liveReqRound()) reqRound = liveReqRound();
+        else if (reqRound === undefined) reqRound = songTallyRoundAt('reqs', saved);
         if (!sources.includes('snap:' + addSnap)) sources.push('snap:' + addSnap);
       }
     }
