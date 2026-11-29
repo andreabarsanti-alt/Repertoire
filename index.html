@@ -1060,7 +1060,7 @@ select.fi { cursor: pointer; }
       </select>
     </div>
     <button class="btn btn-secondary btn-sm" id="songs-likes-btn" onclick="toggleSongsLikes()" title="Show or hide every song's audience likes, added up over all past gigs and tonight">❤ Likes · 🙋 Requests</button>
-    <button class="btn btn-secondary btn-sm" id="songs-tally-clear" style="display:none" onclick="clearSongTotals()" title="Set every song's ❤ and 🙋 totals back to zero">Clear totals</button>
+    <button class="btn btn-secondary btn-sm" id="songs-tally-clear" style="display:none" onclick="clearSongTotals()" title="Set every song's ❤ and 🙋 totals, and the all-time visits, back to zero">Clear totals</button>
     <input class="search-box" id="songs-search" type="search" placeholder="Search…" oninput="renderSongs()">
   </div>
   <div class="tbl-wrap">
@@ -2132,12 +2132,12 @@ function songTallyRoundAt(kind, saved) {
 }
 async function clearSongTotals() {
   if (!liveSignedIn()) { toast('Sign in to Firebase in the Live tab first, so the totals are complete', 3500); return; }
-  if (!confirm('Clear every song\'s ❤ Likes and 🙋 Requests totals in the Songs tab back to zero? Past gigs, tonight\'s likes and requests are not touched — only these totals start again from now.')) return;
-  await livePgLoad(); await liveLoadLikes();
+  if (!confirm('Clear every song\'s ❤ Likes and 🙋 Requests totals in the Songs tab, and the all-time audience page visits, back to zero? Past gigs, tonight\'s likes, requests and visits are not touched — only these totals start again from now.')) return;
+  await livePgLoad(); await liveLoadLikes(); await liveLoadVisits();
   const t = db.songTally = db.songTally || {};
   delete t.base;
-  t.base = { likes: songLikeTotals(), reqs: songReqTotals() };
-  save(); renderSongs(); toast('Totals cleared');
+  t.base = { likes: songLikeTotals(), reqs: songReqTotals(), visits: liveVisitsAllTime() };
+  save(); renderSongs(); renderLiveVisits(); toast('Totals cleared');
 }
 
 function setSongsScopeFilter(f) {
@@ -5308,7 +5308,7 @@ async function doPull(cfg) {
 // ─────────────────────────────────────────
 // App build stamp (Italian time), shown at the bottom of the header ⋯ menu so a reload can be
 // checked against the latest deploy. Bump it in every commit that changes the app.
-const APP_BUILD = '2026-11-29 02:40';
+const APP_BUILD = '2026-11-29 02:55';
 document.getElementById('app-build').textContent = 'Build ' + APP_BUILD;
 
 const UG_TYPES = ['ukulele-chords','bass-tabs','drum-tabs','power-tab','chords','tabs','tab','official','pro'];
@@ -7434,15 +7434,26 @@ function renderLiveVisits() {
     txt = st.phones
       ? `👀 Audience page: <b>${st.phones}</b> phone${st.phones === 1 ? '' : 's'} · <b>${st.visits}</b> visit${st.visits === 1 ? '' : 's'} · today ${st.today} · last hour ${st.hour} · last ${esc(t)}`
       : '👀 Audience page: no visits yet';
+    const all = liveVisitsAllTime();
+    if (all !== st.visits) txt += ` · all-time <b>${all}</b>`;
   }
   el.innerHTML = `<span>${txt}</span><span class="live-visits-btns">
     <button class="btn btn-secondary btn-sm btn-icon" onclick="liveLoadVisits()" title="Refresh">↻</button>
     <button class="btn btn-secondary btn-sm" onclick="liveResetVisits()" title="Start counting from zero (e.g. before a gig)">Reset</button></span>`;
 }
+// All-time visits (Andrea, 2026-11-29): the visits kept from every Reset (db.songTally.visits) plus
+// the current count, minus the Clear totals baseline (songTally.base.visits).
+function liveVisitsAllTime() {
+  const t = db.songTally || {};
+  return Math.max(0, (+t.visits || 0) + liveVisitStats().visits - (+t.base?.visits || 0));
+}
 async function liveResetVisits() {
-  if (!confirm('Reset the audience page visit counter to zero?')) return;
+  if (!confirm('Reset the audience page visit counter to zero? The all-time total keeps counting.')) return;
+  await liveLoadVisits();
+  const kept = liveVisitStats().visits;
   try { await fbReq('DELETE', 'visits'); }
   catch (e) { toast('Reset failed: ' + e.message, 4500); return; }
+  if (kept) { const t = db.songTally = db.songTally || {}; t.visits = (+t.visits || 0) + kept; save(); }
   liveVisits = {}; liveVisitsErr = ''; renderLiveVisits(); toast('Visit counter reset');
 }
 // Keep the numbers fresh while the Live tab is on screen.
