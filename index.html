@@ -581,6 +581,8 @@ textarea.fi { resize: vertical; font-family: var(--fm); line-height: 1.5; }
   line-height: 1.7; font-size: 24px; max-width: 900px; margin: 0 auto;
 }
 .crd-chord { color: var(--accent); font-weight: 700; }
+.crd-chordtext { color: var(--accent); }
+.crd-pair { display: inline-block; white-space: pre; vertical-align: top; }
 #crd-body .crd-chord { cursor: pointer; }
 #crd-chord-pop {
   position: fixed; z-index: 5; min-width: 150px; padding: 10px 12px 8px; text-align: center;
@@ -1138,6 +1140,7 @@ select.fi { cursor: pointer; }
     <div class="fg"><label>Tags (comma separated)</label><input class="fi" id="f-tags" type="text" placeholder="Neil Young, rock, acoustic"></div>
     <div class="fg-row">
       <div class="fg"><label title="The key the chord sheet is in (the shapes you play); the root key is worked out from it, the capo and the half-step tuning">Playing key</label><input class="fi" id="f-key" type="text" placeholder="G"></div>
+      <div class="fg"><label title="The key the song was originally recorded in. The chord sheet is saved in this key and shown in your playing key, so changing it never moves the chords you see">Original key</label><input class="fi" id="f-orig" type="text" placeholder="A"></div>
       <div class="fg"><label id="lbl-f-capo">Capo</label><input class="fi" id="f-capo" type="text" placeholder="2"></div>
       <div class="fg"><label>Harp</label><input class="fi" id="f-harp" type="text" placeholder="C"></div>
     </div>
@@ -1314,10 +1317,7 @@ select.fi { cursor: pointer; }
       <label>Repository</label>
       <input class="fi" id="gh-repo" type="text" placeholder="Repertoire">
     </div>
-    <div class="fg-row">
-      <div class="fg"><label>Branch</label><input class="fi" id="gh-branch" type="text" placeholder="data"></div>
-      <div class="fg"><label>File path</label><input class="fi" id="gh-path" type="text" placeholder="repertoire_two_of_us.json"></div>
-    </div>
+    <div class="fg"><label>Branch</label><input class="fi" id="gh-branch" type="text" placeholder="data"></div>
     <p style="font-size:0.72rem;color:var(--text-dim);margin-bottom:14px;line-height:1.5">
       Token needs <strong>Contents: Read & Write</strong> permission.<br>Settings are stored locally in your browser.
     </p>
@@ -1428,6 +1428,7 @@ select.fi { cursor: pointer; }
     </div>
     <div class="fg-row">
       <div class="fg"><label title="The key the chord sheet is in (the shapes you play); the root key is worked out from it, the capo and the half-step tuning">Playing key</label><input class="fi" id="ug-import-key" type="text" placeholder="G"></div>
+      <div class="fg"><label title="The key the song was originally recorded in. The chord sheet is saved in this key and shown in your playing key, so changing it never moves the chords you see">Original key</label><input class="fi" id="ug-import-orig" type="text" placeholder="A"></div>
       <div class="fg"><label id="lbl-ug-capo">Capo</label><input class="fi" id="ug-import-capo" type="text" placeholder="2"></div>
     </div>
     <div class="fg">
@@ -1505,9 +1506,18 @@ select.fi { cursor: pointer; }
 // PROFILE (URL ?profile=name)
 // ─────────────────────────────────────────
 const PROFILE     = new URLSearchParams(location.search).get('profile') || 'two_of_us';
-const STORAGE_KEY = 'rep_v2'            + (PROFILE ? '_' + PROFILE : '');
-const SEED_FILE   = 'repertoire'        + (PROFILE ? '_' + PROFILE : '') + '.json';
-const GH_CFG_KEY  = 'rep_github_config' + (PROFILE ? '_' + PROFILE : '');
+// Data model v2 (bandmates plan, phase 1): the data lives on DATA_BRANCH as three files — the shared
+// song catalogue (SONGS_FILE), this band's file (BAND_FILE) and this user's file for the band
+// (userFileName()). While DATA_BRANCH isn't the live `data` branch (the `dev` app reads
+// `data-next`), every localStorage key of this device's data and GitHub settings gets DATA_NS, so a
+// dev copy served from the same origin never touches the live app's data or token.
+const DATA_BRANCH = 'data-next';
+const DATA_NS     = DATA_BRANCH === 'data' ? '' : '_next';
+const STORAGE_KEY = 'rep_v2'            + (PROFILE ? '_' + PROFILE : '') + DATA_NS;
+const SEED_FILE   = 'repertoire'        + (PROFILE ? '_' + PROFILE : '') + '.json'; // export file name
+const GH_CFG_KEY  = 'rep_github_config' + (PROFILE ? '_' + PROFILE : '') + DATA_NS;
+const SONGS_FILE  = 'songs.json';
+const BAND_FILE   = 'band_' + PROFILE + '.json';
 
 // ─────────────────────────────────────────
 // DATA BRANCH
@@ -1516,8 +1526,7 @@ const GH_CFG_KEY  = 'rep_github_config' + (PROFILE ? '_' + PROFILE : '');
 // app and is what GitHub Pages serves), so data pushes never clutter the app's history. That
 // means SEED_FILE is no longer a same-origin file next to index.html — every read (first-load
 // seed, startup repo check, 🔄 Refresh, ⬇ Pull) and every write (⬆ Push) goes through the
-// GitHub Contents API on DATA_BRANCH instead (see fetchRepoData()).
-const DATA_BRANCH = 'data';
+// GitHub Contents API on DATA_BRANCH instead (see fetchRepoData()). DATA_BRANCH is defined above.
 // Repo to read from when there's no saved GitHub config and the page isn't on <owner>.github.io
 // (e.g. testing from a local server) — the public repo this app lives in.
 const DATA_REPO_FALLBACK = { owner: 'andreabarsanti-alt', repo: 'Repertoire' };
@@ -1681,7 +1690,7 @@ async function boot() {
     history.replaceState(null, '', clean.pathname + clean.search + clean.hash);
   }
   // One-time migration: move legacy unnamespaced data into the two_of_us key
-  if (!localStorage.getItem(STORAGE_KEY) && localStorage.getItem('rep_v2')) {
+  if (!DATA_NS && !localStorage.getItem(STORAGE_KEY) && localStorage.getItem('rep_v2')) {
     localStorage.setItem(STORAGE_KEY, localStorage.getItem('rep_v2'));
   }
   const saved = localStorage.getItem(STORAGE_KEY);
@@ -1795,8 +1804,8 @@ function deleteProfile(id) {
   if (!confirm(`Delete profile "${p.name}"? This removes it from the picker and clears its locally-saved data on this device — anything already pushed to GitHub (repertoire_${id}.json) is untouched.`)) return;
 
   saveProfiles(list.filter(x => x.id !== id));
-  localStorage.removeItem('rep_v2_' + id);
-  localStorage.removeItem('rep_github_config_' + id);
+  localStorage.removeItem('rep_v2_' + id + DATA_NS);
+  localStorage.removeItem('rep_github_config_' + id + DATA_NS);
 
   if (id === PROFILE) { switchProfile(getProfiles()[0].id); return; } // navigates away — nothing left to re-render here
   renderProfilesModalList();
@@ -1926,12 +1935,12 @@ function dismissSync() {
 // token needed, the repo is public; uses the saved token if there is one). Always overwrites local data, so it confirms
 // first — same JSON-shape validation/migration as doPull()/acceptSync().
 async function forceRefresh() {
-  if (!confirm('Force refresh ' + SEED_FILE + ' from the repo\'s ' + DATA_BRANCH + ' branch? Any local changes not yet pushed will be lost, and the page will reload.')) return;
+  if (!confirm('Force refresh ' + PROFILE + ' from the repo\'s ' + DATA_BRANCH + ' branch? Any local changes not yet pushed will be lost, and the page will reload.')) return;
   const btn = document.getElementById('btn-force-refresh');
   btn.disabled = true; btn.textContent = '🔄…';
   try {
     const d = await fetchRepoData();
-    if (!d) throw new Error(SEED_FILE + ' not found on the ' + DATA_BRANCH + ' branch');
+    if (!d) throw new Error(BAND_FILE + ' not found on the ' + DATA_BRANCH + ' branch');
     if (!Array.isArray(d.songs)) throw new Error('Invalid data');
     if (!d.tagMeta) d.tagMeta = db.tagMeta || {};
     db = d; migrateAll();
@@ -2001,7 +2010,7 @@ function renderAll() { renderSongs(); renderSets(); if (activeSetId) renderSetDe
 let _resizeTimer;
 window.addEventListener('resize', () => {
   clearTimeout(_resizeTimer);
-  _resizeTimer = setTimeout(() => { syncHeaderHeight(); }, 150);
+  _resizeTimer = setTimeout(() => { syncHeaderHeight(); crdFitPairs(document.getElementById('crd-body')); }, 150);
 });
 
 // ─────────────────────────────────────────
@@ -2250,6 +2259,7 @@ function songEditRow(s) {
       <input class="inline-fi" id="ie-title" value="${esc(s.title)}" placeholder="Title" ${k}>
       <div class="inline-kch-row">
         <input class="inline-fi inline-sm" id="ie-key"  value="${esc(formPlayKey(s))}" placeholder="Play key" title="Playing key (the shapes); the root is worked out from it" ${k}>
+        <input class="inline-fi inline-sm" id="ie-orig" value="${esc(s.origKey||'')}" placeholder="Orig key" title="The key the song was originally recorded in. The chord sheet is saved in this key and shown in your playing key, so changing it never moves the chords you see" ${k}>
         <input class="inline-fi inline-sm" id="ie-capo" value="${esc(s.capo||'')}" placeholder="${capoWord()}" ${k}>
         <input class="inline-fi inline-sm" id="ie-harp" value="${esc(s.harp||'')}" placeholder="Harp" ${k}>
       </div>
@@ -2302,6 +2312,7 @@ function saveInlineEdit(id) {
   s.capo        = document.getElementById('ie-capo')?.value.trim()        || '';
   s.key         = rootFromPlayKey(document.getElementById('ie-key')?.value, s.capo, s.key);
   s.harp        = document.getElementById('ie-harp')?.value.trim()        || '';
+  s.origKey     = document.getElementById('ie-orig')?.value.trim()        || '';
   s.ugLink = normalizeUG(document.getElementById('ie-uglink')?.value || '');
   s.crd    = document.getElementById('ie-crd')?.value || '';
   s.tryOut = !!document.getElementById('ie-tryout')?.checked;
@@ -2323,6 +2334,7 @@ function resetSongForm() {
   document.getElementById('f-title').value  = '';
   document.getElementById('f-tags').value   = '';
   document.getElementById('f-key').value    = '';
+  document.getElementById('f-orig').value   = '';
   document.getElementById('f-capo').value   = '';
   document.getElementById('f-harp').value   = '';
   document.getElementById('f-uglink').value = '';
@@ -2346,6 +2358,7 @@ function saveSong() {
     key:         rootFromPlayKey(document.getElementById('f-key').value, document.getElementById('f-capo').value),
     capo:        document.getElementById('f-capo').value.trim(),
     harp:        document.getElementById('f-harp').value.trim(),
+    origKey:     document.getElementById('f-orig').value.trim(),
     ugLink: normalizeUG(document.getElementById('f-uglink').value),
     crd:    document.getElementById('f-crd').value || '',
     tryOut: document.getElementById('f-tryout').checked,
@@ -2434,12 +2447,32 @@ function noteIndex(note) {
   i = NOTE_FLAT.indexOf(note);
   return i !== -1 ? i : (note in NOTE_ENHARM ? NOTE_ENHARM[note] : -1);
 }
+// Key-aware spelling (Andrea, 2026-11-29): while spellKey is set (withSpelling), transposed notes
+// are named for that key — flat keys (relative major F, Bb, Eb, Ab, Db) use flats, sharp keys
+// (G, D, A, E, B, F#) use sharps except Bb and Eb, which stay flat unless the key is E, B or F#
+// (D# also in A). C/Am and unknown keys use NOTE_CANON. Never E#, Fb, Cb or B#.
+let spellKey = null;
+function spelledNote(ni, key) {
+  const k = parseKeyName(key);
+  if (!k) return NOTE_CANON[ni];
+  const maj = k.qual ? (k.idx + 3) % 12 : k.idx;      // relative major
+  if ([5, 10, 3, 8, 1].includes(maj)) return NOTE_FLAT[ni];
+  const many = [4, 11, 6].includes(maj);               // E, B, F# (and relative minors)
+  if (ni === 10) return many ? 'A#' : 'Bb';
+  if (ni === 3) return (many || maj === 9) ? 'D#' : 'Eb';
+  if ([7, 2, 9, 4, 11, 6].includes(maj)) return NOTE_SHARP[ni];
+  return NOTE_CANON[ni];
+}
+function withSpelling(key, fn) {
+  const prev = spellKey; spellKey = key || null;
+  try { return fn(); } finally { spellKey = prev; }
+}
 function transposeNote(note, semis) {
   const i = noteIndex(note);
   if (i === -1) return note;
   if (!semis) return note;
   const ni = ((i + semis) % 12 + 12) % 12;
-  return NOTE_CANON[ni];
+  return spellKey ? spelledNote(ni, spellKey) : NOTE_CANON[ni];
 }
 function transposeToken(tok, semis) {
   if (!semis) return tok;
@@ -2451,7 +2484,13 @@ function transposeToken(tok, semis) {
 }
 
 // ── Chord line / inline-bracket detection + HTML rendering ──
+// "!" pragma (Andrea, 2026-11-30): a line starting with "!" is always a chord line, even with
+// words in it ("! G  riff  D/F#  (x2)"). Its chords transpose and are tappable; other words show
+// in chord colour. The "!" itself is drawn as a space, so the columns stay as typed.
+const CHORD_PRAGMA_RE = /^(\s*)!/;
+function isForcedChordLine(line) { return CHORD_PRAGMA_RE.test(line); }
 function isChordLine(line) {
+  if (isForcedChordLine(line)) return true;
   const trimmed = line.trim();
   if (!trimmed) return false;
   const tokens = trimmed.split(/\s+/);
@@ -2465,14 +2504,16 @@ function isChordLine(line) {
   return ok && hasChord;
 }
 function renderChordLineHTML(line, semis) {
-  const parts = line.split(/(\s+)/);
   let out = '';
+  const forced = line.match(CHORD_PRAGMA_RE);
+  if (forced) { out = esc(forced[1]) + ' '; line = line.slice(forced[0].length); }
+  const parts = line.split(/(\s+)/);
   for (let i = 0; i < parts.length; i++) {
     const p = parts[i];
     if (p === '') continue;
     if (/^\s+$/.test(p)) { out += esc(p); continue; }
     const { pre, core, post } = tokenParts(p);
-    if (!CHORD_RE.test(core)) { out += esc(p); continue; }
+    if (!CHORD_RE.test(core)) { out += forced ? `<span class="crd-chordtext">${esc(p)}</span>` : esc(p); continue; }
     const t = transposeToken(core, semis);
     const newTok = pre + t + post;
     const delta = p.length - newTok.length;
@@ -2521,13 +2562,39 @@ function lyricsOnlyText(text) {
   }
   return out.join('\n');
 }
+// A chord line and the lyric line right under it are one .crd-pair (a lone chord line is a pair of
+// one): it never wraps, so the chords stay over their words, and crdFitPairs shrinks a pair that's
+// wider than the screen until it fits (Andrea, 2026-11-30: a chord line never goes over two lines).
 function renderCrdHTML(text, semis, lyricsOnly) {
   if (lyricsOnly) text = lyricsOnlyText(text);
-  return normalizeChordSpacing(text).split('\n').map(line => {
-    if (/\[[^\]]*\]/.test(line)) return renderInlineLineHTML(line, semis);
-    if (isChordLine(line)) return renderChordLineHTML(line, semis);
-    return esc(line);
-  }).join('\n');
+  const lines = normalizeChordSpacing(text).split('\n'), out = [];
+  const lineHTML = line => /\[[^\]]*\]/.test(line) ? renderInlineLineHTML(line, semis) : esc(line);
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (isChordLine(line)) {
+      let html = renderChordLineHTML(line, semis);
+      const next = lines[i + 1];
+      if (next !== undefined && next.trim() && !isChordLine(next) && !/^\s*\[[^\]]*\]\s*$/.test(next)) {
+        html += '\n' + lineHTML(next); i++;
+      }
+      out.push(`<span class="crd-pair">${html}</span>`);
+    } else out.push(lineHTML(line));
+  }
+  return out.join('\n');
+}
+// Shrinks each .crd-pair wider than its container to fit on its own lines (font size scaled down).
+function crdFitPairs(container) {
+  if (!container || !container.offsetParent) return;
+  const cs = getComputedStyle(container);
+  const avail = container.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+  const pairs = container.querySelectorAll('.crd-pair');
+  pairs.forEach(el => { el.style.fontSize = ''; });
+  if (avail <= 0) return;
+  const base = parseFloat(cs.fontSize);
+  pairs.forEach(el => {
+    const w = el.scrollWidth;
+    if (w > avail) el.style.fontSize = Math.max(6, Math.floor(base * avail / w * 10) / 10) + 'px';
+  });
 }
 
 // ── Chord diagrams (tap a chord in the reader) ──
@@ -2848,6 +2915,7 @@ function openCrdReader(id) {
   crdPedalCancel();
   crdApplyAutoMode();
   openModal('crd-reader');
+  crdFitPairs(document.getElementById('crd-body'));   // needs the reader on screen to measure
   document.getElementById('crd-scroll').scrollTop = 0;
   // Auto-scroll mode no longer starts on open (Andrea asked) — tap the sheet, Space or a pedal tap to play.
 }
@@ -2872,7 +2940,7 @@ function renderCrdBody() {
   </div>`;
   crdUpdateStoreBtn();
 
-  document.getElementById('crd-body').innerHTML = renderCrdHTML(s.crd, crdChordsEff(s), !!s.lyricsOnly);
+  document.getElementById('crd-body').innerHTML = withSpelling(crdEditTKey, () => renderCrdHTML(s.crd, crdChordsEff(s), !!s.lyricsOnly));
   crdApplyFontSize();
 
   const ugBtn = document.getElementById('crd-ug-link');
@@ -2888,7 +2956,7 @@ function crdMetaEdited(field, value) {
   const s = db.songs.find(x => x.id === crdSongId);
   if (!s) return;
   if (field === 'tkey') {
-    document.getElementById('crd-body').innerHTML = renderCrdHTML(s.crd, crdChordsEff(s), !!s.lyricsOnly);
+    document.getElementById('crd-body').innerHTML = withSpelling(crdEditTKey, () => renderCrdHTML(s.crd, crdChordsEff(s), !!s.lyricsOnly));
     crdApplyFontSize();
   }
   const badge = document.getElementById('crd-capo-badge');
@@ -3029,6 +3097,8 @@ function toggleGlobalTune() {
 
 // Rewrites the plain chord/lyric text (not HTML) at the given transpose — used by "Update root".
 function transposeChordLineText(line, semis) {
+  const forced = line.match(CHORD_PRAGMA_RE);
+  if (forced) return forced[0] + transposeChordLineText(line.slice(forced[0].length), semis);
   const parts = line.split(/(\s+)/);
   for (let i = 0; i < parts.length; i++) {
     const p = parts[i];
@@ -3086,7 +3156,7 @@ function crdCommit() {
       : `Save ${capoText(pendingCapo).toLowerCase()} as this song's default?`;
   if (!confirm(msg)) return;
 
-  if (shift) s.crd = transposeCrdText(s.crd, shift);
+  if (shift) s.crd = withSpelling(crdEditTKey, () => transposeCrdText(s.crd, shift));
   s.key = crdEditKey;
   if (capoChanged) s.capo = pendingCapo ? String(pendingCapo) : '';
 
@@ -3105,7 +3175,7 @@ function crdFontStep(dir) {
 // Title and Key/Capo/Harp badges scale together with the body text font size.
 function crdApplyFontSize() {
   const body = document.getElementById('crd-body');
-  if (body) body.style.fontSize = crdFontSize + 'px';
+  if (body) { body.style.fontSize = crdFontSize + 'px'; crdFitPairs(body); }
   const title = document.getElementById('crd-title');
   if (title) title.style.fontSize = (crdFontSize * 1.3) + 'px';
   document.querySelectorAll('#crd-meta .kch').forEach(el => {
@@ -3126,6 +3196,8 @@ function crdEditSong() {
 let crdEditorTargetId = null;
 let crdEditorKeyId = null; // sibling Playing key field id, derived from targetId ("f-crd" -> "f-key", "ie-crd" -> "ie-key", "sl-ie-crd" -> "sl-ie-key")
 let crdEditorKey   = '';   // local Key field state, synced back to crdEditorKeyId on Done
+let crdEditorOrigId = null; // sibling Original key field id ("f-crd" -> "f-orig", "ie-crd" -> "ie-orig", …)
+let crdEditorOrig  = '';   // local Original key state, synced back on Done
 let crdEditorPreviewing = false; // false = editing the textarea, true = showing the rendered preview (toggleCrdEditorPreview)
 
 // The full-page editor doubles as a lightweight CRD viewer: a Key field plus a live rendering of
@@ -3139,6 +3211,9 @@ function openCrdEditor(targetId) {
   document.getElementById('crd-editor-textarea').value = src.value;
   const keyEl = document.getElementById(crdEditorKeyId);
   crdEditorKey = keyEl ? keyEl.value.trim() : '';
+  crdEditorOrigId = targetId.replace(/crd$/, 'orig');
+  const origEl = document.getElementById(crdEditorOrigId);
+  crdEditorOrig = origEl ? origEl.value.trim() : '';
   renderCrdEditorMeta();
   setCrdEditorPreviewing(false);
   openModal('crd-editor');
@@ -3155,14 +3230,23 @@ function closeCrdEditor() {
     keyEl.value = crdEditorKey;
     keyEl.dispatchEvent(new Event('input', { bubbles: true }));
   }
+  const origEl = crdEditorOrigId && document.getElementById(crdEditorOrigId);
+  if (origEl) {
+    origEl.value = crdEditorOrig;
+    origEl.dispatchEvent(new Event('input', { bubbles: true }));
+  }
   closeModal('crd-editor');
-  crdEditorTargetId = crdEditorKeyId = null;
+  crdEditorTargetId = crdEditorKeyId = crdEditorOrigId = null;
 }
 
 function renderCrdEditorMeta() {
   document.getElementById('crd-editor-meta').innerHTML = `<div class="kch-wrap">
+    <span class="kch-arrow">Playing key</span>
     <input class="kch kch-edit kch-key" id="crd-editor-key-input" type="text" placeholder="Playing key" title="Playing key (the key the sheet is in)" autocomplete="off"
       value="${esc(crdEditorKey)}" oninput="crdEditorKeyEdited(this.value)">
+    <span class="kch-arrow">Original key</span>
+    <input class="kch kch-edit kch-key" id="crd-editor-orig-input" type="text" placeholder="Original key" title="The key the song was originally recorded in. The chord sheet is saved in this key and shown in your playing key, so changing it never moves the chords you see" autocomplete="off"
+      value="${esc(crdEditorOrig)}" oninput="crdEditorOrig = this.value">
   </div>`;
 }
 
@@ -3177,6 +3261,7 @@ function setCrdEditorPreviewing(on) {
   if (on) pv.innerHTML = renderCrdHTML(ta.value, 0);
   ta.style.display = on ? 'none' : '';
   pv.style.display = on ? '' : 'none';
+  if (on) crdFitPairs(pv);
   btn.textContent = on ? '✎ Edit' : '👁 Preview';
   if (!on) ta.focus();
 }
@@ -3826,6 +3911,7 @@ function slEditRow(s, i, nested) {
     </div>
     <div class="inline-kch-row">
       <input class="inline-fi inline-sm" id="sl-ie-key"  value="${esc(formPlayKey(s))}" placeholder="Play key" title="Playing key (the shapes); the root is worked out from it" ${k}>
+      <input class="inline-fi inline-sm" id="sl-ie-orig" value="${esc(s.origKey||'')}" placeholder="Orig key" title="The key the song was originally recorded in. The chord sheet is saved in this key and shown in your playing key, so changing it never moves the chords you see" ${k}>
       <input class="inline-fi inline-sm" id="sl-ie-capo" value="${esc(s.capo||'')}" placeholder="${capoWord()}" ${k}>
       <input class="inline-fi inline-sm" id="sl-ie-harp" value="${esc(s.harp||'')}" placeholder="Harp" ${k}>
     </div>
@@ -3865,6 +3951,7 @@ function saveSlEdit(id) {
   s.capo   = document.getElementById('sl-ie-capo')?.value.trim()  || '';
   s.key    = rootFromPlayKey(document.getElementById('sl-ie-key')?.value, s.capo, s.key);
   s.harp   = document.getElementById('sl-ie-harp')?.value.trim()  || '';
+  s.origKey = document.getElementById('sl-ie-orig')?.value.trim() || '';
   s.ugLink = normalizeUG(document.getElementById('sl-ie-uglink')?.value || '');
   s.crd    = document.getElementById('sl-ie-crd')?.value || '';
   s.tryOut = !!document.getElementById('sl-ie-tryout')?.checked;
@@ -5060,20 +5147,114 @@ function getGithubConfig() {
   return cfg;
 }
 
-// Reads this profile's SEED_FILE from the repo via the GitHub Contents API (raw media type) —
-// the one read path for the first-load seed, the startup repo check, 🔄 Refresh and ⬇ Pull.
-// With a saved token it reads the configured owner/repo/branch/path, authenticated (no rate
-// limit worries, always the exact latest commit). Without one it reads DATA_BRANCH of the
-// public repo anonymously (60 requests/hour per IP — plenty here), falling back to
-// raw.githubusercontent.com if the API refuses. Returns the parsed JSON, or null if the file
-// doesn't exist (e.g. a brand-new profile that hasn't been pushed yet); throws on other errors.
-async function fetchRepoData(cfg) {
-  cfg = cfg || getGithubConfig();
+// ── Data model v2 (bandmates plan, phase 1): the repo holds three files per band instead of one
+// repertoire_<profile>.json — songs.json (the shared catalogue: title, tags, ugLink, origKey,
+// crd stored in crdKey), band_<profile>.json (tuneUp, per-song key/harp/tryOut, setlists, tag
+// colours, tallies, members) and user_<profile>_<login>.json (per-song capo/autoSpeed/lyricsOnly,
+// settings, own setlists). The app itself keeps working on today's flat db (one song list, chord
+// sheets as played): composeDb joins the three files into it on every read, decomposeDb splits it
+// back on ⬆ Push. Nothing else in the app reads the files.
+const V2_BAND_SONG_FIELDS = ['key', 'harp', 'tryOut', 'attrs'];
+const V2_USER_SONG_FIELDS = ['capo', 'autoSpeed', 'lyricsOnly'];
+const V2_CAT_FIELDS = ['title', 'tags', 'ugLink'];
+const V2_DB_SKIP = ['songs', 'setlists', 'tuneUp', 'chordsAsPlayed'];   // db keys not copied as-is
+const V2_BAND_SKIP = ['songs', 'members', 'rev', 'setlists', 'tuneUp']; // band keys not copied as-is
+
+function dataRepoOf(cfg) {
   const auto = autoDetectGithub();
-  const owner  = cfg?.owner  || auto.owner || DATA_REPO_FALLBACK.owner;
-  const repo   = cfg?.repo   || (auto.owner ? auto.repo : '') || DATA_REPO_FALLBACK.repo;
-  const branch = cfg?.branch || DATA_BRANCH;
-  const path   = cfg?.path   || SEED_FILE;
+  return {
+    owner:  cfg?.owner  || auto.owner || DATA_REPO_FALLBACK.owner,
+    repo:   cfg?.repo   || (auto.owner ? auto.repo : '') || DATA_REPO_FALLBACK.repo,
+    branch: cfg?.branch || DATA_BRANCH,
+  };
+}
+// Whose user file this device reads and writes. Until bandmates sign in with their own token
+// (phase 2), it's the data repo's owner (Andrea).
+function dataLogin(cfg) { return dataRepoOf(cfg).owner; }
+function userFileName(cfg) { return 'user_' + PROFILE + '_' + dataLogin(cfg) + '.json'; }
+
+// Semitones from one key to another, in −5…+6 (only the pitch matters).
+function keyShift(fromKey, toKey) {
+  const a = parseKeyName(fromKey), b = parseKeyName(toKey);
+  if (!a || !b) return null;
+  let d = ((b.idx - a.idx) % 12 + 12) % 12;
+  return d > 6 ? d - 12 : d;
+}
+// A catalogue sheet shown in the playing key (spelled for it).
+function crdInKey(crd, crdKey, playKey) {
+  const d = keyShift(crdKey, playKey);
+  if (!crd || !d) return crd || '';
+  return withSpelling(playKey, () => transposeCrdText(crd, d));
+}
+
+// songs.json + band + user file → the flat db the app works on.
+function composeDb(cat, band, user) {
+  const catSongs = cat?.songs || {}, us = user?.songs || {};
+  const d = {};
+  for (const [k, v] of Object.entries(band || {})) if (!V2_BAND_SKIP.includes(k)) d[k] = v;
+  d.tuneUp = !!band.tuneUp;
+  d.songs = [];
+  for (const [id, be] of Object.entries(band.songs || {})) {
+    const c = catSongs[id];
+    if (!c) continue;                      // not in the catalogue (shouldn't happen)
+    const s = { id };
+    V2_CAT_FIELDS.forEach(f => { s[f] = c[f] || ''; });
+    s.origKey = c.origKey || '';
+    V2_BAND_SONG_FIELDS.forEach(f => { if (be[f] !== undefined) s[f] = be[f]; });
+    if (s.key === undefined) s.key = '';
+    const ue = us[id] || {};
+    V2_USER_SONG_FIELDS.forEach(f => { if (ue[f] !== undefined) s[f] = ue[f]; });
+    if (s.capo === undefined) s.capo = '';
+    const play = playKeyFor(s, d.tuneUp);
+    s.crd = (c.crdKey && play) ? crdInKey(c.crd, c.crdKey, play) : (c.crd || '');
+    d.songs.push(s);
+  }
+  d.setlists = band.setlists || [];
+  d.chordsAsPlayed = true;                 // sheets above are as played: migrateCrdPlayed leaves them
+  return d;
+}
+
+// The flat db → the three files. cat/band/user are the latest copies from the repo (or null): the
+// catalogue keeps every song this band doesn't have (other bands' songs), a sheet whose text
+// didn't change is kept byte for byte with its crdKey, and members/user settings come from the repo.
+function decomposeDb(d, cat, band, user, login) {
+  const catOut = { rev: (cat?.rev || 0) + 1, songs: { ...(cat?.songs || {}) } };
+  const bandOut = { tuneUp: !!d.tuneUp, songs: {}, members: band?.members || { [login]: 'lead' }, rev: (band?.rev || 0) + 1 };
+  const userOut = { songs: {}, settings: user?.settings || {}, setlists: user?.setlists || [] };
+  for (const s of d.songs || []) {
+    const prev = cat?.songs?.[s.id];
+    const play = playKeyFor(s, d.tuneUp);
+    const orig = (s.origKey || '').trim();
+    let crd = s.crd || '', crdKey = null;
+    if (crd && play) {
+      const sameOrig = prev && (prev.origKey || '') === orig;
+      if (sameOrig && prev.crdKey && crdInKey(prev.crd, prev.crdKey, play) === crd) {
+        crd = prev.crd; crdKey = prev.crdKey;                     // unchanged: keep it verbatim
+      } else if (parseKeyName(orig)) {
+        crdKey = orig; crd = crdInKey(crd, play, orig);           // stored in the original key
+      } else crdKey = play;                                       // no original key yet
+    }
+    const c = { ...(prev || {}) };
+    V2_CAT_FIELDS.forEach(f => { c[f] = s[f] || ''; });
+    c.origKey = orig; c.crd = crd; c.crdKey = crd ? crdKey : null;
+    catOut.songs[s.id] = c;
+    const be = {}, ue = {};
+    V2_BAND_SONG_FIELDS.forEach(f => { const v = s[f]; if (v !== undefined && v !== '' && v !== false && v !== null) be[f] = v; });
+    if (be.key === undefined) be.key = '';
+    V2_USER_SONG_FIELDS.forEach(f => { const v = s[f]; if (v !== undefined && v !== '' && v !== false && v !== null) ue[f] = v; });
+    bandOut.songs[s.id] = be;
+    userOut.songs[s.id] = ue;
+  }
+  bandOut.setlists = d.setlists || [];
+  for (const [k, v] of Object.entries(d)) if (!V2_DB_SKIP.includes(k)) bandOut[k] = v;
+  return { cat: catOut, band: bandOut, user: userOut };
+}
+
+// One file from the repo: parsed JSON, or null for a 404. With a token: authenticated Contents
+// API (raw media type). Without one: anonymous API on DATA_BRANCH of the public repo, falling
+// back to raw.githubusercontent.com if the API refuses (rate limit).
+async function repoGetFile(cfg, path) {
+  const { owner, repo, branch } = dataRepoOf(cfg);
   const headers = { 'Accept': 'application/vnd.github.raw+json' };
   if (cfg?.token) headers['Authorization'] = `token ${cfg.token}`;
   const apiUrl = `https://api.github.com/repos/${owner}/${repo}/contents/${path}?ref=${encodeURIComponent(branch)}&_=${Date.now()}`;
@@ -5085,11 +5266,22 @@ async function fetchRepoData(cfg) {
     const err = await res.json().catch(() => ({}));
     throw new Error(err.message || `GET ${res.status}`);
   }
-  // Anonymous API call refused (rate limit) or unreachable — try the raw CDN instead.
   const raw = await fetch(`https://raw.githubusercontent.com/${owner}/${repo}/${encodeURIComponent(branch)}/${path}?_=${Date.now()}`, { cache: 'no-store' });
   if (raw.status === 404) return null;
   if (!raw.ok) throw new Error(`GET ${raw.status}`);
   return JSON.parse(await raw.text());
+}
+
+// Reads this band's data from the repo — the one read path for the first-load seed, the startup
+// repo check, 🔄 Refresh and ⬇ Pull. Returns the composed flat db, or null when the band file
+// doesn't exist yet (a brand-new profile); throws on other errors.
+async function fetchRepoData(cfg) {
+  cfg = cfg || getGithubConfig();
+  const [band, cat, user] = await Promise.all([
+    repoGetFile(cfg, BAND_FILE), repoGetFile(cfg, SONGS_FILE), repoGetFile(cfg, userFileName(cfg)),
+  ]);
+  if (!band) return null;
+  return composeDb(cat, band, user);
 }
 
 function clearGithubConfig() {
@@ -5100,7 +5292,6 @@ function clearGithubConfig() {
   document.getElementById('gh-owner').value  = auto.owner;
   document.getElementById('gh-repo').value   = auto.repo;
   document.getElementById('gh-branch').value = DATA_BRANCH;
-  document.getElementById('gh-path').value   = SEED_FILE;
   toast('GitHub settings cleared');
 }
 
@@ -5110,9 +5301,9 @@ function autoDetectGithub() {
   const m = host.match(/^([^.]+)\.github\.io$/);
   if (m) {
     const rm = path.match(/^\/([^/]+)/);
-    return { owner: m[1], repo: rm ? rm[1] : '', branch: DATA_BRANCH, path: SEED_FILE, token: '' };
+    return { owner: m[1], repo: rm ? rm[1] : '', branch: DATA_BRANCH, token: '' };
   }
-  return { owner: '', repo: '', branch: DATA_BRANCH, path: SEED_FILE, token: '' };
+  return { owner: '', repo: '', branch: DATA_BRANCH, token: '' };
 }
 
 // Which action to run after the config modal is saved — set by whichever
@@ -5127,7 +5318,6 @@ function openGithubConfigModal(intent) {
   document.getElementById('gh-owner').value  = cfg.owner  || '';
   document.getElementById('gh-repo').value   = cfg.repo   || '';
   document.getElementById('gh-branch').value = cfg.branch || DATA_BRANCH;
-  document.getElementById('gh-path').value   = cfg.path   || SEED_FILE;
   document.getElementById('github-modal-title').textContent = ghConfigIntent === 'pull' ? 'Pull from GitHub' : 'Push to GitHub';
   document.getElementById('gh-save-btn').textContent = ghConfigIntent === 'pull' ? 'Save & Pull' : 'Save & Push';
   openModal('github-modal');
@@ -5140,7 +5330,6 @@ function saveGithubConfig() {
     owner:  document.getElementById('gh-owner').value.trim(),
     repo:   document.getElementById('gh-repo').value.trim(),
     branch: document.getElementById('gh-branch').value.trim() || DATA_BRANCH,
-    path:   document.getElementById('gh-path').value.trim()   || SEED_FILE,
   };
   if (!cfg.token || !cfg.owner || !cfg.repo) { toast('Token, Owner and Repo are required'); return; }
   localStorage.setItem(GH_CFG_KEY, JSON.stringify(cfg));
@@ -5152,44 +5341,64 @@ async function pushToGithub() {
   openGithubConfigModal('push');
 }
 
+// GET a repo file with its sha (for the PUT) — {json, sha}, or {json: null} for a 404.
+async function repoGetWithSha(cfg, path, headers) {
+  const url = `https://api.github.com/repos/${cfg.owner}/${cfg.repo}/contents/${path}?ref=${encodeURIComponent(cfg.branch)}&_=${Date.now()}`;
+  const r = await fetch(url, { headers, cache: 'no-store' });
+  if (r.status === 404) return { json: null };
+  if (!r.ok) { const e = await r.json().catch(() => ({})); throw new Error(e.message || `GET ${r.status}`); }
+  const meta = await r.json();
+  // Files over 1 MB come back without content: read them raw by sha.
+  let text;
+  if (meta.content && meta.encoding === 'base64') {
+    const bin = atob(meta.content.replace(/\n/g, ''));
+    text = new TextDecoder().decode(Uint8Array.from(bin, ch => ch.charCodeAt(0)));
+  } else {
+    const raw = await fetch(`https://api.github.com/repos/${cfg.owner}/${cfg.repo}/git/blobs/${meta.sha}`,
+      { headers: { ...headers, 'Accept': 'application/vnd.github.raw+json' }, cache: 'no-store' });
+    if (!raw.ok) throw new Error(`GET ${path} ${raw.status}`);
+    text = await raw.text();
+  }
+  return { json: JSON.parse(text), sha: meta.sha, text };
+}
+async function repoPutFile(cfg, path, text, sha, headers) {
+  const bytes = new TextEncoder().encode(text);
+  let bin = ''; for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  const body = { message: `Update ${path} via Repertoire app`, content: btoa(bin), branch: cfg.branch };
+  if (sha) body.sha = sha;
+  const r = await fetch(`https://api.github.com/repos/${cfg.owner}/${cfg.repo}/contents/${path}`, { method: 'PUT', headers, body: JSON.stringify(body) });
+  if (!r.ok) { const e = await r.json().catch(() => ({})); throw new Error(`${path}: ${e.message || 'PUT ' + r.status}`); }
+}
+
+// ⬆ Push: splits db into songs.json, band_<profile>.json and this user's file (decomposeDb, merged
+// with the latest copies so other bands' catalogue songs are kept) and PUTs each file that changed.
 async function doPush(cfg) {
   const btn = document.getElementById('btn-push');
   btn.disabled = true; btn.textContent = '↑…';
   try {
-    // Encode content — safe for Unicode
-    const json = JSON.stringify(db, null, 2);
-    const bytes = new TextEncoder().encode(json);
-    let binary = '';
-    bytes.forEach(b => binary += String.fromCharCode(b));
-    const content = btoa(binary);
-
-    const apiUrl = `https://api.github.com/repos/${cfg.owner}/${cfg.repo}/contents/${cfg.path}`;
     const headers = {
       'Authorization': `token ${cfg.token}`,
       'Content-Type':  'application/json',
       'Accept':        'application/vnd.github.v3+json',
     };
-
-    // Get current SHA (needed for update)
-    let sha;
-    const getRes = await fetch(`${apiUrl}?ref=${encodeURIComponent(cfg.branch)}`, { headers });
-    if (getRes.ok) {
-      sha = (await getRes.json()).sha;
-    } else if (getRes.status !== 404) {
-      const err = await getRes.json().catch(() => ({}));
-      throw new Error(err.message || `GET ${getRes.status}`);
+    const userPath = userFileName(cfg);
+    const [cat, band, user] = await Promise.all([
+      repoGetWithSha(cfg, SONGS_FILE, headers), repoGetWithSha(cfg, BAND_FILE, headers), repoGetWithSha(cfg, userPath, headers),
+    ]);
+    const out = decomposeDb(db, cat.json, band.json, user.json, dataLogin(cfg));
+    // rev only moves when something else in the file changed.
+    const files = [[SONGS_FILE, out.cat, cat], [BAND_FILE, out.band, band], [userPath, out.user, user]];
+    let wrote = 0;
+    for (const [path, obj, prev] of files) {
+      if (prev.json) {
+        const same = { ...obj }; if ('rev' in same) same.rev = prev.json.rev;
+        if (JSON.stringify(same) === JSON.stringify(prev.json)) continue;
+      }
+      await repoPutFile(cfg, path, JSON.stringify(obj, null, 1), prev.sha, headers);
+      wrote++;
     }
 
-    const body = { message: `Update ${cfg.path} via Repertoire app`, content, branch: cfg.branch };
-    if (sha) body.sha = sha;
-
-    const putRes = await fetch(apiUrl, { method: 'PUT', headers, body: JSON.stringify(body) });
-    if (!putRes.ok) {
-      const err = await putRes.json().catch(() => ({}));
-      throw new Error(err.message || `PUT ${putRes.status}`);
-    }
-
-    toast('Pushed to GitHub!');
+    toast(wrote ? 'Pushed to GitHub!' : 'Nothing to push: the repo already matches');
     document.getElementById('sync-banner').classList.add('hidden');
     await liveArchiveFlush();          // any live snapshot still waiting on this iPad
     fbBackupPush(cfg);                 // Firebase backup (signed in only; silent otherwise)
@@ -5264,7 +5473,7 @@ async function doPull(cfg) {
   btn.disabled = true; btn.textContent = '⬇…';
   try {
     const d = await fetchRepoData(cfg);
-    if (!d) throw new Error(`${cfg.path} not found on branch ${cfg.branch}`);
+    if (!d) throw new Error(`${BAND_FILE} not found on branch ${cfg.branch}`);
     if (!Array.isArray(d.songs)) throw new Error('Invalid data');
     if (!d.tagMeta) d.tagMeta = db.tagMeta || {};
     db = d; migrateAll();
@@ -5317,7 +5526,7 @@ async function doPull(cfg) {
 // ─────────────────────────────────────────
 // App build stamp (Italian time), shown at the bottom of the header ⋯ menu so a reload can be
 // checked against the latest deploy. Bump it in every commit that changes the app.
-const APP_BUILD = '2026-11-30 00:20';
+const APP_BUILD = '2026-11-30 00:50';
 document.getElementById('app-build').textContent = 'Build ' + APP_BUILD;
 
 const UG_TYPES = ['ukulele-chords','bass-tabs','drum-tabs','power-tab','chords','tabs','tab','official','pro'];
@@ -5343,6 +5552,7 @@ function openUGImport(noFocus) {
   }
   document.getElementById('ug-import-crd').value = '';
   document.getElementById('ug-import-key').value = '';
+  document.getElementById('ug-import-orig').value = '';
   document.getElementById('ug-import-capo').value = '';
   document.getElementById('ug-import-tryout').checked = false;
   document.getElementById('ug-import-btn').disabled = true;
@@ -5415,6 +5625,7 @@ function quickAddUGImport() {
     key: rootFromPlayKey(document.getElementById('ug-import-key').value, document.getElementById('ug-import-capo').value),
     capo: document.getElementById('ug-import-capo').value.trim(),
     harp: '',
+    origKey: document.getElementById('ug-import-orig').value.trim(),
     ugLink: normalizeUG(parsed.ugLink || url),
     crd: document.getElementById('ug-import-crd').value || '',
     tryOut: document.getElementById('ug-import-tryout').checked,
