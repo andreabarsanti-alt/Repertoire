@@ -5270,7 +5270,7 @@ async function doPull(cfg) {
 // ─────────────────────────────────────────
 // App build stamp (Italian time), shown at the bottom of the header ⋯ menu so a reload can be
 // checked against the latest deploy. Bump it in every commit that changes the app.
-const APP_BUILD = '2026-11-29 02:10';
+const APP_BUILD = '2026-11-29 02:15';
 document.getElementById('app-build').textContent = 'Build ' + APP_BUILD;
 
 const UG_TYPES = ['ukulele-chords','bass-tabs','drum-tabs','power-tab','chords','tabs','tab','official','pro'];
@@ -5627,6 +5627,13 @@ function distM(a, b) {   // haversine, metres
 function fmtDist(m) { return m < 1000 ? Math.round(m / 10) * 10 + ' m' : (m < 10000 ? (m / 1000).toFixed(1) : Math.round(m / 1000)) + ' km'; }
 // Badge for a request: in the audience / not in the audience / no location. The radius grows with
 // both positions' reported accuracy (capped), since indoor phone locations can be off by hundreds of m.
+// 'none' (no location sent), 'novenue', 'near' (in the audience) or 'far'.
+function liveLocState(r) {
+  const v = getVenueLoc(), l = r.loc;
+  if (!l || typeof l.lat !== 'number' || typeof l.lng !== 'number') return 'none';
+  if (!v) return 'novenue';
+  return distM(v, l) <= LIVE_NEAR_M + Math.min(+l.acc || 0, 1500) + Math.min(+v.acc || 0, 1500) ? 'near' : 'far';
+}
 function liveLocBadge(r) {
   const v = getVenueLoc();
   const l = r.loc;
@@ -7302,8 +7309,8 @@ setInterval(() => {
 const LIVE_REQ_SORT_KEY = 'rep_live_req_sort';
 // 'top' (default, Andrea 2026-11-28: requests for the same song grouped into one row, most
 // requested first), 'person' (grouped by the requester's name, most requests first),
-// 'oldest' or 'newest' (one row per request, by date).
-function liveReqSortMode() { try { const v = localStorage.getItem(LIVE_REQ_SORT_KEY); return v === 'oldest' || v === 'newest' || v === 'person' ? v : 'top'; } catch { return 'top'; } }
+// 'relevant' (one row per request, by liveReqRelevance), 'oldest' or 'newest' (one row per request, by date).
+function liveReqSortMode() { try { const v = localStorage.getItem(LIVE_REQ_SORT_KEY); return v === 'oldest' || v === 'newest' || v === 'person' || v === 'relevant' ? v : 'top'; } catch { return 'top'; } }
 function liveSetReqSort(v) { try { localStorage.setItem(LIVE_REQ_SORT_KEY, v); } catch {} renderLiveLists(); }
 function renderRequestsTab() {
   const el = document.getElementById('requests-root');
@@ -7319,7 +7326,7 @@ function renderRequestsTab() {
       <h3 class="live-req-h">Requests <span class="live-box-sum" id="live-req-count"></span></h3>
       ${pub ? `<label class="tune-toggle"><input type="checkbox" ${open ? 'checked' : ''} onchange="liveSetOpen(this.checked)"> Requests open</label>` : ''}
       <select class="profile-select" onchange="liveSetReqSort(this.value)" title="Group requests by song (most requested first), or list each one by the time it was sent">
-        ${[['top', 'Most requested'], ['person', 'By person'], ['oldest', 'Oldest first'], ['newest', 'Newest first']]
+        ${[['top', 'Most requested'], ['person', 'By person'], ['relevant', 'Most relevant'], ['oldest', 'Oldest first'], ['newest', 'Newest first']]
           .map(([v, l]) => `<option value="${v}" ${liveReqSortMode() === v ? 'selected' : ''}>${l}</option>`).join('')}
       </select>
       <span class="live-bar-right">
@@ -7344,6 +7351,21 @@ function liveReqGroup(reqs, done) {
   return [...m.values()].map(g => g.sort((a, b) => (a.at || 0) - (b.at || 0)))
     .sort((a, b) => b.length - a.length || first(a) - first(b))
     .map(g => ({ reqs: g, done }));
+}
+// Most relevant (Andrea, 2026-11-29): who asked first — named and in the audience, named with no
+// location (or no venue set to check against), unnamed in the audience, then everyone else (not in
+// the audience, or unnamed with no location) — then, within each, songs in the Live tab's setlist,
+// songs not in it, free text; then oldest first.
+function liveReqRelevant(reqs) {
+  const sl = db.setlists.find(x => x.id === liveSetId());
+  const inSet = new Set(sl ? liveSetSongs(sl).map(x => x.id) : []);
+  const tier = r => {
+    const named = !!String(r.name || '').trim(), loc = liveLocState(r);
+    return named && loc === 'near' ? 0 : named && (loc === 'none' || loc === 'novenue') ? 1 : !named && loc === 'near' ? 2 : 3;
+  };
+  const kind = r => r.songId ? (inSet.has(r.songId) ? 0 : 1) : 2;
+  return reqs.map(r => ({ r, t: tier(r), k: kind(r) }))
+    .sort((a, b) => a.t - b.t || a.k - b.k || (a.r.at || 0) - (b.r.at || 0)).map(x => x.r);
 }
 // Requests grouped by requester name (case/space-insensitive): [[req, …] oldest first], most
 // requests first, ties by the earliest; nameless requests last, together.
@@ -7444,6 +7466,7 @@ function renderLiveLists() {
   };
   const rows = (reqs, done) => mode === 'top' ? liveReqGroup(reqs, done).map(groupRow).join('')
     : mode === 'person' ? liveReqByPerson(reqs).map(personRow).join('')
+    : mode === 'relevant' ? liveReqRelevant(reqs).map(r => reqRow(r)).join('')
     : reqs.map(r => reqRow(r)).join('');
   if (reqEl) reqEl.innerHTML =
     (pending.length ? rows(pending, false)
