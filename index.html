@@ -542,7 +542,15 @@ textarea.fi { resize: vertical; font-family: var(--fm); line-height: 1.5; }
   background: rgba(0,0,0,.6); border-bottom: 1px solid rgba(255,255,255,.08);
   transition: max-height .25s ease, opacity .2s ease, padding .25s ease;
 }
-.crd-chrome.crd-hidden { max-height: 0; opacity: 0; }
+/* Collapsed (tap the sheet; Andrea, 2026-11-30): not full screen any more — one slim row with the
+   title and the capo beside it; Back, Key/Playing key, the actions and the toolbar are hidden. */
+.crd-title-row { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+#crd-mini-capo { display: none; }
+.crd-chrome.crd-hidden .crd-back-btn, .crd-chrome.crd-hidden #crd-meta,
+.crd-chrome.crd-hidden .crd-reader-actions, .crd-chrome.crd-hidden .crd-toolbar { display: none; }
+.crd-chrome.crd-hidden .crd-reader-header { padding: 6px 16px; }
+.crd-chrome.crd-hidden .crd-reader-title h2 { margin-bottom: 0; }
+.crd-chrome.crd-hidden #crd-mini-capo { display: inline-block; }
 .crd-reader-header {
   display: flex; justify-content: space-between; align-items: flex-start;
   gap: 12px; padding: 12px 16px; flex-wrap: wrap;
@@ -1348,7 +1356,7 @@ select.fi { cursor: pointer; }
       <div class="crd-reader-header">
         <button class="crd-back-btn" onclick="closeCrdReader()" title="Back to setlist / songs">← Back</button>
         <div class="crd-reader-title">
-          <h2 id="crd-title"></h2>
+          <div class="crd-title-row"><h2 id="crd-title"></h2><span class="kch" id="crd-mini-capo"></span></div>
           <div id="crd-meta"></div>
         </div>
         <div class="crd-reader-actions">
@@ -1733,8 +1741,12 @@ async function boot() {
   if (!db.tagMeta) db.tagMeta = {};
   renderProfileSelect();
   renderAll();
-  loadLiveRec(); renderLiveRec();   // a live started before the app was closed carries on
-  liveInit();                       // Live tab: audience requests (reconnects if a setlist is published)
+  // The dev copy (DATA_NS set, served at dev/) shares Firebase and the live keys with the real app on
+  // the same origin, so it never resumes a live or connects to requests — the Live tab stays idle.
+  if (!DATA_NS) {
+    loadLiveRec(); renderLiveRec();   // a live started before the app was closed carries on
+    liveInit();                       // Live tab: audience requests (reconnects if a setlist is published)
+  }
   syncHeaderHeight();
   // Inter/DM Mono load async from Google Fonts (see <head>) and can nudge the header's
   // wrapped height slightly once they swap in — resync once that settles.
@@ -2939,6 +2951,7 @@ function renderCrdBody() {
     ${s.harp ? `<span class="kch harp">Harp ${esc(s.harp)}</span>` : ''}
   </div>`;
   crdUpdateStoreBtn();
+  crdUpdateMiniCapo();
 
   document.getElementById('crd-body').innerHTML = withSpelling(crdEditTKey, () => renderCrdHTML(s.crd, crdChordsEff(s), !!s.lyricsOnly));
   crdApplyFontSize();
@@ -2964,6 +2977,7 @@ function crdMetaEdited(field, value) {
     const capo = computeCapo(crdEditKey, crdEditTKey);
     badge.textContent = capoBadgeText(capo);
   }
+  crdUpdateMiniCapo();
   crdUpdateStoreBtn();
 }
 
@@ -2993,6 +3007,11 @@ function closeCrdReader() {
   crdSongId = null;
 }
 
+// The capo shown beside the title while the toolbar is collapsed — same text as the Capo badge.
+function crdUpdateMiniCapo() {
+  const el = document.getElementById('crd-mini-capo');
+  if (el) el.textContent = capoBadgeText(computeCapo(crdEditKey, crdEditTKey));
+}
 function crdToggleChromeOnly() {
   document.getElementById('crd-chrome').classList.toggle('crd-hidden');
 }
@@ -3178,7 +3197,7 @@ function crdApplyFontSize() {
   if (body) { body.style.fontSize = crdFontSize + 'px'; crdFitPairs(body); }
   const title = document.getElementById('crd-title');
   if (title) title.style.fontSize = (crdFontSize * 1.3) + 'px';
-  document.querySelectorAll('#crd-meta .kch').forEach(el => {
+  document.querySelectorAll('#crd-meta .kch, #crd-mini-capo').forEach(el => {
     el.style.fontSize = crdFontSize + 'px';
   });
 }
@@ -5400,8 +5419,10 @@ async function doPush(cfg) {
 
     toast(wrote ? 'Pushed to GitHub!' : 'Nothing to push: the repo already matches');
     document.getElementById('sync-banner').classList.add('hidden');
-    await liveArchiveFlush();          // any live snapshot still waiting on this iPad
-    fbBackupPush(cfg);                 // Firebase backup (signed in only; silent otherwise)
+    if (!DATA_NS) {                    // the dev copy leaves the real app's queue and backups alone
+      await liveArchiveFlush();        // any live snapshot still waiting on this iPad
+      fbBackupPush(cfg);               // Firebase backup (signed in only; silent otherwise)
+    }
   } catch (err) {
     toast('Push failed: ' + err.message, 4000);
   } finally {
@@ -5526,7 +5547,7 @@ async function doPull(cfg) {
 // ─────────────────────────────────────────
 // App build stamp (Italian time), shown at the bottom of the header ⋯ menu so a reload can be
 // checked against the latest deploy. Bump it in every commit that changes the app.
-const APP_BUILD = '2026-11-30 00:50';
+const APP_BUILD = '2026-11-30 01:00';
 document.getElementById('app-build').textContent = 'Build ' + APP_BUILD;
 
 const UG_TYPES = ['ukulele-chords','bass-tabs','drum-tabs','power-tab','chords','tabs','tab','official','pro'];
