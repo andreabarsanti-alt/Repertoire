@@ -5308,7 +5308,7 @@ async function doPull(cfg) {
 // ─────────────────────────────────────────
 // App build stamp (Italian time), shown at the bottom of the header ⋯ menu so a reload can be
 // checked against the latest deploy. Bump it in every commit that changes the app.
-const APP_BUILD = '2026-11-29 03:05';
+const APP_BUILD = '2026-11-29 03:15';
 document.getElementById('app-build').textContent = 'Build ' + APP_BUILD;
 
 const UG_TYPES = ['ukulele-chords','bass-tabs','drum-tabs','power-tab','chords','tabs','tab','official','pro'];
@@ -5912,6 +5912,9 @@ function liveSetId() {
   const id = localStorage.getItem(LIVE_SET_KEY);
   return db.setlists.some(s => s.id === id) ? id : null;
 }
+// "No setlist" (Andrea, 2026-11-29): a live without one — the audience gets every ready song.
+const LIVE_NO_SET = '__none__';
+function liveNoSet() { return localStorage.getItem(LIVE_SET_KEY) === LIVE_NO_SET; }
 function liveChooseSet(id) { localStorage.setItem(LIVE_SET_KEY, id); renderLive(); }
 // What the audience page offers: the chosen setlist, plus every other song in the library that
 // isn't marked Not ready (s.tryOut). Setlist songs go in even if Not ready, since they're planned.
@@ -5922,6 +5925,7 @@ function liveAudienceSongs(sl) {
 }
 function liveSetSongs(sl) {
   const seen = new Set(), out = [];
+  if (!sl) return out;
   resolvePlayableSongs(sl).forEach(s => { if (!seen.has(s.id)) { seen.add(s.id); out.push(s); } });
   return out;
 }
@@ -5964,7 +5968,7 @@ function liveSignOut() {
 
 async function livePublish() {
   const sl = db.setlists.find(s => s.id === liveSetId());
-  if (!sl) { toast('Pick a setlist first'); return; }
+  if (!sl && !liveNoSet()) { toast('Pick a setlist (or No setlist) first'); return; }
   const songs = liveAudienceSongs(sl);
   if (!songs.length) { toast('No songs to publish'); return; }
   const wasPub = livePublished();
@@ -7267,7 +7271,8 @@ function livePlayBar(withPublish) {
   const setId = liveSetId();
   const sets = [...db.setlists].sort((a, b) => (a.name || '').localeCompare(b.name || ''));
   return `<select class="profile-select" id="live-set-select" onchange="liveChooseSet(this.value)" title="Setlist to play and show the audience">
-        ${setId ? '' : '<option value="">Choose a setlist…</option>'}
+        ${setId || liveNoSet() ? '' : '<option value="">Choose a setlist…</option>'}
+        <option value="${LIVE_NO_SET}" ${!setId && liveNoSet() ? 'selected' : ''}>No setlist</option>
         ${sets.map(s => `<option value="${esc(s.id)}" ${s.id === setId ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}
       </select>
       <button class="btn btn-secondary btn-sm" onclick="openPlay(liveSetId())" ${setId ? '' : 'disabled'}>▶ Play</button>
@@ -7343,7 +7348,7 @@ function renderLive() {
           <option value="tags" ${liveView() === 'tags' ? 'selected' : ''}>Show: tags</option>
           <option value="titles" ${liveView() === 'titles' ? 'selected' : ''}>Show: all titles</option>
         </select>
-        <button class="btn btn-primary btn-sm" onclick="livePublish()" ${setId ? '' : 'disabled'}>${pub ? '↻ Update' : '📣 Publish'}</button>
+        <button class="btn btn-primary btn-sm" onclick="livePublish()" ${setId || liveNoSet() ? '' : 'disabled'}>${pub ? '↻ Update' : '📣 Publish'}</button>
         ${pub ? `<button class="btn btn-${liveInfo?.end ? 'primary' : 'secondary'} btn-sm" onclick="liveSetEnd(${!liveInfo?.end})" title="${liveInfo?.end ? 'Fine serata is on: the audience page thanks people and lists tonight\'s songs. Tap to show the normal page again' : 'End of the night: the audience page says È tutto per stasera, grazie! and lists tonight\'s played songs to heart and comment on (requests and Now playing hidden). Nothing is cleared'}">🌙 Fine serata${liveInfo?.end ? ': on' : ''}</button>` : ''}
         ${pub ? `<button class="btn btn-secondary btn-sm" onclick="liveUnpublish()">Unpublish</button>` : ''}
         <span class="live-status" id="live-status"></span></span>
@@ -7672,7 +7677,7 @@ function renderLiveLists() {
   if (!songEl) return;
 
   const sl = db.setlists.find(s => s.id === liveSetId());
-  if (!sl) { songEl.innerHTML = '<div class="empty" style="padding:24px 10px">Choose the setlist to show your audience</div>'; return; }
+  if (!sl && !liveNoSet()) { songEl.innerHTML = '<div class="empty" style="padding:24px 10px">Choose the setlist to show your audience</div>'; return; }
   const counts = {};
   pending.forEach(r => { if (r.songId) counts[r.songId] = (counts[r.songId] || 0) + 1; });
   const played = liveInfo?.played || {};
@@ -7696,8 +7701,8 @@ function renderLiveLists() {
       ${pub ? `<button class="btn btn-secondary btn-sm btn-icon live-played-btn${isPlayed ? ' on' : ''}" onclick="liveToggleSongPlayed('${esc(s.id)}')" title="${isPlayed ? 'Played — tap to undo' : 'Mark played'}">✓</button>` : ''}
     </div>`;
   };
-  songEl.innerHTML = (setSongs.map((s, i) => row(s, i + 1)).join('') || '<div class="empty" style="padding:24px 10px">This setlist has no songs</div>') +
-    (extra.length ? `<div class="live-extra-h">Requested, liked or played, not in this setlist</div>` + extra.map(s => row(s, '+')).join('') : '');
+  songEl.innerHTML = (setSongs.map((s, i) => row(s, i + 1)).join('') || `<div class="empty" style="padding:24px 10px">${sl ? 'This setlist has no songs' : 'No setlist — the audience sees every ready song'}</div>`) +
+    (extra.length ? `<div class="live-extra-h">Requested, liked or played${sl ? ', not in this setlist' : ''}</div>` + extra.map(s => row(s, '+')).join('') : '');
 }
 
 function liveInit() {
