@@ -81,7 +81,7 @@ Status: agreed plan, nothing built yet (Andrea, 2026-11-29). This is the single 
 
 **Phase 6: merges**
 20. 🔧 *(on dev, 2026-12-01)* Song proposals (add/edit) with field-level three-way merge and a review screen. Includes **Propose to band** for a 👤 song, and a mate's edits to band songs becoming proposals instead of staying on the device.
-21. Setlist proposals (`iid` ops).
+21. 🔧 *(on dev, 2026-12-01)* Setlist proposals (`iid` ops).
 22. Line-level chord merge, if needed.
 
 **Phase 7: setlist moves**
