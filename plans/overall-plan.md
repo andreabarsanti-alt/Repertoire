@@ -14,7 +14,7 @@ Status: agreed plan, nothing built yet (Andrea, 2026-11-29). This is the single 
 - **Admin tab** (Andrea only): create bands, assign leads and members, delete songs for good. A band's own delete only hides the song.
 
 **Data**
-- GitHub stays the store, in a **private** `Repertoire-data` repo owned by a free GitHub organization. Every member has a fine-grained token limited to that repo, and roles are enforced by the app.
+- GitHub stays the store, in a **private** `Repertoire-data` repo owned by a free GitHub organization. Every member has a fine-grained token on it (read) and on `Repertoire-personal` (read/write, everyone's own data, one branch each). Since 2026-12-01 GitHub enforces the roles: team **leads** writes both repos, team **mates** only the personal one (the org's default permission is read).
 - Each song exists once with a permanent id (`songs.json`, chords plus the key they're written in, plus the original key).
 - Key, harp and half-step tuning are per band (`band_<band>.json`). A user can override the tuning locally.
 - Capo, scroll speed, Keyboard Mode, My setlists and settings are per user in a band (`user_<band>_<login>.json`).
@@ -86,6 +86,7 @@ Status: agreed plan, nothing built yet (Andrea, 2026-11-29). This is the single 
 
 **Phase 7: setlist moves**
 23. 🔧 *(on dev, 2026-12-01)* Duplicate/move band ↔ band ↔ My setlists (⧉ Copy / move…).
+24. 🔧 *(on dev, 2026-12-01)* Control: personal data in its own repo `Repertoire-personal` (mates can't write the band files, GitHub-enforced; a lead's accept checks the proposal's GitHub author). 👤+ copies a band song into My songs and remembers it (`from`): proposing it is an edit of the band's song, ➜ Band (lead) puts the version in; 🔄 Band changed shows when the band's moved on. Add Song searches the catalogue and reuses a song (same id).
 
 **Final step: clean-up** (Andrea, 2026-11-30; once the major development is done)
 - Review every branch and file in both repos and remove what's stale, each with a confirm:
