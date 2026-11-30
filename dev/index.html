@@ -973,6 +973,7 @@ select.fi { cursor: pointer; }
 .adm-members { margin: 8px 0 2px 34px; display: flex; flex-direction: column; gap: 6px; }
 .adm-member { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
 .adm-dim { color: var(--text-dim); font-size: .78rem; }
+.adm-warn { color: #e0a85c; font-size: .72rem; margin-left: 6px; }
 .adm-song { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-top: 1px solid var(--border); flex-wrap: wrap; }
 .adm-song-t { flex: 1; min-width: 180px; display: flex; flex-direction: column; }
 .adm-song-t small { color: var(--text-dim); font-size: .72rem; }
@@ -2489,7 +2490,8 @@ function restoreHiddenSong(id) {
 const ADMIN_LOGINS = ['andreabarsanti-alt'];
 const ADMIN_ORG_PEOPLE = `https://github.com/orgs/${DATA_OWNER}/people`;
 const ADMIN_FB_USERS = 'https://console.firebase.google.com/project/two-of-us-live/authentication/users';
-function isAdmin() { const l = getGithubConfig()?.login; return !!l && ADMIN_LOGINS.includes(l); }
+// Firebase admins/<uid> (step 15), or a login in ADMIN_LOGINS (the org's owner, before Firebase is set up).
+function isAdmin() { const l = getGithubConfig()?.login; return fbIsAdmin === true || (!!l && ADMIN_LOGINS.includes(l)); }
 function renderAdminTabBtn() { const b = document.getElementById('admin-tab-btn'); if (b) b.style.display = isAdmin() ? '' : 'none'; }
 let adminData = null, adminErr = '', adminBusy = false, adminQ = '', adminOrphans = false;
 const adminOpen = new Set();
@@ -2506,8 +2508,15 @@ async function adminLoad() {
     const bandIds = names.map(n => /^band_(.+)\.json$/.exec(n)?.[1]).filter(Boolean);
     const users = names.filter(n => /^user_.+\.json$/.test(n));
     const [cat, ...bands] = await Promise.all([repoGetWithSha(cfg, SONGS_FILE, h), ...bandIds.map(id => repoGetWithSha(cfg, `band_${id}.json`, h))]);
-    adminData = { cat, bands: Object.fromEntries(bandIds.map((id, i) => [id, bands[i]])), users };
+    adminData = { cat, bands: Object.fromEntries(bandIds.map((id, i) => [id, bands[i]])), users, people: {}, fbMembers: {}, fbErr: '' };
     adminErr = '';
+    // Firebase side (step 15): who has an account (people) and each band's members by uid.
+    if (liveSignedIn()) {
+      try {
+        const [people, members] = await Promise.all([fbRoot('GET', 'people'), fbRoot('GET', 'members')]);
+        adminData.people = people || {}; adminData.fbMembers = members || {};
+      } catch (e) { adminData.fbErr = /permission/i.test(e.message) ? 'Firebase: paste the new rules (accounts by uid)' : 'Firebase: ' + e.message; }
+    } else adminData.fbErr = 'Sign in to Firebase (Live tab) to manage Firebase members too';
     // Every band in the repo is in this device's band dropdown, with its name.
     const reg = getProfiles().slice(); let changed = false;
     bandIds.forEach(id => {
@@ -2541,7 +2550,7 @@ function renderAdminTab() {
   }
   const bands = Object.entries(adminData.bands);
   const bandRows = bands.map(([id, b]) => {
-    const j = b.json || {}, members = Object.entries(j.members || {});
+    const j = b.json || {}, members = adminMemberRows(id);
     const open = adminOpen.has(id);
     return `<div class="adm-band">
       <div class="adm-band-h">
@@ -2552,13 +2561,17 @@ function renderAdminTab() {
         <a class="btn btn-secondary btn-sm" href="?profile=${encodeURIComponent(id)}">Open</a></span>
       </div>
       ${open ? `<div class="adm-members">
-        ${members.map(([login, role]) => `<div class="adm-member"><span>👤 ${esc(login)}</span>
-          <select class="profile-select" onchange="adminSetRole(${jsq(id)}, ${jsq(login)}, this.value)">
-            <option value="lead" ${role === 'lead' ? 'selected' : ''}>Lead</option><option value="mate" ${role !== 'lead' ? 'selected' : ''}>Mate</option></select>
-          <button class="btn btn-secondary btn-sm btn-icon" onclick="adminRemoveMember(${jsq(id)}, ${jsq(login)})" title="Remove from this band">✕</button></div>`).join('') || '<div class="adm-dim">No members yet</div>'}
-        <div class="adm-member"><input class="fi" id="adm-add-${esc(id)}" placeholder="GitHub login" style="max-width:200px">
+        ${members.map(m => `<div class="adm-member"><span>👤 ${esc(m.email || m.login)}${m.email && m.login ? ` <span class="adm-dim">@${esc(m.login)}</span>` : ''}
+            ${!m.uid ? '<span class="adm-warn" title="In the band file, but no Firebase account linked yet (they sign in once in the Live tab)">no Firebase</span>' : !m.login ? '<span class="adm-warn" title="Firebase account, but no GitHub login yet (they enter their token once)">no GitHub</span>' : ''}</span>
+          <select class="profile-select" onchange="adminSetRole(${jsq(id)}, ${jsq(m.key)}, this.value)">
+            <option value="lead" ${m.role === 'lead' ? 'selected' : ''}>Lead</option><option value="mate" ${m.role !== 'lead' ? 'selected' : ''}>Mate</option></select>
+          <button class="btn btn-secondary btn-sm btn-icon" onclick="adminRemoveMember(${jsq(id)}, ${jsq(m.key)})" title="Remove from this band">✕</button></div>`).join('') || '<div class="adm-dim">No members yet</div>'}
+        <div class="adm-member">
+          <select class="profile-select" id="adm-person-${esc(id)}"><option value="">Add a person…</option>${Object.entries(adminData.people || {}).filter(([uid]) => !members.some(m => m.uid === uid)).map(([uid, p]) => `<option value="${esc(uid)}">${esc(p.email || uid)}${p.login ? ' · @' + esc(p.login) : ''}</option>`).join('')}</select>
+          <span class="adm-dim">or</span><input class="fi" id="adm-add-${esc(id)}" placeholder="GitHub login" style="max-width:160px">
           <select class="profile-select" id="adm-role-${esc(id)}"><option value="mate">Mate</option><option value="lead">Lead</option></select>
           <button class="btn btn-primary btn-sm" onclick="adminAddMember(${jsq(id)})">+ Add</button></div>
+        ${adminData.fbErr ? `<div class="adm-warn">${esc(adminData.fbErr)}</div>` : ''}
         <div class="adm-dim">Invite them to the organization on <a href="${ADMIN_ORG_PEOPLE}" target="_blank" rel="noopener">GitHub</a> and make their sign-in in the <a href="${ADMIN_FB_USERS}" target="_blank" rel="noopener">Firebase console</a> first.</div>
       </div>` : ''}
     </div>`;
@@ -2611,24 +2624,61 @@ async function adminRenameBand(id) {
   const reg = getProfiles().slice(); const p = reg.find(x => x.id === id); if (p) p.name = name; else reg.push({ id, name });
   saveProfiles(reg); renderProfileSelect(); toast('Band renamed'); await adminLoad();
 }
-async function adminSetMembers(id, fn, what) {
-  const b = adminData.bands[id]; const members = { ...(b.json.members || {}) }; fn(members);
-  if (!await adminPut(`band_${id}.json`, { ...b.json, members }, b.sha, what)) return;
+// A band's members as one list: the band file's members (by GitHub login) joined with Firebase
+// members/<band> (by uid; the dev copy uses <band>_next) through people/<uid>.login. key = 'uid:…'
+// or 'login:…' for the select/✕ handlers.
+function adminGig(id) { return id + DATA_NS; }
+function adminMemberRows(id) {
+  const file = adminData.bands[id]?.json?.members || {}, fb = adminData.fbMembers?.[adminGig(id)] || {}, people = adminData.people || {};
+  const rows = Object.entries(fb).map(([uid, role]) => ({ uid, role, email: people[uid]?.email || '', login: people[uid]?.login || '' }));
+  Object.entries(file).forEach(([login, role]) => {
+    const r = rows.find(x => x.login === login);
+    if (r) { if (role === 'lead') r.role = 'lead'; } else rows.push({ uid: '', login, role, email: '' });
+  });
+  rows.forEach(r => { r.key = r.uid ? 'uid:' + r.uid : 'login:' + r.login; });
+  return rows.sort((a, b) => (a.role !== 'lead') - (b.role !== 'lead') || (a.email || a.login).localeCompare(b.email || b.login));
+}
+// One change to a member, written to both places it lives: the band file (when the GitHub login is
+// known) and Firebase members/<band> (when the uid is known). role null = remove.
+async function adminWriteMember(id, m, role, what) {
+  if (m.login) {
+    const b = adminData.bands[id]; const members = { ...(b.json.members || {}) };
+    if (role) members[m.login] = role; else delete members[m.login];
+    if (JSON.stringify(members) !== JSON.stringify(b.json.members || {}) && !await adminPut(`band_${id}.json`, { ...b.json, members }, b.sha, what)) return;
+  }
+  if (m.uid && liveSignedIn()) {
+    try { await fbRoot(role ? 'PUT' : 'DELETE', `members/${adminGig(id)}/${m.uid}`, role || undefined); }
+    catch (e) { toast(`${what}: the band file is done, Firebase failed (${/permission/i.test(e.message) ? 'paste the new rules' : e.message})`, 5000); await adminLoad(); return; }
+  }
   toast(what); await adminLoad();
 }
 function adminAddMember(id) {
-  const login = (document.getElementById('adm-add-' + id)?.value || '').trim().replace(/^@/, '');
   const role = document.getElementById('adm-role-' + id)?.value === 'lead' ? 'lead' : 'mate';
-  if (!/^[A-Za-z0-9-]{1,39}$/.test(login)) { toast('Type a GitHub login'); return; }
-  if (adminData.bands[id].json.members?.[login]) { toast(`${login} is already in this band`); return; }
-  adminSetMembers(id, m => { m[login] = role; }, `${login} added as ${role}`);
+  const uid = document.getElementById('adm-person-' + id)?.value || '';
+  const typed = (document.getElementById('adm-add-' + id)?.value || '').trim().replace(/^@/, '');
+  const rows = adminMemberRows(id);
+  if (uid) {
+    const p = adminData.people[uid] || {};
+    if (rows.some(r => r.uid === uid || (p.login && r.login === p.login))) { toast('Already in this band'); return; }
+    return adminWriteMember(id, { uid, login: p.login || '' }, role, `${p.email || p.login || 'Person'} added as ${role}`);
+  }
+  if (!/^[A-Za-z0-9-]{1,39}$/.test(typed)) { toast('Pick a person or type a GitHub login'); return; }
+  if (rows.some(r => r.login === typed)) { toast(`${typed} is already in this band`); return; }
+  const puid = Object.entries(adminData.people || {}).find(([, p]) => p.login === typed)?.[0] || '';
+  adminWriteMember(id, { uid: puid, login: typed }, role, `${typed} added as ${role}`);
 }
-function adminSetRole(id, login, role) { adminSetMembers(id, m => { m[login] = role === 'lead' ? 'lead' : 'mate'; }, `${login} is now ${role}`); }
-function adminRemoveMember(id, login) {
-  const m = adminData.bands[id].json.members || {};
-  if (m[login] === 'lead' && Object.values(m).filter(r => r === 'lead').length === 1) { toast('A band needs at least one lead'); return; }
-  if (!confirm(`Remove ${login} from ${adminBandName(id)}? Their own file in the repo stays (their capo and settings).`)) return;
-  adminSetMembers(id, x => { delete x[login]; }, `${login} removed`);
+function adminFindRow(id, key) { return adminMemberRows(id).find(r => r.key === key); }
+function adminSetRole(id, key, role) {
+  const m = adminFindRow(id, key); if (!m) return;
+  role = role === 'lead' ? 'lead' : 'mate';
+  if (m.role === 'lead' && role !== 'lead' && adminMemberRows(id).filter(r => r.role === 'lead').length === 1) { toast('A band needs at least one lead'); renderAdminTab(); return; }
+  adminWriteMember(id, m, role, `${m.email || m.login} is now ${role}`);
+}
+function adminRemoveMember(id, key) {
+  const m = adminFindRow(id, key); if (!m) return;
+  if (m.role === 'lead' && adminMemberRows(id).filter(r => r.role === 'lead').length === 1) { toast('A band needs at least one lead'); return; }
+  if (!confirm(`Remove ${m.email || m.login} from ${adminBandName(id)}? Their own file in the repo stays (their capo and settings).`)) return;
+  adminWriteMember(id, m, null, `${m.email || m.login} removed`);
 }
 // Delete a song for good: out of songs.json, every band file (its entry, and its setlist items and
 // alternates) and every user file. The id is never reused (ids are random).
@@ -5931,7 +5981,7 @@ async function doPull(cfg) {
 // ─────────────────────────────────────────
 // App build stamp (Italian time), shown at the bottom of the header ⋯ menu so a reload can be
 // checked against the latest deploy. Bump it in every commit that changes the app.
-const APP_BUILD = '2026-11-30 20:00';
+const APP_BUILD = '2026-11-30 21:10';
 document.getElementById('app-build').textContent = 'Build ' + APP_BUILD;
 
 const UG_TYPES = ['ukulele-chords','bass-tabs','drum-tabs','power-tab','chords','tabs','tab','official','pro'];
@@ -6413,8 +6463,8 @@ async function fbSignIn(email, password) {
   });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(fbAuthError(j));
-  fbIdToken = j.idToken; fbIdExp = Date.now() + (+j.expiresIn || 3600) * 1000;
-  saveFbConfig({ ...cfg, email, refreshToken: j.refreshToken });
+  fbIdToken = j.idToken; fbIdExp = Date.now() + (+j.expiresIn || 3600) * 1000; fbUid = j.localId || null;
+  saveFbConfig({ ...cfg, email, refreshToken: j.refreshToken, uid: fbUid });
 }
 // A fresh ID token (they last an hour), from the saved refresh token. A refused refresh token
 // (password changed, user deleted) signs out; a network failure just throws.
@@ -6431,9 +6481,42 @@ async function fbToken() {
     if (r.status === 400) { saveFbConfig({ ...cfg, refreshToken: null }); liveDisconnect(); renderLive(); toast('Live: signed out of Firebase — sign in again'); }
     throw new Error(fbAuthError(j));
   }
-  fbIdToken = j.id_token; fbIdExp = Date.now() + (+j.expires_in || 3600) * 1000;
-  if (j.refresh_token && j.refresh_token !== cfg.refreshToken) saveFbConfig({ ...cfg, refreshToken: j.refresh_token });
+  fbIdToken = j.id_token; fbIdExp = Date.now() + (+j.expires_in || 3600) * 1000; fbUid = j.user_id || fbUid;
+  if ((j.refresh_token && j.refresh_token !== cfg.refreshToken) || (fbUid && cfg.uid !== fbUid))
+    saveFbConfig({ ...cfg, refreshToken: j.refresh_token || cfg.refreshToken, uid: fbUid });
   return fbIdToken;
+}
+// ── Accounts by uid (Phase 3 step 15, review R#7): the rules no longer name an email. admins/<uid> =
+// true (the admin; the very first one may add themselves while the list is empty, with the email the
+// rules were set up with), members/<band>/<uid> = 'lead'|'mate' (the Live nodes of gigs/<band> are
+// written by admins and that band's leads), people/<uid> = {email, login, at}: each app writes its
+// own on sign-in (liveWhoAmI), so the Admin tab can pick people — the browser can't look accounts up.
+let fbUid = null, fbIsAdmin = null;
+function fbMyUid() { return fbUid || getFbConfig()?.uid || null; }
+async function fbRoot(method, path, body) {   // like fbReq, but from the database root
+  const cfg = getFbConfig();
+  const token = await fbToken();
+  const opts = { method, cache: 'no-store' };
+  if (body !== undefined) { opts.headers = { 'Content-Type': 'application/json' }; opts.body = JSON.stringify(body); }
+  const r = await fetch(`${cfg.dbUrl}/${path}.json?auth=${encodeURIComponent(token)}`, opts);
+  const j = await r.json().catch(() => null);
+  if (!r.ok) throw new Error((j && j.error) || `${method} ${r.status}`);
+  return j;
+}
+async function liveWhoAmI() {
+  if (!liveSignedIn()) return;
+  try {
+    await fbToken();
+    const uid = fbMyUid(); if (!uid) return;
+    const admins = await fbRoot('GET', 'admins').catch(() => undefined);
+    if (admins === null) {   // no admin yet: the account the rules were set up for becomes the first
+      try { await fbRoot('PUT', 'admins/' + uid, true); fbIsAdmin = true; } catch { fbIsAdmin = false; }
+    } else fbIsAdmin = !!(admins && admins[uid] === true);
+    const me = { email: String(getFbConfig()?.email || '').toLowerCase().slice(0, 120), at: { '.sv': 'timestamp' } };
+    const login = getGithubConfig()?.login; if (login) me.login = login;
+    await fbRoot('PUT', 'people/' + uid, me).catch(() => {});
+  } catch {}
+  renderAdminTabBtn();
 }
 
 // ── Realtime Database (REST) ── path is relative to gigs/<profile>
@@ -6693,7 +6776,7 @@ async function liveDoSignIn() {
   toast('Signed in to Firebase');
   renderLive();
   if (livePublished()) liveConnect(); else liveFetchInfo();
-  liveStateRefresh();
+  liveStateRefresh(); liveWhoAmI();
 }
 function liveSignOut() {
   if (!confirm('Sign out of Firebase on this device? The audience page stays as it is; you will not get requests here until you sign in again.')) return;
@@ -8597,7 +8680,7 @@ function liveInit() {
   renderLive(); renderLiveBadge();
   if (liveSignedIn() && livePublished()) liveConnect();
   else if (liveSignedIn()) liveFetchInfo();
-  if (liveSignedIn()) liveStateRefresh();
+  if (liveSignedIn()) { liveStateRefresh(); liveWhoAmI(); }
 }
 
 boot();

@@ -21,13 +21,13 @@ The free "Spark" plan is enough. You don't need a credit card. Its limits (100 p
 
 ## 3. Paste the security rules
 
-These rules say: anyone may *read* the published setlist and *send* a request while requests are open, but only you can publish, read the requests, or change anything.
+These rules say: anyone may *read* the published setlist and *send* a request while requests are open, but only the **admin** (you) and each **band's leads** can publish, read the requests, or change anything for that band. Since 2026-11-30 they go by account (`admins/<uid>`, `members/<band>/<uid>`), not by your email: your email appears only once, so your account can make itself the first admin (the app does that the first time you sign in with it; after that the email no longer matters). Bands' leads and mates are set in the app's **Admin** tab.
 
 They also only accept requests, comments, likes and visits whose ids have the expected shape, so a crafted request can't carry anything harmful, and they add `state`, where the app keeps the like and request rounds and the all-time totals, `liveVisits`, the visits of the current live, and `friends`, the friends links; likes and song requests must also name a song that's on the published page (2026-11-30; a page published by an older version of the app, with its songs as a list, is not checked). Until you paste them again, Reset likes, Reset visits, Clear requests and Clear totals stop with a message asking for the new rules; everything else keeps working.
 
 1. Still in Realtime Database, open the **Rules** tab.
 2. Delete everything in the box and paste the rules below.
-3. Replace every `YOUR_EMAIL` (there are twenty-eight) with the email address you'll sign in with in step 4, **all lowercase**, keeping the single quotes, e.g. `'me@example.com'`.
+3. Replace `YOUR_EMAIL` (it appears once, in `admins`) with the email address you'll sign in with in step 4, **all lowercase**, keeping the single quotes, e.g. `'me@example.com'`.
 4. Click **Publish**.
 
 ```json
@@ -37,54 +37,70 @@ They also only accept requests, comments, likes and visits whose ids have the ex
       "$gig": {
         "info": {
           ".read": true,
-          ".write": "auth != null && auth.token.email === 'YOUR_EMAIL'"
+          ".write": "auth != null && (root.child('admins').child(auth.uid).val() === true || root.child('members').child($gig).child(auth.uid).val() === 'lead')"
         },
         "songs": {
           ".read": true,
-          ".write": "auth != null && auth.token.email === 'YOUR_EMAIL'"
+          ".write": "auth != null && (root.child('admins').child(auth.uid).val() === true || root.child('members').child($gig).child(auth.uid).val() === 'lead')"
         },
         "poster": {
           ".read": true,
-          ".write": "auth != null && auth.token.email === 'YOUR_EMAIL'",
+          ".write": "auth != null && (root.child('admins').child(auth.uid).val() === true || root.child('members').child($gig).child(auth.uid).val() === 'lead')",
           ".validate": "newData.child('img').isString() && newData.child('img').val().beginsWith('data:image/jpeg;base64,') && newData.child('img').val().length <= 1000000"
         },
         "visits": {
-          ".read": "auth != null && auth.token.email === 'YOUR_EMAIL'",
-          ".write": "auth != null && auth.token.email === 'YOUR_EMAIL'",
+          ".read": "auth != null && (root.child('admins').child(auth.uid).val() === true || root.child('members').child($gig).child(auth.uid).val() === 'lead')",
+          ".write": "auth != null && (root.child('admins').child(auth.uid).val() === true || root.child('members').child($gig).child(auth.uid).val() === 'lead')",
           "$vid": {
             ".read": true,
             ".write": "newData.exists() && $vid.length >= 16 && $vid.length <= 40 && $vid.matches(/^[A-Za-z0-9_-]+$/)",
             ".validate": "newData.hasChildren(['first', 'last', 'n'])",
-            "first": { ".validate": "newData.isNumber() && (data.exists() ? newData.val() === data.val() : newData.val() === now)" },
-            "last":  { ".validate": "newData.isNumber() && newData.val() === now" },
-            "n":     { ".validate": "newData.isNumber() && newData.val() === (data.exists() ? data.val() + 1 : 1)" },
-            "$other": { ".validate": false }
+            "first": {
+              ".validate": "newData.isNumber() && (data.exists() ? newData.val() === data.val() : newData.val() === now)"
+            },
+            "last": {
+              ".validate": "newData.isNumber() && newData.val() === now"
+            },
+            "n": {
+              ".validate": "newData.isNumber() && newData.val() === (data.exists() ? data.val() + 1 : 1)"
+            },
+            "$other": {
+              ".validate": false
+            }
           }
         },
         "liveVisits": {
-          ".read": "auth != null && auth.token.email === 'YOUR_EMAIL'",
-          ".write": "auth != null && auth.token.email === 'YOUR_EMAIL'",
+          ".read": "auth != null && (root.child('admins').child(auth.uid).val() === true || root.child('members').child($gig).child(auth.uid).val() === 'lead')",
+          ".write": "auth != null && (root.child('admins').child(auth.uid).val() === true || root.child('members').child($gig).child(auth.uid).val() === 'lead')",
           "$vid": {
             ".read": true,
             ".write": "newData.exists() && $vid.length >= 16 && $vid.length <= 40 && $vid.matches(/^[A-Za-z0-9_-]+$/)",
             ".validate": "newData.hasChildren(['first', 'last', 'n'])",
-            "first": { ".validate": "newData.isNumber() && (data.exists() ? newData.val() === data.val() : newData.val() === now)" },
-            "last":  { ".validate": "newData.isNumber() && newData.val() === now" },
-            "n":     { ".validate": "newData.isNumber() && newData.val() === (data.exists() ? data.val() + 1 : 1)" },
-            "$other": { ".validate": false }
+            "first": {
+              ".validate": "newData.isNumber() && (data.exists() ? newData.val() === data.val() : newData.val() === now)"
+            },
+            "last": {
+              ".validate": "newData.isNumber() && newData.val() === now"
+            },
+            "n": {
+              ".validate": "newData.isNumber() && newData.val() === (data.exists() ? data.val() + 1 : 1)"
+            },
+            "$other": {
+              ".validate": false
+            }
           }
         },
         "friends": {
-          ".read": "auth != null && auth.token.email === 'YOUR_EMAIL'",
-          ".write": "auth != null && auth.token.email === 'YOUR_EMAIL'"
+          ".read": "auth != null && (root.child('admins').child(auth.uid).val() === true || root.child('members').child($gig).child(auth.uid).val() === 'lead')",
+          ".write": "auth != null && (root.child('admins').child(auth.uid).val() === true || root.child('members').child($gig).child(auth.uid).val() === 'lead')"
         },
         "state": {
-          ".read": "auth != null && auth.token.email === 'YOUR_EMAIL'",
-          ".write": "auth != null && auth.token.email === 'YOUR_EMAIL'"
+          ".read": "auth != null && (root.child('admins').child(auth.uid).val() === true || root.child('members').child($gig).child(auth.uid).val() === 'lead')",
+          ".write": "auth != null && (root.child('admins').child(auth.uid).val() === true || root.child('members').child($gig).child(auth.uid).val() === 'lead')"
         },
         "likes": {
-          ".read": "auth != null && auth.token.email === 'YOUR_EMAIL'",
-          ".write": "auth != null && auth.token.email === 'YOUR_EMAIL'",
+          ".read": "auth != null && (root.child('admins').child(auth.uid).val() === true || root.child('members').child($gig).child(auth.uid).val() === 'lead')",
+          ".write": "auth != null && (root.child('admins').child(auth.uid).val() === true || root.child('members').child($gig).child(auth.uid).val() === 'lead')",
           "$song": {
             "$vid": {
               ".write": "$song.length <= 64 && $song.matches(/^[A-Za-z0-9_-]+$/) && $vid.length >= 16 && $vid.length <= 40 && $vid.matches(/^[A-Za-z0-9_-]+$/) && root.child('gigs').child($gig).child('info').exists() && (root.child('gigs').child($gig).child('songs').child($song).exists() || root.child('gigs').child($gig).child('songs').child('0').exists())",
@@ -94,24 +110,28 @@ They also only accept requests, comments, likes and visits whose ids have the ex
         },
         "past": {
           ".read": true,
-          ".write": "auth != null && auth.token.email === 'YOUR_EMAIL'"
+          ".write": "auth != null && (root.child('admins').child(auth.uid).val() === true || root.child('members').child($gig).child(auth.uid).val() === 'lead')"
         },
         "pastPoster": {
           ".read": true,
-          ".write": "auth != null && auth.token.email === 'YOUR_EMAIL'",
+          ".write": "auth != null && (root.child('admins').child(auth.uid).val() === true || root.child('members').child($gig).child(auth.uid).val() === 'lead')",
           "$id": {
             ".validate": "newData.child('img').isString() && newData.child('img').val().beginsWith('data:image/jpeg;base64,') && newData.child('img').val().length <= 300000"
           }
         },
         "pastLikes": {
-          ".read": "auth != null && auth.token.email === 'YOUR_EMAIL'",
-          ".write": "auth != null && auth.token.email === 'YOUR_EMAIL'",
+          ".read": "auth != null && (root.child('admins').child(auth.uid).val() === true || root.child('members').child($gig).child(auth.uid).val() === 'lead')",
+          ".write": "auth != null && (root.child('admins').child(auth.uid).val() === true || root.child('members').child($gig).child(auth.uid).val() === 'lead')",
           "$id": {
             "_night": {
-              "$k": { ".validate": "newData.isNumber() && newData.val() >= 0" }
+              "$k": {
+                ".validate": "newData.isNumber() && newData.val() >= 0"
+              }
             },
             "_req": {
-              "$k": { ".validate": "newData.isNumber() && newData.val() >= 0" }
+              "$k": {
+                ".validate": "newData.isNumber() && newData.val() >= 0"
+              }
             },
             "$song": {
               "$vid": {
@@ -122,55 +142,133 @@ They also only accept requests, comments, likes and visits whose ids have the ex
           }
         },
         "notes": {
-          ".read": "auth != null && auth.token.email === 'YOUR_EMAIL'",
-          ".write": "auth != null && auth.token.email === 'YOUR_EMAIL'",
+          ".read": "auth != null && (root.child('admins').child(auth.uid).val() === true || root.child('members').child($gig).child(auth.uid).val() === 'lead')",
+          ".write": "auth != null && (root.child('admins').child(auth.uid).val() === true || root.child('members').child($gig).child(auth.uid).val() === 'lead')",
           "$note": {
             ".write": "!data.exists() && newData.exists() && $note.length === 20 && $note.matches(/^[A-Za-z0-9_-]+$/)",
             ".validate": "newData.hasChildren(['text', 'at'])",
-            "text": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 200" },
-            "name": { ".validate": "newData.isString() && newData.val().length <= 40" },
-            "at":   { ".validate": "newData.isNumber() && newData.val() === now" },
-            "$other": { ".validate": false }
+            "text": {
+              ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 200"
+            },
+            "name": {
+              ".validate": "newData.isString() && newData.val().length <= 40"
+            },
+            "at": {
+              ".validate": "newData.isNumber() && newData.val() === now"
+            },
+            "$other": {
+              ".validate": false
+            }
           }
         },
         "pastNotes": {
-          ".read": "auth != null && auth.token.email === 'YOUR_EMAIL'",
-          ".write": "auth != null && auth.token.email === 'YOUR_EMAIL'",
+          ".read": "auth != null && (root.child('admins').child(auth.uid).val() === true || root.child('members').child($gig).child(auth.uid).val() === 'lead')",
+          ".write": "auth != null && (root.child('admins').child(auth.uid).val() === true || root.child('members').child($gig).child(auth.uid).val() === 'lead')",
           "$id": {
             "$note": {
               ".write": "!data.exists() && newData.exists() && $note.length === 20 && $note.matches(/^[A-Za-z0-9_-]+$/) && root.child('gigs').child($gig).child('past').child($id).exists()",
               ".validate": "newData.hasChildren(['text', 'at'])",
-              "text": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 200" },
-              "name": { ".validate": "newData.isString() && newData.val().length <= 40" },
-              "at":   { ".validate": "newData.isNumber() && (newData.val() === now || (auth != null && auth.token.email === 'YOUR_EMAIL'))" },
-              "$other": { ".validate": false }
+              "text": {
+                ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 200"
+              },
+              "name": {
+                ".validate": "newData.isString() && newData.val().length <= 40"
+              },
+              "at": {
+                ".validate": "newData.isNumber() && (newData.val() === now || (auth != null && (root.child('admins').child(auth.uid).val() === true || root.child('members').child($gig).child(auth.uid).val() === 'lead')))"
+              },
+              "$other": {
+                ".validate": false
+              }
             }
           }
         },
         "requests": {
-          ".read": "auth != null && auth.token.email === 'YOUR_EMAIL'",
-          ".write": "auth != null && auth.token.email === 'YOUR_EMAIL'",
+          ".read": "auth != null && (root.child('admins').child(auth.uid).val() === true || root.child('members').child($gig).child(auth.uid).val() === 'lead')",
+          ".write": "auth != null && (root.child('admins').child(auth.uid).val() === true || root.child('members').child($gig).child(auth.uid).val() === 'lead')",
           "$req": {
             ".read": true,
             ".write": "!data.exists() && newData.exists() && $req.length === 20 && $req.matches(/^[A-Za-z0-9_-]+$/) && (root.child('gigs').child($gig).child('info').child('open').val() === true || (root.child('gigs').child($gig).child('info').exists() && !newData.hasChild('songId')))",
             ".validate": "newData.hasChild('at') && (newData.hasChild('songId') || newData.hasChild('text'))",
-            "at":     { ".validate": "newData.isNumber() && (data.exists() ? newData.val() === data.val() : (newData.val() === now || (auth != null && auth.token.email === 'YOUR_EMAIL')))" },
-            "songId": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 64 && newData.val().matches(/^[A-Za-z0-9_-]+$/) && (root.child('gigs').child($gig).child('songs').child(newData.val()).exists() || root.child('gigs').child($gig).child('songs').child('0').exists() || (auth != null && auth.token.email === 'YOUR_EMAIL'))" },
-            "fk":     { ".validate": "newData.isString() && newData.val().length >= 16 && newData.val().length <= 40 && newData.val().matches(/^[A-Za-z0-9_-]+$/) && root.child('gigs').child($gig).child('friends').child(newData.val()).exists()" },
-            "text":   { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 200" },
-            "name":   { ".validate": "newData.isString() && newData.val().length <= 40" },
-            "msg":    { ".validate": "newData.isString() && newData.val().length <= 200" },
+            "at": {
+              ".validate": "newData.isNumber() && (data.exists() ? newData.val() === data.val() : (newData.val() === now || (auth != null && (root.child('admins').child(auth.uid).val() === true || root.child('members').child($gig).child(auth.uid).val() === 'lead'))))"
+            },
+            "songId": {
+              ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 64 && newData.val().matches(/^[A-Za-z0-9_-]+$/) && (root.child('gigs').child($gig).child('songs').child(newData.val()).exists() || root.child('gigs').child($gig).child('songs').child('0').exists() || (auth != null && (root.child('admins').child(auth.uid).val() === true || root.child('members').child($gig).child(auth.uid).val() === 'lead')))"
+            },
+            "fk": {
+              ".validate": "newData.isString() && newData.val().length >= 16 && newData.val().length <= 40 && newData.val().matches(/^[A-Za-z0-9_-]+$/) && root.child('gigs').child($gig).child('friends').child(newData.val()).exists()"
+            },
+            "text": {
+              ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 200"
+            },
+            "name": {
+              ".validate": "newData.isString() && newData.val().length <= 40"
+            },
+            "msg": {
+              ".validate": "newData.isString() && newData.val().length <= 200"
+            },
             "loc": {
               ".validate": "newData.hasChildren(['lat', 'lng'])",
-              "lat": { ".validate": "newData.isNumber() && newData.val() >= -90 && newData.val() <= 90" },
-              "lng": { ".validate": "newData.isNumber() && newData.val() >= -180 && newData.val() <= 180" },
-              "acc": { ".validate": "newData.isNumber()" },
-              "$o":  { ".validate": false }
+              "lat": {
+                ".validate": "newData.isNumber() && newData.val() >= -90 && newData.val() <= 90"
+              },
+              "lng": {
+                ".validate": "newData.isNumber() && newData.val() >= -180 && newData.val() <= 180"
+              },
+              "acc": {
+                ".validate": "newData.isNumber()"
+              },
+              "$o": {
+                ".validate": false
+              }
             },
-            "status": { ".validate": "auth != null && auth.token.email === 'YOUR_EMAIL' && (newData.val() === 'played' || newData.val() === 'dismissed')" },
-            "locNote": { ".validate": "auth != null && auth.token.email === 'YOUR_EMAIL' && newData.isString() && newData.val().length <= 80" },
-            "$other": { ".validate": false }
+            "status": {
+              ".validate": "auth != null && (root.child('admins').child(auth.uid).val() === true || root.child('members').child($gig).child(auth.uid).val() === 'lead') && (newData.val() === 'played' || newData.val() === 'dismissed')"
+            },
+            "locNote": {
+              ".validate": "auth != null && (root.child('admins').child(auth.uid).val() === true || root.child('members').child($gig).child(auth.uid).val() === 'lead') && newData.isString() && newData.val().length <= 80"
+            },
+            "$other": {
+              ".validate": false
+            }
           }
+        }
+      }
+    },
+    "admins": {
+      ".read": "auth != null",
+      "$uid": {
+        ".write": "auth != null && (root.child('admins').child(auth.uid).val() === true || (!root.child('admins').exists() && $uid === auth.uid && auth.token.email === 'YOUR_EMAIL'))",
+        ".validate": "newData.isBoolean()"
+      }
+    },
+    "members": {
+      ".read": "auth != null",
+      "$band": {
+        ".write": "auth != null && root.child('admins').child(auth.uid).val() === true",
+        "$uid": {
+          ".validate": "newData.val() === 'lead' || newData.val() === 'mate'"
+        }
+      }
+    },
+    "people": {
+      ".read": "auth != null && root.child('admins').child(auth.uid).val() === true",
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid",
+        ".validate": "newData.hasChildren(['email', 'at'])",
+        "email": {
+          ".validate": "newData.isString() && newData.val().length <= 120"
+        },
+        "login": {
+          ".validate": "newData.isString() && newData.val().length <= 39"
+        },
+        "at": {
+          ".validate": "newData.val() === now"
+        },
+        "$other": {
+          ".validate": false
         }
       }
     }
