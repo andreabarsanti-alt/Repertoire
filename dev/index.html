@@ -2490,8 +2490,12 @@ function restoreHiddenSong(id) {
 const ADMIN_LOGINS = ['andreabarsanti-alt'];
 const ADMIN_ORG_PEOPLE = `https://github.com/orgs/${DATA_OWNER}/people`;
 const ADMIN_FB_USERS = 'https://console.firebase.google.com/project/two-of-us-live/authentication/users';
-// Firebase admins/<uid> (step 15), or a login in ADMIN_LOGINS (the org's owner, before Firebase is set up).
-function isAdmin() { const l = getGithubConfig()?.login; return fbIsAdmin === true || (!!l && ADMIN_LOGINS.includes(l)); }
+// Signed in to Firebase: Firebase admins/<uid> decides (step 15). Only while signed out of Firebase
+// does a GitHub login in ADMIN_LOGINS (the org's owner) count, so test1 with Andrea's token isn't admin.
+function isAdmin() {
+  if (liveSignedIn()) return fbIsAdmin === true;
+  const l = getGithubConfig()?.login; return !!l && ADMIN_LOGINS.includes(l);
+}
 function renderAdminTabBtn() { const b = document.getElementById('admin-tab-btn'); if (b) b.style.display = isAdmin() ? '' : 'none'; }
 let adminData = null, adminErr = '', adminBusy = false, adminQ = '', adminOrphans = false;
 const adminOpen = new Set();
@@ -2565,7 +2569,8 @@ function renderAdminTab() {
             ${m.admin ? '<span class="adm-dim">· admin</span>' : ''}
             ${!m.uid ? '<span class="adm-warn" title="No Firebase account linked yet: they sign in once in the Live tab">hasn\'t signed in</span>'
               : !m.inFb && !m.admin ? '<span class="adm-warn" title="Signed in, but not on this band\'s Firebase list yet: change the role (or remove and add) to put them there">not on Firebase yet</span>' : ''}
-            ${!m.login ? '<span class="adm-warn" title="No GitHub login yet: they enter their token once">no GitHub</span>' : ''}</span>
+            ${!m.login ? '<span class="adm-warn" title="No GitHub login yet: they enter their token once">no GitHub</span>' : ''}
+            ${m.dupLogin ? '<span class="adm-warn" title="Another Firebase account recorded the same GitHub login: someone signed in to Firebase as one person with another person\'s GitHub token on the same device">same GitHub login as another account</span>' : ''}</span>
           <select class="profile-select" onchange="adminSetRole(${jsq(id)}, ${jsq(m.key)}, this.value)">
             <option value="lead" ${m.role === 'lead' ? 'selected' : ''}>Lead</option><option value="mate" ${m.role !== 'lead' ? 'selected' : ''}>Mate</option></select>
           <button class="btn btn-secondary btn-sm btn-icon" onclick="adminRemoveMember(${jsq(id)}, ${jsq(m.key)})" title="Remove from this band">✕</button></div>`).join('') || '<div class="adm-dim">No members yet</div>'}
@@ -2640,7 +2645,11 @@ function adminMemberRows(id) {
     const uid = Object.entries(people).find(([, p]) => p.login === login)?.[0] || '';   // signed in, not on the Firebase list yet
     rows.push({ uid, role, inFb: false, login, email: uid ? people[uid].email || '' : '' });
   });
-  rows.forEach(r => { r.admin = !!(r.uid && adminData.admins?.[r.uid] === true); });
+  rows.forEach(r => {
+    r.admin = !!(r.uid && adminData.admins?.[r.uid] === true);
+    // The same GitHub login on two accounts means one device mixed two people's sign-ins (a test).
+    r.dupLogin = !!(r.login && Object.entries(people).some(([u, p]) => p.login === r.login && u !== r.uid && r.uid));
+  });
   rows.forEach(r => { r.key = r.uid ? 'uid:' + r.uid : 'login:' + r.login; });
   return rows.sort((a, b) => (a.role !== 'lead') - (b.role !== 'lead') || (a.email || a.login).localeCompare(b.email || b.login));
 }
@@ -5987,7 +5996,7 @@ async function doPull(cfg) {
 // ─────────────────────────────────────────
 // App build stamp (Italian time), shown at the bottom of the header ⋯ menu so a reload can be
 // checked against the latest deploy. Bump it in every commit that changes the app.
-const APP_BUILD = '2026-11-30 21:40';
+const APP_BUILD = '2026-11-30 22:00';
 document.getElementById('app-build').textContent = 'Build ' + APP_BUILD;
 
 const UG_TYPES = ['ukulele-chords','bass-tabs','drum-tabs','power-tab','chords','tabs','tab','official','pro'];
@@ -6469,7 +6478,7 @@ async function fbSignIn(email, password) {
   });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(fbAuthError(j));
-  fbIdToken = j.idToken; fbIdExp = Date.now() + (+j.expiresIn || 3600) * 1000; fbUid = j.localId || null;
+  fbIdToken = j.idToken; fbIdExp = Date.now() + (+j.expiresIn || 3600) * 1000; fbUid = j.localId || null; fbIsAdmin = null;
   saveFbConfig({ ...cfg, email, refreshToken: j.refreshToken, uid: fbUid });
 }
 // A fresh ID token (they last an hour), from the saved refresh token. A refused refresh token
@@ -6787,8 +6796,8 @@ async function liveDoSignIn() {
 function liveSignOut() {
   if (!confirm('Sign out of Firebase on this device? The audience page stays as it is; you will not get requests here until you sign in again.')) return;
   const cfg = getFbConfig();
-  saveFbConfig({ ...cfg, refreshToken: null });
-  fbIdToken = null; liveDisconnect(); renderLive();
+  saveFbConfig({ ...cfg, refreshToken: null, uid: null });
+  fbIdToken = null; fbUid = null; fbIsAdmin = null; liveDisconnect(); renderLive(); renderAdminTabBtn();
 }
 
 async function livePublish() {
