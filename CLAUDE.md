@@ -32,12 +32,13 @@ Repertoire is a single-page web app for managing a musical repertoire. It runs o
 | `r/index.html` | Short audience link (`r/?<project>[/<profile>]`), redirects to `request.html`; static title/og:title "Two of Us" (its default profile) |
 | `r/<profile>/index.html` | Per-profile audience link (`r/two_of_us/`, `r/loose_ends/`; `?<project>` optional, default `two-of-us-live`), redirects to `request.html`; static `<title>`/`og:title` = the band name, so WhatsApp/iMessage link previews show it |
 | `dev/index.html` | A copy of the `dev` branch's `index.html` (the next version: data model v2 on `data-next`), so it can be tested on the iPad at `…/Repertoire/dev/`. Its own `_next` storage keys; it leaves the Live state alone. Refreshed by hand from `dev`; not edited here |
+| `plans/` | The roadmap: `overall-plan.md` (build order, links the others), `bandmates-v2.md` (users, bands, leads, merges, Follow lead; supersedes `bandmates-follow-lead.md`), `live-restructure.md` (Phase 2, the Live/Requests restructure). Plans only, not read by the app; keep them updated as phases land |
 | `FIREBASE_SETUP.md` | Andrea's step-by-step Firebase console setup for the Live tab, including the database rules |
 | `songs.json`, `band_<profile>.json`, `user_<profile>_<login>.json` *(on the `data` branch)* | The data since 2026-11-30 (see Data model v2) |
 | `repertoire_two_of_us.json` *(on the `data` branch)* | The old single-file data for `two_of_us`, no longer read or written (kept as a backup) |
 | `repertoire_loose_ends.json` *(on the `data` branch)* | The old single-file data for `loose_ends`, kept as a backup |
 
-`main` holds only the app (`index.html`, `request.html`, `r/index.html`, `r/<profile>/index.html`) and docs; the `data` branch holds the profile JSON files, a short README, `live_snapshots/<profile>/*.json` (see 📸 Snapshot live) and `firebase_backup/<profile>.json` (see Firebase backup).
+`main` holds only the app (`index.html`, `request.html`, `r/index.html`, `r/<profile>/index.html`) and docs (incl. `plans/`); the `data` branch holds the profile JSON files, a short README, `live_snapshots/<profile>/*.json` (see 📸 Snapshot live) and `firebase_backup/<profile>.json` (see Firebase backup).
 
 ## Data Format
 
