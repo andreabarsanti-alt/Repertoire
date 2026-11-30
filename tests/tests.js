@@ -1,9 +1,9 @@
 // The test cases: each takes the loaded app and an `eq(actual, expected, what)` assert.
 const fixture = () => ({
   cat: { rev: 3, songs: {
-    a1: { title: 'Alpha', tags: 'Artist A', ugLink: '', origKey: 'G', crd: '[Verse]\nG       C       D\nHello there friend\n!Riff: G C', crdKey: 'G' },
-    b2: { title: 'Beta', tags: 'Artist B', ugLink: '', origKey: 'E', crd: 'E  A  B7\nla la la\nC#m  F#m\noh', crdKey: 'E' },
-    c3: { title: 'Other band only', tags: '', ugLink: '', origKey: 'C', crd: 'C', crdKey: 'C' },
+    a1: { title: 'Alpha', tags: 'Artist A', origKey: 'G', crd: '[Verse]\nG       C       D\nHello there friend\n!Riff: G C', crdKey: 'G' },
+    b2: { title: 'Beta', tags: 'Artist B', origKey: 'E', crd: 'E  A  B7\nla la la\nC#m  F#m\noh', crdKey: 'E' },
+    c3: { title: 'Other band only', tags: '', origKey: 'C', crd: 'C', crdKey: 'C' },
   } },
   band: { tuneUp: true, rev: 5, members: { me: 'lead' }, name: 'Test Band',
     songs: { a1: { key: 'G', harp: 'C' }, b2: { key: 'F' } },
@@ -129,6 +129,13 @@ const TESTS = {
     eq(!!out.band.songs.c3, false, 'not in the band');
     eq(out.mine.songs.c3.ref, true, 'a reference');
     eq('crd' in out.mine.songs.c3, false, 'no copy of the sheet');
+  },
+  'saved UG links are dropped'(app, eq) {
+    const f = fixture(), c = clone(f.cat); c.songs.a1.ugLink = 'https://tabs.ultimate-guitar.com/tab/x'; c.songs.c3.ugLink = 'https://u';
+    const d = app.composeDb(c, clone(f.band), clone(f.user), null);
+    eq('ugLink' in d.songs.find(x => x.id === 'a1'), false, 'not on the song');
+    const out = app.decomposeDb(d, c, clone(f.band), clone(f.user), 'me');
+    eq('ugLink' in out.cat.songs.a1 || 'ugLink' in out.cat.songs.c3, false, 'gone from the catalogue, other bands\' songs too');
   },
   'My setlists go to the user file'(app, eq) {
     const f = fixture(), u = clone(f.user); u.setlists = [{ id: 'my1', name: 'Mine', type: 'generic', items: [] }];
