@@ -272,6 +272,9 @@ input:checked + .lyrics-icon { opacity: 1; }
 .inline-fi:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 2px rgba(61,158,140,.12); }
 .inline-kch-row { display: flex; gap: 10px; margin-top: 5px; flex-wrap: nowrap; align-items: flex-end; }
 .inline-kch-row .inline-sm { width: 46px; max-width: 52px; }
+.ie-lbl.ie-harp { margin-left: 18px; }
+.ie-checks { display: flex; gap: 16px; margin-top: 6px; font-size: 0.72rem; color: var(--text-dim); }
+.ie-checks label { display: flex; align-items: center; gap: 4px; cursor: pointer; white-space: nowrap; }
 .crd-editor-keys { gap: 14px; align-items: flex-end; }
 .inline-sm { max-width: 62px; }
 .ie-lbl { display: flex; flex-direction: column; gap: 2px; font-size: 0.62rem; color: var(--text-dim); flex-shrink: 0; white-space: nowrap; }
@@ -2281,15 +2284,13 @@ function songEditRow(s) {
         <label class="ie-lbl">Original<input class="inline-fi inline-sm" id="ie-orig" value="${esc(s.origKey||'')}" onchange="formOrigChanged('ie-')" placeholder="A" title="The key the song was originally recorded in. The chord sheet is saved in this key" ${k}></label>
         <label class="ie-lbl">Band key<input class="inline-fi inline-sm" id="ie-key" value="${esc(s.key||'')}" placeholder="G" title="The band key: the key this band plays the song in (the sounding key). The capo and the half-step tuning give the shapes you play" oninput="formPlayHint('ie-')" ${k}></label>
         <label class="ie-lbl">${capoWord()}<input class="inline-fi inline-sm" id="ie-capo" value="${esc(s.capo||'')}" placeholder="0" oninput="formPlayHint('ie-')" ${k}></label>
-        <label class="ie-lbl">Harp<input class="inline-fi inline-sm" id="ie-harp" value="${esc(s.harp||'')}" placeholder="C" ${k}></label>
         <span class="form-play-hint" id="ie-play">${esc(playHintText(s.key, s.capo))}</span>
+        <label class="ie-lbl ie-harp">Harp<input class="inline-fi inline-sm" id="ie-harp" value="${esc(s.harp||'')}" placeholder="C" ${k}></label>
       </div>
-      <label style="display:flex;align-items:center;gap:4px;font-size:0.72rem;color:var(--text-dim);margin-top:6px;cursor:pointer">
-        <input type="checkbox" id="ie-tryout" ${s.tryOut ? 'checked' : ''}> <span class="tryout-icon">?</span> Not ready
-      </label>
-      <label style="display:flex;align-items:center;gap:4px;font-size:0.72rem;color:var(--text-dim);margin-top:4px;cursor:pointer">
-        <input type="checkbox" id="ie-lyrics" ${s.lyricsOnly ? 'checked' : ''}> <span class="lyrics-icon">🎤</span> Lyrics only
-      </label>
+      <div class="ie-checks">
+        <label><input type="checkbox" id="ie-tryout" ${s.tryOut ? 'checked' : ''}> <span class="tryout-icon">?</span> Not ready</label>
+        <label><input type="checkbox" id="ie-lyrics" ${s.lyricsOnly ? 'checked' : ''}> <span class="lyrics-icon">🎤</span> Lyrics only</label>
+      </div>
     </td>
     <td><input class="inline-fi" id="ie-tags" value="${esc(s.tags||'')}" placeholder="Tags" ${k}></td>
     <td><input class="inline-fi" id="ie-uglink" value="${esc(s.ugLink||'')}" placeholder="https://…" type="url" ${k}></td>
@@ -4042,15 +4043,13 @@ function slEditRow(s, i, nested) {
       <label class="ie-lbl">Original<input class="inline-fi inline-sm" id="sl-ie-orig" value="${esc(s.origKey||'')}" onchange="formOrigChanged('sl-ie-')" placeholder="A" title="The key the song was originally recorded in. The chord sheet is saved in this key" ${k}></label>
       <label class="ie-lbl">Band key<input class="inline-fi inline-sm" id="sl-ie-key" value="${esc(s.key||'')}" placeholder="G" title="The band key: the key this band plays the song in (the sounding key). The capo and the half-step tuning give the shapes you play" oninput="formPlayHint('sl-ie-')" ${k}></label>
       <label class="ie-lbl">${capoWord()}<input class="inline-fi inline-sm" id="sl-ie-capo" value="${esc(s.capo||'')}" placeholder="0" oninput="formPlayHint('sl-ie-')" ${k}></label>
-      <label class="ie-lbl">Harp<input class="inline-fi inline-sm" id="sl-ie-harp" value="${esc(s.harp||'')}" placeholder="C" ${k}></label>
       <span class="form-play-hint" id="sl-ie-play">${esc(playHintText(s.key, s.capo))}</span>
+      <label class="ie-lbl ie-harp">Harp<input class="inline-fi inline-sm" id="sl-ie-harp" value="${esc(s.harp||'')}" placeholder="C" ${k}></label>
     </div>
-    <label style="display:flex;align-items:center;gap:4px;font-size:0.72rem;color:var(--text-dim);cursor:pointer">
-      <input type="checkbox" id="sl-ie-tryout" ${s.tryOut ? 'checked' : ''}> <span class="tryout-icon">?</span> Not ready
-    </label>
-    <label style="display:flex;align-items:center;gap:4px;font-size:0.72rem;color:var(--text-dim);cursor:pointer">
-      <input type="checkbox" id="sl-ie-lyrics" ${s.lyricsOnly ? 'checked' : ''}> <span class="lyrics-icon">🎤</span> Lyrics only
-    </label>
+    <div class="ie-checks">
+      <label><input type="checkbox" id="sl-ie-tryout" ${s.tryOut ? 'checked' : ''}> <span class="tryout-icon">?</span> Not ready</label>
+      <label><input type="checkbox" id="sl-ie-lyrics" ${s.lyricsOnly ? 'checked' : ''}> <span class="lyrics-icon">🎤</span> Lyrics only</label>
+    </div>
     <input class="inline-fi" id="sl-ie-tags" value="${esc(s.tags||'')}" placeholder="Tags" ${k}>
     <input class="inline-fi" id="sl-ie-uglink" value="${esc(s.ugLink||'')}" placeholder="https://…" type="url" ${k}>
     <div>
@@ -5657,7 +5656,7 @@ async function doPull(cfg) {
 // ─────────────────────────────────────────
 // App build stamp (Italian time), shown at the bottom of the header ⋯ menu so a reload can be
 // checked against the latest deploy. Bump it in every commit that changes the app.
-const APP_BUILD = '2026-11-30 01:50';
+const APP_BUILD = '2026-11-30 01:55';
 document.getElementById('app-build').textContent = 'Build ' + APP_BUILD;
 
 const UG_TYPES = ['ukulele-chords','bass-tabs','drum-tabs','power-tab','chords','tabs','tab','official','pro'];
