@@ -2837,7 +2837,7 @@ function mineToBand(id) {
 // A band song copied into 👤 My songs (anyone, mates too): a new id, the same key, chords and
 // settings; the band's song is untouched. Saved with the next ⬆ Push (mine_<login>.json).
 // ⋯ on a band song: Copy (a new song; the band keeps its own) or Move (the same song becomes yours, the band's hidden — a
-// mate's hide is proposed). Either way your song is a new id linked to the band's (`from`).
+// mate's hide is proposed). Copy is a new id linked to the band's song (`from`); Move keeps the id (`s.ref`).
 let toMeId = null;
 function songCopyToMine(id) {
   const s = db.songs.find(x => x.id === id); if (!s || s.mine) return;
