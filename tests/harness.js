@@ -1,0 +1,30 @@
+// Loads index.html's script without running the UI (boot() is skipped, the DOM is a stub), and
+// returns the app's own functions for the tests. Plain JS: used by node (run-node.mjs, CI) and by
+// JavaScriptCore through osascript (run-jxa.js, a Mac without node).
+function loadApp(html) {
+  const m = /<script(?![^>]*src)[^>]*>([\s\S]*?)<\/script>/.exec(html);
+  if (!m) throw new Error('no script in index.html');
+  const code = m[1].replace(/\nboot\(\);\s*$/, '\n');
+  const fake = new Proxy(function () {}, {
+    get: (t, k) => k === Symbol.toPrimitive ? () => '' : k === 'length' ? 0 : k === 'matches' ? false : fake,
+    apply: () => fake, construct: () => fake, set: () => true,
+  });
+  const store = {};
+  const localStorage = { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: k => { delete store[k]; } };
+  const env = {
+    window: fake, document: fake, navigator: fake, history: fake, screen: fake, localStorage, sessionStorage: localStorage,
+    location: { search: '?profile=two_of_us', pathname: '/Repertoire/dev/index.html', href: 'https://x/Repertoire/dev/index.html', hash: '', host: 'x', origin: 'https://x' },
+    matchMedia: () => ({ matches: false, addEventListener() {} }), fetch: () => Promise.reject(new Error('no network in tests')),
+    EventSource: function () {}, setTimeout: () => 0, clearTimeout: () => {}, setInterval: () => 0, clearInterval: () => {},
+    requestAnimationFrame: () => 0, cancelAnimationFrame: () => {}, alert: () => {}, confirm: () => true, prompt: () => null,
+    URLSearchParams: function (q) { const m = {}; String(q || '').replace(/^\?/, '').split('&').filter(Boolean).forEach(kv => { const [k, v = ''] = kv.split('='); m[decodeURIComponent(k)] = decodeURIComponent(v); }); this.get = k => (k in m ? m[k] : null); this.has = k => k in m; this.set = (k, v) => { m[k] = String(v); }; this.delete = k => { delete m[k]; }; this.toString = () => Object.entries(m).map(([k, v]) => k + '=' + encodeURIComponent(v)).join('&'); },
+    crypto: { randomUUID: () => 'xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx'.replace(/x/g, () => (Math.random() * 16 | 0).toString(16)), getRandomValues: a => { for (let i = 0; i < a.length; i++) a[i] = Math.random() * 256 | 0; return a; } },
+    addEventListener: () => {}, getComputedStyle: () => fake, ResizeObserver: function () { return fake; }, MutationObserver: function () { return fake; },
+  };
+  const names = Object.keys(env);
+  const expose = ['composeDb', 'decomposeDb', 'crdInKey', 'transposeCrdText', 'playKeyFor', 'sheetTextFor', 'proposalOps', 'setlistOps', 'setlistApply',
+    'slIids', 'diff3', 'followSig', 'mineEntry', 'withSpelling', 'parseKeyName', 'isChordLine', 'propEq', 'slSig', 'proposalMerge'];
+  const body = code + `\nreturn { ${expose.join(', ')}, get db() { return db; }, set db(v) { db = v; } };`;
+  return new Function(...names, body)(...names.map(n => env[n]));
+}
+if (typeof module !== 'undefined') module.exports = { loadApp };

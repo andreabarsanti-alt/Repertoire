@@ -1186,6 +1186,17 @@ select.fi { cursor: pointer; }
     <div class="modal-footer"><button class="btn btn-secondary" onclick="closeModal('account-modal')">Close</button></div>
   </div>
 </div>
+<div class="overlay hidden" id="slmove-modal">
+  <div class="modal" style="max-width:460px">
+    <h2>⧉ Copy / move setlist</h2>
+    <div id="slmove-body"></div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="closeModal('slmove-modal')">Cancel</button>
+      <button class="btn btn-secondary" id="slmove-move" onclick="slMoveGo(true)">Move</button>
+      <button class="btn btn-primary" onclick="slMoveGo(false)">Copy</button>
+    </div>
+  </div>
+</div>
 <div class="overlay hidden" id="prop-modal">
   <div class="modal" style="max-width:820px">
     <h2 id="prop-title">📥 Proposals</h2>
@@ -1312,7 +1323,7 @@ select.fi { cursor: pointer; }
       <div class="set-img-field" id="f-set-img-field"></div>
     </div>
     <div class="modal-footer">
-      <button class="btn btn-secondary" id="f-set-dup" onclick="closeModal('setlist-modal');duplicateSetlist(editSetId)" title="Make a copy of this setlist (unsaved changes here aren't copied)" style="margin-right:auto">⧉ Duplicate</button>
+      <button class="btn btn-secondary" id="f-set-dup" onclick="closeModal('setlist-modal');openSlMove(editSetId)" title="Copy or move this setlist: this band, My setlists or another band of yours (unsaved changes here aren't copied)" style="margin-right:auto">⧉ Copy / move…</button>
       <button class="btn btn-secondary" onclick="closeModal('setlist-modal')">Cancel</button>
       <button class="btn btn-primary"   onclick="saveSetlist()">Save</button>
     </div>
@@ -1855,7 +1866,11 @@ async function boot() {
       }
       if (migrateAll()) dirty = true;
       if (dirty) save();
-    } catch {}
+    } catch (e) {
+      // Unreadable local data (review R#13): keep a copy instead of letting the next save overwrite it.
+      try { localStorage.setItem(STORAGE_KEY + '_unreadable', saved); } catch {}
+      setTimeout(() => toast('This device\'s saved data couldn\'t be read (a copy was kept) — 🔄 Refresh loads the band\'s data', 6000), 800);
+    }
     checkRepoSync();
   } else {
     try {
@@ -2685,8 +2700,8 @@ function setlistApply(sl, op, picks = {}) {
   }
 }
 function propDir(branch) { return `proposals/${PROFILE}`; }
-async function propList(cfg, branch, headers) {
-  const r = await fetch(`https://api.github.com/repos/${DATA_OWNER}/${DATA_REPO}/contents/${propDir()}?ref=${encodeURIComponent(branch)}&_=${Date.now()}`, { headers, cache: 'no-store' });
+async function propList(cfg, branch, headers, sub = '') {
+  const r = await fetch(`https://api.github.com/repos/${DATA_OWNER}/${DATA_REPO}/contents/${propDir()}${sub}?ref=${encodeURIComponent(branch)}&_=${Date.now()}`, { headers, cache: 'no-store' });
   if (r.status === 404) return [];
   if (!r.ok) throw new Error(`proposals ${r.status}`);
   const files = (await r.json()).filter(f => /\.json$/.test(f.name));
@@ -2694,12 +2709,12 @@ async function propList(cfg, branch, headers) {
 }
 // Called by a mate's ⬆ Push: writes (or rewrites) their open proposal. Returns how many songs it covers.
 async function proposalWrite(cfg, ucfg, headers, curCat, curBand) {
-  let base = { cat: curCat, band: curBand };
-  if (db.baseSha) {
-    const [bc, bb] = await Promise.all([repoGetFile(cfg, SONGS_FILE, db.baseSha).catch(() => null), repoGetFile(cfg, BAND_FILE, db.baseSha).catch(() => null)]);
-    if (bc && bb) base = { cat: bc, band: bb };
-  }
-  const mine = (await propList(cfg, ucfg.branch, headers)).filter(p => p.data);
+  // Without the version this copy came from, changes can't be told from other people's newer ones.
+  if (!db.baseSha) { toast('To propose changes, ⬇ Pull once first (edits not pushed yet are replaced)', 6000); return 0; }
+  const [bc, bb] = await Promise.all([repoGetFile(cfg, SONGS_FILE, db.baseSha).catch(() => null), repoGetFile(cfg, BAND_FILE, db.baseSha).catch(() => null)]);
+  if (!bc || !bb) { toast('Couldn\'t read the version this copy came from — ⬇ Pull, then push again', 6000); return 0; }
+  const base = { cat: bc, band: bb };
+  const mine = [...await propList(cfg, ucfg.branch, headers), ...await propList(cfg, ucfg.branch, headers, '/done')].filter(p => p.data);
   const open = mine.find(p => p.data.status === 'open');
   const refused = new Set();
   mine.filter(p => p.data.status !== 'open').forEach(p => (p.data.ops || []).forEach((op, i) => {
@@ -2707,9 +2722,14 @@ async function proposalWrite(cfg, ucfg, headers, curCat, curBand) {
     if (op.type === 'editSong') Object.entries(op.changes || {}).forEach(([f, ch]) => refused.add(`${op.id}|${f}|${JSON.stringify(ch.to)}`));
     else if (/Setlist$/.test(op.type)) refused.add('set|' + JSON.stringify(op));
   }));
-  const ops = proposalOps(base, { cat: curCat, band: curBand }, refused);
+  // The open proposal's earlier changes stay unless this push changes the same thing again (a Pull
+  // meanwhile replaced them on this device), or a 👤 song's proposal was withdrawn here.
+  const ops = proposalMerge(proposalOps(base, { cat: curCat, band: curBand }, refused), open?.data.ops || [], curBand);
   if (!ops.length) {
-    if (open) await repoPutFile(ucfg, open.path, JSON.stringify({ ...open.data, status: 'withdrawn', at: new Date().toISOString() }, null, 1), open.sha, headers);
+    if (open) {
+      await repoPutFile(ucfg, open.path.replace(/\/([^/]+)$/, '/done/$1'), JSON.stringify({ ...open.data, status: 'withdrawn', at: new Date().toISOString() }, null, 1), null, headers);
+      await fetch(`https://api.github.com/repos/${DATA_OWNER}/${DATA_REPO}/contents/${open.path}`, { method: 'DELETE', headers, body: JSON.stringify({ message: 'Proposal withdrawn', sha: open.sha, branch: ucfg.branch }) }).catch(() => {});
+    }
     return 0;
   }
   if (open && JSON.stringify(open.data.ops) === JSON.stringify(ops)) return ops.length;
@@ -2718,6 +2738,19 @@ async function proposalWrite(cfg, ucfg, headers, curCat, curBand) {
   await repoPutFile(ucfg, `${propDir()}/${id}.json`, JSON.stringify(data, null, 1), open?.sha, headers);
   setTimeout(() => proposalsRefresh(true), 0);
   return ops.length;
+}
+function proposalMerge(ops, old, curBand) {
+  const out = ops.map(o => JSON.parse(JSON.stringify(o)));
+  for (const o of old) {
+    if (o.type === 'addSong') {
+      const s = db.songs.find(x => x.id === o.id);
+      if ((s?.mine && !s.propose) || curBand?.songs?.[o.id]) continue;             // withdrawn, or already in
+    }
+    const n = out.find(x => x.type === o.type && x.id === o.id);
+    if (!n) { out.push(o); continue; }
+    if (o.type === 'editSong') for (const [f, ch] of Object.entries(o.changes || {})) if (!(f in n.changes)) n.changes[f] = ch;
+  }
+  return out;
 }
 // ── Listing and review ──
 let propItems = [], propCur = null, propBusy = false, propErr = '';
@@ -2731,7 +2764,10 @@ async function proposalsRefresh(quiet) {
       const r = await fetch(`https://api.github.com/repos/${DATA_OWNER}/${DATA_REPO}/git/matching-refs/heads/${DATA_NS ? 'user-next/' : 'user/'}`, { headers, cache: 'no-store' });
       if (r.ok) branches = (await r.json()).map(x => x.ref.replace(/^refs\/heads\//, ''));
     }
-    const all = (await Promise.all(branches.map(b => propList(cfg, b, headers).catch(() => [])))).flat().filter(p => p.data && p.data.band === PROFILE);
+    // Open proposals sit in proposals/<band>/, decided ones in .../done/ (only the mate's own list reads those).
+    const lists = branches.map(b => propList(cfg, b, headers).catch(() => []));
+    if (!iAmLead()) lists.push(propList(cfg, branches[0], headers, '/done').catch(() => []));
+    const all = (await Promise.all(lists)).flat().filter(p => p.data && p.data.band === PROFILE);
     propItems = all.sort((a, b) => String(b.data.at).localeCompare(String(a.data.at)));
     propErr = '';
   } catch (e) { propErr = e.message; if (!quiet) toast('Couldn\'t read proposals: ' + e.message, 4000); }
@@ -2768,6 +2804,31 @@ function propLineDiff(a, b) {
     else { out.push(`<span class="add">+${esc(B[j])}</span>`); j++; }
   }
   return out.join('');
+}
+// Line-level three-way merge (Phase 6 step 22): base o, the band's current a, the proposal b.
+// Changes on separate lines combine; the same lines changed both ways is a conflict (ok: false).
+function lcsMap(o, x) {
+  const L = Array.from({ length: o.length + 1 }, () => new Uint32Array(x.length + 1));
+  for (let i = o.length - 1; i >= 0; i--) for (let j = x.length - 1; j >= 0; j--) L[i][j] = o[i] === x[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+  const m = new Array(o.length).fill(-1);
+  for (let i = 0, j = 0; i < o.length && j < x.length;) { if (o[i] === x[j]) { m[i] = j; i++; j++; } else if (L[i + 1][j] >= L[i][j + 1]) i++; else j++; }
+  return m;
+}
+function diff3(base, cur, prop) {
+  const o = String(base || '').split('\n'), a = String(cur || '').split('\n'), b = String(prop || '').split('\n');
+  if (o.length * Math.max(a.length, b.length) > 400000) return { ok: false, text: cur };
+  const ma = lcsMap(o, a), mb = lcsMap(o, b), out = [], same = (x, y) => x.length === y.length && x.every((v, k) => v === y[k]);
+  let i = 0, ia = 0, ib = 0, ok = true;
+  for (let guard = 0; guard < 100000; guard++) {
+    while (i < o.length && ma[i] === ia && mb[i] === ib) { out.push(o[i]); i++; ia++; ib++; }
+    if (i >= o.length && ia >= a.length && ib >= b.length) break;
+    let j = i; while (j < o.length && (ma[j] < 0 || mb[j] < 0)) j++;
+    const ea = j < o.length ? ma[j] : a.length, eb = j < o.length ? mb[j] : b.length;
+    const O = o.slice(i, j), A = a.slice(ia, ea), B = b.slice(ib, eb);
+    if (same(A, O)) out.push(...B); else if (same(B, O) || same(A, B)) out.push(...A); else { ok = false; out.push(...A); }
+    i = j; ia = ea; ib = eb;
+  }
+  return { ok, text: out.join('\n') };
 }
 const PROP_FIELD = { title: 'Title', tags: 'Artist · tags', ugLink: 'UG link', origKey: 'Original key', crd: 'Chords', key: 'Band key', harp: 'Harp', tryOut: 'Not ready', attrs: 'Attributes', hidden: 'Hidden' };
 const propShow = v => v === '' ? '<span style="color:var(--text-dim)">—</span>' : v === true ? 'yes' : esc(typeof v === 'string' ? v : JSON.stringify(v));
@@ -2808,9 +2869,10 @@ function renderProposals() {
         const gone = !propCur.band.songs?.[op.id] || !propCur.cat.songs?.[op.id];
         const rows = Object.entries(op.changes || {}).map(([f, ch]) => {
           const now = gone ? '' : propNow(op, f), same = propEq(now, ch.to), clean = propEq(now, ch.from);
+          const mg = f === 'crd' && !same && !clean ? diff3(ch.from, now, ch.to) : null;
           const st = same ? '<span class="prop-st same">already</span>' : clean ? '<span class="prop-st ok">✓ applies</span>'
-            : `<span class="prop-st cf">⚠ changed meanwhile</span><br><select class="fi" id="${id}-${f}" style="font-size:.75rem;padding:2px"><option value="to">use proposed</option><option value="now">keep current</option></select>`;
-          if (f === 'crd') return `<tr><td>${PROP_FIELD.crd}</td><td colspan="2"><div class="prop-diff">${propLineDiff(now, ch.to)}</div></td><td>${st}</td></tr>`;
+            : `<span class="prop-st cf">⚠ changed meanwhile${mg?.ok ? ' — the edits combine' : ''}</span><br><select class="fi" id="${id}-${f}" style="font-size:.75rem;padding:2px">${mg?.ok ? '<option value="merge">combine both</option>' : ''}<option value="to">use proposed</option><option value="now">keep current</option></select>`;
+          if (f === 'crd') return `<tr><td>${PROP_FIELD.crd}</td><td colspan="2"><div class="prop-diff">${propLineDiff(now, mg?.ok ? mg.text : ch.to)}</div>${mg?.ok ? '<div class="adm-dim" style="font-size:.72rem">Shown: current → both combined</div>' : ''}</td><td>${st}</td></tr>`;
           return `<tr><td>${PROP_FIELD[f] || esc(f)}</td><td>${propShow(ch.to)}</td><td>${propShow(now)}</td><td>${st}</td></tr>`;
         }).join('');
         return `<div class="prop-op${gone ? ' dis' : ''}"><label><input type="checkbox" id="${id}" ${gone ? 'disabled' : 'checked'}> ✎ <b>${esc(op.title || op.id)}</b></label>${gone ? ' <span class="prop-st same">no longer in the band</span>' : ''}
@@ -2878,6 +2940,12 @@ async function proposalDecide(k, accept) {
         const set = {};
         for (const [f, ch] of Object.entries(op.changes || {})) {
           const sel = document.getElementById(`pp-${k}-${j}-${f}`);
+          if (sel && sel.value === 'merge' && f === 'crd') {   // both edits combined, on the band's current sheet
+            const c = C.songs[op.id], now = ch.key && c.crdKey ? crdInKey(c.crd || '', c.crdKey, ch.key) : (c.crd || '');
+            const mg = diff3(ch.from, now, ch.to);
+            const m = { ...ch, to: mg.ok ? mg.text : now };
+            C.songs[op.id].crd = m.to; C.songs[op.id].crdKey = m.to ? ch.key : null; set[f] = m; continue;
+          }
           if (sel && sel.value === 'now') {   // kept: this device takes the band's value too
             const c = C.songs[op.id], b = B.songs[op.id];
             set[f] = f === 'crd' ? { to: c.crd || '', key: c.crdKey || null } : { to: propNorm(V2_BAND_SONG_FIELDS.includes(f) ? b[f] : c[f]) };
@@ -2899,7 +2967,11 @@ async function proposalDecide(k, accept) {
     }
     const status = !accept ? 'rejected' : done.length === d.ops.length ? 'accepted' : done.length ? 'partly' : 'rejected';
     const out = { ...d, status, reply, decided: { by: dataLogin(cfg), at: new Date().toISOString(), ops: done } };
-    await repoPutFile({ ...cfg, branch: p.branch }, p.path, JSON.stringify(out, null, 1), p.sha, headers);
+    // Decided: into done/ (written first, then the open file removed), so leads only read open ones.
+    const doneCfg = { ...cfg, branch: p.branch }, donePath = p.path.replace(/\/([^/]+)$/, '/done/$1');
+    await repoPutFile(doneCfg, donePath, JSON.stringify(out, null, 1), null, headers);
+    await fetch(`https://api.github.com/repos/${DATA_OWNER}/${DATA_REPO}/contents/${p.path}`, { method: 'DELETE', headers,
+      body: JSON.stringify({ message: `Proposal decided: ${status}`, sha: p.sha, branch: p.branch }) }).catch(() => {});
     save(); renderAll();
     toast(status === 'rejected' ? 'Proposal rejected' : `Accepted ${done.length} song${done.length > 1 ? 's' : ''} — in the band now`, 3500);
   } catch (e) { toast('Couldn\'t decide: ' + e.message + ' — try again', 5000); }
@@ -2946,6 +3018,74 @@ function propSetlistPicks(id, op) {
   Object.keys(op.fields || {}).forEach(f => { if (document.getElementById(`${id}-f-${f}`)?.value === 'now') picks[f] = 'now'; });
   (op.items || []).forEach(x => Object.keys(x.changes || {}).forEach(f => { if (document.getElementById(`${id}-i-${x.iid.replace(/[^\w-]/g, '_')}-${f}`)?.value === 'now') picks[x.iid + '.' + f] = 'now'; }));
   return picks;
+}
+// ── Copy / move a setlist (Phase 7 step 23): this band, 👤 My setlists, or another band where you're
+// a lead (its band file is written straight away; songs it doesn't play get a band entry with this
+// band's key and harp). Band ↔ My setlists happens on this device: a band setlist made or removed
+// here goes out with the next ⬆ Push (a mate's as a proposal). 👤 songs never go into a band's
+// setlist: they're left out with a note. ──
+let slMoveId = null;
+function openSlMove(id) {
+  const sl = db.setlists.find(x => x.id === id); if (!sl) return;
+  slMoveId = id;
+  const others = (myBandList() || []).filter(b => b.id !== PROFILE && (isAdmin() || b.role === 'lead'));
+  const opts = [['band', sl.mine ? 'This band\'s setlists' : 'This band (a duplicate)'], ['mine', '👤 My setlists'], ...others.map(b => ['band:' + b.id, b.name])];
+  document.getElementById('slmove-body').innerHTML = `<div class="fg"><label>“${esc(sl.name)}” to</label>
+    <select class="fi" id="slmove-to">${opts.map(([v, t]) => `<option value="${esc(v)}">${esc(t)}</option>`).join('')}</select></div>
+    <div class="adm-dim" style="font-size:.78rem">Other bands are listed where you're a lead. Move removes it from here${sl.mine ? '' : (iAmLead() ? '' : ' (as a proposal to the leads)')}.</div>`;
+  openModal('slmove-modal');
+}
+function slCopyFor(sl, toMine) {
+  const c = JSON.parse(JSON.stringify(sl));
+  c.id = uid(); (c.items || []).forEach(it => { it.iid = uid(); });
+  if (toMine) c.mine = true; else delete c.mine;
+  let dropped = 0;
+  if (!toMine) c.items = (c.items || []).filter(it => {
+    const bad = it.type === 'song' && db.songs.find(s => s.id === it.songId)?.mine;
+    if (bad) { dropped++; return false; }
+    if (it.altSongId && db.songs.find(s => s.id === it.altSongId)?.mine) { delete it.altSongId; delete it.useAlt; }
+    return true;
+  });
+  return { c, dropped };
+}
+async function slMoveGo(move) {
+  const sl = db.setlists.find(x => x.id === slMoveId); if (!sl) return;
+  const to = document.getElementById('slmove-to').value;
+  const sameKind = (to === 'mine' && !!sl.mine) || (to === 'band' && !sl.mine);   // a duplicate in the same place
+  if (move && sameKind) { toast('It\'s already there'); return; }
+  if (move && !confirm(`Move “${sl.name}”? It's removed from ${sl.mine ? 'My setlists' : 'this band'}${!sl.mine && !iAmLead() ? ' (your next ⬆ Push proposes that)' : ''}.`)) return;
+  const note = d => d ? ` (${d} 👤 song${d > 1 ? 's' : ''} left out: propose them to the band first)` : '';
+  if (to === 'band' || to === 'mine') {
+    const { c, dropped } = slCopyFor(sl, to === 'mine');
+    if (sameKind) c.name = sl.name + ' (copy)';
+    db.setlists.push(c);
+    if (move) db.setlists = db.setlists.filter(x => x.id !== sl.id);
+    activeSetId = c.id; save(); renderSets(); renderSetDetail(); closeModal('slmove-modal');
+    toast(`${move ? 'Moved' : 'Copied'} to ${to === 'mine' ? 'My setlists' : 'this band'}${note(dropped)}${to === 'band' ? ' — ⬆ Push to share it' : ''}`, 4500);
+    return;
+  }
+  const target = to.slice(5), cfg = getGithubConfig();
+  if (!cfg?.token) { toast(NO_TOKEN, 4000); return; }
+  const headers = { 'Authorization': `token ${cfg.token}`, 'Content-Type': 'application/json', 'Accept': 'application/vnd.github.v3+json' };
+  try {
+    const f = await repoGetWithSha(cfg, `band_${target}.json`, headers);
+    if (!f.json) throw new Error('that band has no file yet');
+    const T = f.json; T.songs = T.songs || {}; T.setlists = T.setlists || [];
+    const { c, dropped } = slCopyFor(sl, false);
+    let added = 0;
+    (c.items || []).forEach(it => [it.songId, it.altSongId].filter(Boolean).forEach(id => {
+      if (T.songs[id]) return;
+      const s = db.songs.find(x => x.id === id); if (!s) return;
+      const be = { key: s.key || '' }; if (s.harp) be.harp = s.harp;
+      T.songs[id] = be; added++;
+    }));
+    T.setlists.push(c); T.rev = (T.rev || 0) + 1;
+    await repoPutFile(cfg, `band_${target}.json`, JSON.stringify(T, null, 1), f.sha, headers);
+    if (move) { db.setlists = db.setlists.filter(x => x.id !== sl.id); if (activeSetId === sl.id) activeSetId = null; save(); renderSets(); renderSetDetail(); }
+    closeModal('slmove-modal');
+    const name = (myBandList() || []).find(b => b.id === target)?.name || target;
+    toast(`${move ? 'Moved' : 'Copied'} to ${name}${added ? `, ${added} song${added > 1 ? 's' : ''} added to its list` : ''}${note(dropped)}. Its devices get it on ⬇ Pull.`, 5000);
+  } catch (e) { toast('Couldn\'t copy: ' + e.message, 5000); }
 }
 // What a lead accepts also lands in their own copy, so their next ⬆ Push keeps it.
 function propApplyLocal(op, set) {
@@ -6675,7 +6815,7 @@ async function doPull(cfg) {
 // ─────────────────────────────────────────
 // App build stamp (Italian time), shown at the bottom of the header ⋯ menu so a reload can be
 // checked against the latest deploy. Bump it in every commit that changes the app.
-const APP_BUILD = '2026-12-01 04:00';
+const APP_BUILD = '2026-12-01 05:30';
 document.getElementById('app-build').textContent = 'Build ' + APP_BUILD;
 
 const UG_TYPES = ['ukulele-chords','bass-tabs','drum-tabs','power-tab','chords','tabs','tab','official','pro'];

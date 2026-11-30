@@ -1,0 +1,123 @@
+// The test cases: each takes the loaded app and an `eq(actual, expected, what)` assert.
+const fixture = () => ({
+  cat: { rev: 3, songs: {
+    a1: { title: 'Alpha', tags: 'Artist A', ugLink: '', origKey: 'G', crd: '[Verse]\nG       C       D\nHello there friend\n!Riff: G C', crdKey: 'G' },
+    b2: { title: 'Beta', tags: 'Artist B', ugLink: '', origKey: 'E', crd: 'E  A  B7\nla la la\nC#m  F#m\noh', crdKey: 'E' },
+    c3: { title: 'Other band only', tags: '', ugLink: '', origKey: 'C', crd: 'C', crdKey: 'C' },
+  } },
+  band: { tuneUp: true, rev: 5, members: { me: 'lead' }, name: 'Test Band',
+    songs: { a1: { key: 'G', harp: 'C' }, b2: { key: 'F' } },
+    setlists: [{ id: 'sl1', name: 'Gig', type: 'generic', items: [{ type: 'section', name: 'Set 1' }, { type: 'song', songId: 'a1' }, { type: 'song', songId: 'b2' }] }] },
+  user: { songs: { a1: { capo: '2', autoSpeed: 30 }, b2: { capo: '1' } }, settings: {}, setlists: [] },
+});
+const clone = x => JSON.parse(JSON.stringify(x));
+const BAD = /(^|[^A-Za-z])(E#|Fb|Cb|B#)(?![A-Za-z#b])/;
+
+const TESTS = {
+  'compose → decompose keeps the catalogue byte for byte'(app, eq) {
+    const f = fixture(), d = app.composeDb(clone(f.cat), clone(f.band), clone(f.user), null);
+    const out = app.decomposeDb(d, clone(f.cat), clone(f.band), clone(f.user), 'me');
+    for (const id of Object.keys(f.cat.songs)) eq(JSON.stringify(out.cat.songs[id]), JSON.stringify(f.cat.songs[id]), 'catalogue song ' + id);
+    eq(out.band.songs.a1.harp, 'C', 'band harp');
+    eq(out.user.songs.a1.capo, '2', 'user capo');
+    eq(out.band.setlists[0].items.every(it => it.iid), true, 'setlist items get ids on push');
+    eq(out.band.name, 'Test Band', 'band name kept');
+  },
+  'sheets show in the playing key, never E#/Fb/Cb/B#'(app, eq) {
+    const f = fixture(), d = app.composeDb(clone(f.cat), clone(f.band), clone(f.user), null);
+    const a = d.songs.find(s => s.id === 'a1');
+    eq(app.playKeyFor(a, d.tuneUp), 'F#', 'G, capo 2, tuned down → F# shapes');
+    eq(a.crd.split('\n')[1].trim().split(/\s+/).join(' '), 'F# B C#', 'chords moved');
+    eq(a.crd.includes('!Riff: F# B'), true, '! chord line transposed');
+    for (const k of ['C', 'G', 'D', 'A', 'E', 'B', 'F#', 'Db', 'Ab', 'Eb', 'Bb', 'F', 'Am', 'Em', 'Bm', 'F#m', 'C#m', 'G#m', 'Ebm', 'Bbm', 'Fm', 'Cm', 'Gm', 'Dm'])
+      eq(BAD.test(app.crdInKey(f.cat.songs.b2.crd, 'E', k)), false, 'no forbidden spelling in ' + k);
+  },
+  'tuning override in the user file wins'(app, eq) {
+    const f = fixture(), u = clone(f.user); u.tuneUp = false;
+    eq(app.composeDb(clone(f.cat), clone(f.band), u, null).tuneUp, false, 'override');
+    eq(app.decomposeDb(app.composeDb(clone(f.cat), clone(f.band), u, null), clone(f.cat), clone(f.band), u, 'me').user.tuneUp, false, 'written back');
+  },
+  'My songs stay out of the catalogue and band'(app, eq) {
+    const f = fixture(), mine = { songs: { m9: { title: 'Mine', origKey: 'D', crd: 'D  G', crdKey: 'D', key: 'D', capo: '0' } } };
+    const d = app.composeDb(clone(f.cat), clone(f.band), clone(f.user), mine);
+    eq(!!d.songs.find(s => s.id === 'm9')?.mine, true, 'composed as mine');
+    const out = app.decomposeDb(d, clone(f.cat), clone(f.band), clone(f.user), 'me');
+    eq(!!out.cat.songs.m9 || !!out.band.songs.m9, false, 'not in band files');
+    eq(out.mine.songs.m9.crd, 'D  G', 'sheet back in its original key');
+    const b = clone(f.band); b.songs.m9 = { key: 'D' }; const c = clone(f.cat); c.songs.m9 = { title: 'Mine', origKey: 'D', crd: 'D  G', crdKey: 'D' };
+    const d2 = app.composeDb(c, b, clone(f.user), mine);
+    eq(d2.songs.filter(s => s.id === 'm9').length, 1, 'accepted: one copy');
+    eq(!!d2.songs.find(s => s.id === 'm9').mine, false, 'now a band song');
+  },
+  'My setlists go to the user file'(app, eq) {
+    const f = fixture(), u = clone(f.user); u.setlists = [{ id: 'my1', name: 'Mine', type: 'generic', items: [] }];
+    const d = app.composeDb(clone(f.cat), clone(f.band), u, null);
+    eq(d.setlists.find(s => s.id === 'my1').mine, true, 'marked mine');
+    const out = app.decomposeDb(d, clone(f.cat), clone(f.band), u, 'me');
+    eq(out.band.setlists.some(s => s.id === 'my1'), false, 'not in band');
+    eq(out.user.setlists[0].id, 'my1', 'in user file');
+    eq('mine' in out.user.setlists[0], false, 'flag stripped');
+  },
+  'proposal: only real edits, whatever the capo'(app, eq) {
+    const f = fixture();
+    app.db = app.composeDb(clone(f.cat), clone(f.band), clone(f.user), null);
+    const base = { cat: clone(f.cat), band: clone(f.band) };
+    eq(app.proposalOps(base, base, new Set()).length, 0, 'untouched copy: no ops');
+    const a = app.db.songs.find(s => s.id === 'a1');
+    const was = app.playKeyFor(a, app.db.tuneUp);
+    a.title = 'Alpha (live)'; a.crd = a.crd.replace('Hello', 'Goodbye'); a.capo = '5';
+    a.crd = app.crdInKey(a.crd, was, app.playKeyFor(a, app.db.tuneUp));   // capo change re-shapes the sheet
+    const ops = app.proposalOps(base, base, new Set());
+    eq(ops.length, 1, 'one song');
+    eq(Object.keys(ops[0].changes).sort().join(','), 'crd,title', 'title and chords only (capo is personal)');
+    eq(ops[0].changes.crd.to.includes('Goodbye there friend'), true, 'sheet in the catalogue key');
+    eq(ops[0].changes.crd.to.split('\n')[1].trim().split(/\s+/).join(' '), 'G C D', 'chords in G');
+    const cur = clone(base); cur.cat.songs.a1.title = 'Alpha (live)';
+    eq(Object.keys(app.proposalOps(base, cur, new Set())[0].changes).join(), 'crd', 'what the band already has is left out');
+  },
+  'setlist proposal survives reordering and applies'(app, eq) {
+    const f = fixture();
+    f.band.setlists[0].items.push({ type: 'song', songId: 'c3' }, { type: 'song', songId: 'a1' });
+    app.db = app.composeDb(clone(f.cat), clone(f.band), clone(f.user), null);
+    const base = { cat: clone(f.cat), band: clone(f.band) };
+    const sl = app.db.setlists[0];
+    const [moved] = sl.items.splice(1, 1); sl.items.push(moved);              // move first a1 to the end
+    sl.items.splice(1, 0, { type: 'song', songId: 'b2', useAlt: false });    // insert
+    sl.items = sl.items.filter(it => it.songId !== 'c3');                    // remove
+    sl.name = 'Gig (mate)';
+    const ops = app.proposalOps(base, base, new Set());
+    eq(ops.length, 1, 'one setlist op'); eq(ops[0].type, 'editSetlist', 'edit');
+    const target = app.slIids(clone(f.band.setlists[0]));
+    target.name = 'Gig (lead)';                                             // the lead renamed it meanwhile
+    app.setlistApply(target, ops[0], { name: 'now' });
+    eq(target.name, 'Gig (lead)', 'kept the lead\'s name');
+    eq(JSON.stringify(target.items.map(it => it.songId || it.name)), JSON.stringify(sl.items.map(it => it.songId || it.name)), 'same order as the mate');
+  },
+  'a pending proposal keeps earlier changes after a Pull'(app, eq) {
+    const f = fixture();
+    app.db = app.composeDb(clone(f.cat), clone(f.band), clone(f.user), { songs: { m9: { title: 'Mine', key: 'D' } } });
+    const old = [{ type: 'editSong', id: 'a1', title: 'Alpha', changes: { title: { from: 'Alpha', to: 'A2' } } }, { type: 'addSong', id: 'm9', song: { title: 'Mine' } }];
+    const now = [{ type: 'editSong', id: 'a1', title: 'Alpha', changes: { crd: { from: 'x', to: 'y', key: 'G' } } }];
+    const m = app.proposalMerge(now, old, f.band);
+    eq(Object.keys(m[0].changes).sort().join(), 'crd,title', 'both edits of the song');
+    eq(m.some(o => o.id === 'm9'), false, 'a 👤 song no longer proposed is dropped');
+    app.db.songs.find(s => s.id === 'm9').propose = true;
+    eq(app.proposalMerge(now, old, f.band).some(o => o.id === 'm9'), true, 'still proposed: kept');
+  },
+  'diff3 combines separate edits and spots overlaps'(app, eq) {
+    const o = 'a\nb\nc\nd\ne', a = 'a\nB\nc\nd\ne', b = 'a\nb\nc\nd\nE';
+    eq(JSON.stringify(app.diff3(o, a, b)), JSON.stringify({ ok: true, text: 'a\nB\nc\nd\nE' }), 'combined');
+    eq(app.diff3(o, 'a\nX\nc\nd\ne', 'a\nY\nc\nd\ne').ok, false, 'same line both ways');
+    eq(app.diff3(o, o, b).text, b, 'one side only');
+    eq(app.diff3(o, 'a\nb\nnew\nc\nd\ne', 'a\nb\nc\nd').text, 'a\nb\nnew\nc\nd', 'insert + delete');
+  },
+  'follow signature ignores capo and tuning'(app, eq) {
+    const f = fixture();
+    app.db = app.composeDb(clone(f.cat), clone(f.band), clone(f.user), null);
+    const s1 = app.followSig(app.db.songs.find(s => s.id === 'b2'));
+    const u = clone(f.user); u.songs.b2.capo = '4'; u.tuneUp = false;
+    app.db = app.composeDb(clone(f.cat), clone(f.band), u, null);
+    eq(app.followSig(app.db.songs.find(s => s.id === 'b2')), s1, 'same song, other capo');
+  },
+};
+if (typeof module !== 'undefined') module.exports = { TESTS };
