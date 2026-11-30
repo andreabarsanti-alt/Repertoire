@@ -61,7 +61,7 @@ Status: agreed plan, nothing built yet (Andrea, 2026-11-29). This is the single 
 9. ✅ *(on dev, 2026-11-30)* Start live box at the top of the Live tab. Sections (including empty ones) in the Live setlist and in Play.
 10. ✅ *(on dev, 2026-11-30)* Visits per live + all-time (all-time on the Past gigs tab).
 11. ✅ *(on dev, 2026-11-30)* Request summary (`info/eta`).
-12. Friends links, the new Most relevant order, and songs published as a map for rule checks (R#8).
+12. ✅ *(on dev, 2026-11-30)* Friends links, the new Most relevant order, and songs published as a map for rule checks (R#8).
 
 **Phase 3: before anyone else gets a token**
 13. Private data repo in a free org: songs, users, proposals, snapshots and backups move there (this settles R#6). The anonymous read path goes away, and the public `data` branch is deleted (with a confirm).
