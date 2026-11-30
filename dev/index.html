@@ -1214,11 +1214,11 @@ select.fi { cursor: pointer; }
 <div class="overlay hidden" id="tome-modal">
   <div class="modal" style="max-width:440px">
     <h2>👤 <span id="tome-title"></span></h2>
-    <div style="font-size:0.84rem;line-height:1.5;margin-bottom:6px"><b>Copy to me</b>: your own version in 👤 My songs; the band keeps its song.<br><b>Move to me</b>: the same, and the band's song is hidden (🙈 Hidden brings it back).</div>
+    <div style="font-size:0.84rem;line-height:1.5;margin-bottom:6px"><b>Move to me</b>: the same song becomes yours (your key and capo); it's hidden from the band, and changes to it still reach every band once a lead accepts them.<br><b>Duplicate</b>: a separate new song in 👤 My songs, yours to change freely; the band keeps its own.</div>
     <div id="tome-note" style="font-size:0.8rem;color:var(--text-dim)"></div>
     <div class="modal-footer">
       <button class="btn btn-secondary" onclick="closeModal('tome-modal')">Cancel</button>
-      <button class="btn btn-secondary" onclick="songToMineGo(false)">⧉ Copy to me</button>
+      <button class="btn btn-secondary" onclick="songToMineGo(false)">⧉ Duplicate</button>
       <button class="btn btn-primary" onclick="songToMineGo(true)">➜ Move to me</button>
     </div>
   </div>
@@ -1252,7 +1252,7 @@ select.fi { cursor: pointer; }
       <ul>
         <li><b>⬇ Pull</b> gets the band's latest songs and setlists. <b>⬆ Push</b> saves your own things: capos, speeds, settings, 👤 songs and setlists.</li>
         <li><b>Your capo, tuning and speed are yours</b>: changing them never changes the band.</li>
-        <li><b>👤 My songs</b>: tick <i>Only for me</i> when adding a song, tap <b>👤+</b> on a band song for your own copy, or add one from <b>📚 Other songs</b>. Only you see them.</li>
+        <li><b>👤 My songs</b>: tick <i>Only for me</i> when adding a song, tap <b>👤+</b> on a band song to <b>move</b> it to you (the same song, hidden from the band) or <b>duplicate</b> it (a separate song), or add one from <b>📚 Other songs</b>. Only you see them. A change to a band or catalogue song reaches every band that plays it once a lead accepts it.</li>
         <li><b>Changing the band's songs or setlists</b>: just edit them and ⬆ Push — as a mate your changes go to the leads as a <b>proposal</b>. <b>📤 Propose</b> on a 👤 song sends it too. <b>📤 My proposals</b> shows what the leads decided.</li>
         <li><b>📡 Follow</b>: the header's 📡 → Follow, and songs open on your device when the lead opens them.</li>
         <li>Filters: <i>Band + mine / Band only / 👤 Mine only</i> in the Songs toolbar.</li>
@@ -2528,7 +2528,7 @@ function songDisplayRow(s, likes, reqs) {
       </label>
       ${s.mine ? (iAmLead() ? `<button class="btn btn-secondary btn-sm" onclick="event.stopPropagation();mineToBand(${jsq(s.id)})" title="${mineSource(s) ? 'Put your version into the band\'s song (with your next ⬆ Push)' : 'Add this song of yours to the band (with your next ⬆ Push)'}">➜ Band</button>`
                             : `<button class="btn btn-secondary btn-sm" onclick="event.stopPropagation();mineProposeToggle(${jsq(s.id)})" title="${s.propose ? 'Withdraw the proposal' : mineSource(s) ? 'Propose your changes to the band\'s song (sent with your next ⬆ Push)' : 'Propose this song to the band (sent with your next ⬆ Push)'}">${s.propose ? '↩ Withdraw' : '📤 Propose'}</button>`)
-               : `<button class="btn btn-secondary btn-sm btn-icon" onclick="event.stopPropagation();songCopyToMine(${jsq(s.id)})" title="Copy or move to 👤 My songs: your own version, only you see it">👤+</button>`}
+               : `<button class="btn btn-secondary btn-sm btn-icon" onclick="event.stopPropagation();songCopyToMine(${jsq(s.id)})" title="Move to 👤 My songs (the same song), or duplicate it">👤+</button>`}
       <button class="btn btn-secondary btn-sm btn-icon" onclick="startInlineEdit(${jsq(s.id)})" title="Edit">✎</button>
       <button class="btn btn-danger btn-sm btn-icon"    onclick="deleteSong(${jsq(s.id)})"      title="${s.mine ? 'Delete this song of yours' : 'Hide from this band (🙈 Hidden songs brings it back)'}">✕</button>
     </div></td>
@@ -2714,7 +2714,7 @@ function catSong(id, c, tuneUp, mine) {
   const s = { id, title: c.title || '', tags: c.tags || '', ugLink: c.ugLink || '', origKey: c.origKey || '', key: c.origKey || '', capo: '', harp: '' };
   const play = playKeyFor(s, tuneUp);
   s.crd = (c.crdKey && play) ? crdInKey(c.crd || '', c.crdKey, play) : (c.crd || '');
-  if (mine) s.mine = true;
+  if (mine) { s.mine = true; s.ref = true; }
   return s;
 }
 
@@ -2760,6 +2760,14 @@ function toggleSongLyricsOnly(id) {
 // Deleting a song for good is the admin's (Admin tab).
 function deleteSong(id) {
   const s = db.songs.find(x => x.id === id); if (!s) return;
+  if (s.ref) {   // a 👤 catalogue song: out of My songs only (the catalogue and other bands keep it)
+    if (!confirm(`Remove "${s.title}" from My songs? The song itself stays in the catalogue${s.bandHidden ? ' and hidden in this band' : ''}.`)) return;
+    if (s.bandHidden) {
+      if (s.bandEntry) V2_BAND_SONG_FIELDS.forEach(f => { if (s.bandEntry[f] === undefined) delete s[f]; else s[f] = s.bandEntry[f]; });
+      ['mine', 'ref', 'bandHidden', 'bandEntry', 'propose'].forEach(f => delete s[f]); s.hidden = true;
+    } else db.songs = db.songs.filter(x => x.id !== id);
+    save(); renderAll(); toast('Removed from My songs'); return;
+  }
   if (s.mine) {   // a 👤 song is only yours: deleted for good (from My songs, with your next ⬆ Push)
     if (!confirm(`Delete "${s.title}" from My songs? Only you have it, so it's gone for good after your next ⬆ Push.`)) return;
     db.songs = db.songs.filter(x => x.id !== id);
@@ -2811,6 +2819,12 @@ function iAmLead() {
 }
 function mineToBand(id) {
   const s = db.songs.find(x => x.id === id); if (!s?.mine) return;
+  if (s.ref) {
+    if (!confirm(`Put "${s.title}" ${s.bandHidden ? 'back ' : ''}in the band? Everyone in the band sees it after your next ⬆ Push.`)) return;
+    if (s.bandEntry) V2_BAND_SONG_FIELDS.forEach(f => { if (f === 'hidden') return; if (s.bandEntry[f] === undefined) delete s[f]; else s[f] = s.bandEntry[f]; });
+    ['mine', 'ref', 'bandHidden', 'bandEntry', 'propose'].forEach(f => delete s[f]);
+    save(); renderAll(); toast('In the band now — ⬆ Push to share it'); return;
+  }
   const src = mineSource(s);
   if (src) {
     if (!confirm(`Replace the band's "${src.title}" with your version? Everyone gets it after your next ⬆ Push; your 👤 copy goes.`)) return;
@@ -2836,10 +2850,17 @@ function songCopyToMine(id) {
 }
 function songToMineGo(move) {
   const s = db.songs.find(x => x.id === toMeId); closeModal('tome-modal'); if (!s || s.mine) return;
-  songMineCopy(s);
-  if (move) { s.hidden = true; liveSongDeleted(s.id); }
+  if (move) songMoveToMine(s); else songMineCopy(s);
+  if (move) liveSongDeleted(s.id);
   save(); renderAll();
-  toast(move ? `Moved to 👤 My songs, hidden from the band${iAmLead() ? '' : ' (proposed)'} — ⬆ Push to keep it` : 'In 👤 My songs — ⬆ Push to keep it', 4000);
+  toast(move ? `Moved to 👤 My songs, hidden from the band${iAmLead() ? '' : ' (proposed)'} — ⬆ Push to keep it` : 'Duplicated into 👤 My songs — ⬆ Push to keep it', 4000);
+}
+// Move: the same song (same id) becomes yours; the band's entry stays, hidden (a mate's hide is proposed).
+function songMoveToMine(s) {
+  s.bandEntry = {}; V2_BAND_SONG_FIELDS.forEach(f => { if (s[f] !== undefined) s.bandEntry[f] = s[f]; });
+  delete s.hidden; delete s.bandEntry.hidden;
+  s.mine = true; s.ref = true; s.bandHidden = true;
+  return s;
 }
 function songMineCopy(s) {
   const { hidden, propose, ...rest } = JSON.parse(JSON.stringify(s));
@@ -2867,6 +2888,15 @@ const propEq = (a, b) => JSON.stringify(propNorm(a)) === JSON.stringify(propNorm
 function proposalOps(base, cur, refused, fromBase) {
   const ops = [], bc = base.cat?.songs || {}, bb = base.band?.songs || {}, cc = cur.cat?.songs || {}, cb = cur.band?.songs || {};
   for (const s of db.songs) {
+    if (s.ref) {   // a 👤 catalogue song: catalogue edits (every band sees them), and the band's hide or bring back
+      const c0 = bc[s.id] || cc[s.id];
+      if (c0 && cc[s.id]) { const op = songEditOp(s, s.id, c0, {}, cc, {}, refused, V2_BAND_SONG_FIELDS); if (op) ops.push({ ...op, cat: true }); }
+      if (cb[s.id]) {
+        const want = s.propose ? '' : s.bandHidden ? true : null, now = propNorm(cb[s.id].hidden), was = propNorm(bb[s.id]?.hidden);
+        if (want !== null && !propEq(now, want) && !refused.has(`${s.id}|hidden|${JSON.stringify(want)}`)) ops.push({ type: 'editSong', id: s.id, title: s.title, changes: { hidden: { from: was, to: want } } });
+      } else if (s.propose) ops.push({ type: 'addSong', id: s.id, song: mineEntry(s, db.tuneUp) });
+      continue;
+    }
     if (s.mine) {
       if (!s.propose) continue;
       if (s.from && cb[s.from] && cc[s.from]) {   // a copy of a band song: its changes, as an edit of that song
@@ -3020,7 +3050,7 @@ function proposalMerge(ops, old, curBand) {
       if ((s?.mine && !s.propose) || curBand?.songs?.[o.id]) continue;             // withdrawn, or already in
     }
     if (o.copy) { const c = db.songs.find(x => x.id === o.copy); if (!c?.mine || !c.propose) continue; }   // a 👤 copy's, withdrawn
-    const n = out.find(x => x.type === o.type && x.id === o.id);
+    const n = out.find(x => x.type === o.type && x.id === o.id && !x.cat === !o.cat && !x.copy === !o.copy);
     if (!n) { out.push(o); continue; }
     if (o.type === 'editSong') for (const [f, ch] of Object.entries(o.changes || {})) if (!(f in n.changes)) n.changes[f] = ch;
   }
@@ -3140,7 +3170,7 @@ function renderProposals() {
             ${m.crd ? `<details><summary class="adm-dim">Chords</summary><div class="prop-diff">${esc(m.crd)}</div></details>` : ''}</div>`;
         }
         if (/Setlist$/.test(op.type)) return propSetlistHtml(op, id);
-        const gone = !propCur.band.songs?.[op.id] || !propCur.cat.songs?.[op.id];
+        const gone = !propCur.cat.songs?.[op.id] || (!op.cat && !propCur.band.songs?.[op.id]);
         const rows = Object.entries(op.changes || {}).map(([f, ch]) => {
           const now = gone ? '' : propNow(op, f), same = propEq(now, ch.to), clean = propEq(now, ch.from);
           const mg = f === 'crd' && !same && !clean ? diff3(ch.from, now, ch.to) : null;
@@ -3149,7 +3179,7 @@ function renderProposals() {
           if (f === 'crd') return `<tr><td>${PROP_FIELD.crd}</td><td colspan="2"><div class="prop-diff">${propLineDiff(now, mg?.ok ? mg.text : ch.to)}</div>${mg?.ok ? '<div class="adm-dim" style="font-size:.72rem">Shown: current → both combined</div>' : ''}</td><td>${st}</td></tr>`;
           return `<tr><td>${PROP_FIELD[f] || esc(f)}</td><td>${propShow(ch.to)}</td><td>${propShow(now)}</td><td>${st}</td></tr>`;
         }).join('');
-        return `<div class="prop-op${gone ? ' dis' : ''}"><label><input type="checkbox" id="${id}" ${gone ? 'disabled' : 'checked'}> ✎ <b>${esc(op.title || op.id)}</b></label>${gone ? ' <span class="prop-st same">no longer in the band</span>' : ''}
+        return `<div class="prop-op${gone ? ' dis' : ''}"><label><input type="checkbox" id="${id}" ${gone ? 'disabled' : 'checked'}> ✎ <b>${esc(op.title || op.id)}</b></label>${op.cat ? ' <span class="adm-dim">· the song itself: every band that plays it sees this</span>' : ''}${gone ? ' <span class="prop-st same">no longer in the band</span>' : ''}
           <table class="prop-tbl"><tr><th></th><th>Proposed</th><th>Now</th><th></th></tr>${rows}</table></div>`;
       }).join('')}
       <textarea class="fi" id="pp-${k}-reply" rows="2" placeholder="Reply (optional)" style="margin-top:8px"></textarea>
@@ -3216,7 +3246,7 @@ async function proposalDecide(k, accept) {
           }
           done.push(j); continue;
         }
-        if (!B.songs[op.id] || !C.songs[op.id]) continue;
+        if (!C.songs[op.id] || (!B.songs[op.id] && !op.cat)) continue;
         const set = {};
         for (const [f, ch] of Object.entries(op.changes || {})) {
           const sel = document.getElementById(`pp-${k}-${j}-${f}`);
@@ -3227,13 +3257,13 @@ async function proposalDecide(k, accept) {
             C.songs[op.id].crd = m.to; C.songs[op.id].crdKey = m.to ? ch.key : null; set[f] = m; continue;
           }
           if (sel && sel.value === 'now') {   // kept: this device takes the band's value too
-            const c = C.songs[op.id], b = B.songs[op.id];
+            const c = C.songs[op.id], b = B.songs[op.id] || {};
             set[f] = f === 'crd' ? { to: c.crd || '', key: c.crdKey || null } : { to: propNorm(V2_BAND_SONG_FIELDS.includes(f) ? b[f] : c[f]) };
             continue;
           }
           set[f] = ch;
           if (f === 'crd') { C.songs[op.id].crd = ch.to; C.songs[op.id].crdKey = ch.to ? ch.key : null; }
-          else if (V2_BAND_SONG_FIELDS.includes(f)) { if (ch.to === '') delete B.songs[op.id][f]; else B.songs[op.id][f] = ch.to; }
+          else if (V2_BAND_SONG_FIELDS.includes(f)) { if (!B.songs[op.id]) continue; if (ch.to === '') delete B.songs[op.id][f]; else B.songs[op.id][f] = ch.to; }
           else C.songs[op.id][f] = ch.to;
         }
         done.push(j); propApplyLocal(op, set);
@@ -3384,8 +3414,9 @@ function propApplyLocal(op, set) {
     s.crd = (m.crdKey && play) ? crdInKey(m.crd || '', m.crdKey, play) : (m.crd || '');
     return;
   }
-  const s = db.songs.find(x => x.id === op.id && !x.mine); if (!s) return;
+  const s = db.songs.find(x => x.id === op.id && (!x.mine || x.ref)); if (!s) return;
   for (const [f, ch] of Object.entries(set || {})) {
+    if (s.ref && V2_BAND_SONG_FIELDS.includes(f)) continue;   // the lead's own 👤 copy keeps its key
     if (f === 'crd') { const play = playKeyFor(s, db.tuneUp); s.crd = (ch.key && play) ? crdInKey(ch.to, ch.key, play) : ch.to; }
     else if (ch.to === '') delete s[f]; else s[f] = ch.to;
   }
@@ -6720,6 +6751,23 @@ function composeDb(cat, band, user, mine) {
   // now has (a proposal accepted) is dropped; your capo, speed and Lyrics only carry over.
   for (const [id, m] of Object.entries(mine?.songs || {})) {
     const inBand = d.songs.find(x => x.id === id);
+    if (m.ref) {   // the catalogue song itself, kept as yours (same id): its fields come from songs.json
+      const c = catSongs[id]; if (!c) continue;   // deleted for good
+      if (inBand && !inBand.hidden) { V2_USER_SONG_FIELDS.forEach(f => { if (us[id]?.[f] === undefined && m[f] !== undefined) inBand[f] = m[f]; }); continue; }
+      const s = inBand || { id };
+      if (inBand) { s.bandEntry = {}; V2_BAND_SONG_FIELDS.forEach(f => { if (inBand[f] !== undefined) s.bandEntry[f] = inBand[f]; }); s.bandHidden = true; }
+      else { V2_CAT_FIELDS.forEach(f => { s[f] = c[f] || ''; }); s.origKey = c.origKey || ''; }
+      V2_BAND_SONG_FIELDS.forEach(f => delete s[f]);
+      [...V2_BAND_SONG_FIELDS, ...V2_USER_SONG_FIELDS].forEach(f => { if (m[f] !== undefined) s[f] = m[f]; });
+      delete s.hidden;
+      if (s.key === undefined) s.key = '';
+      if (s.capo === undefined) s.capo = '';
+      s.mine = true; s.ref = true; if (m.propose) s.propose = true;
+      const play = playKeyFor(s, d.tuneUp);
+      s.crd = (c.crdKey && play) ? crdInKey(c.crd, c.crdKey, play) : (c.crd || '');
+      if (!inBand) d.songs.push(s);
+      continue;
+    }
     if (inBand) { V2_USER_SONG_FIELDS.forEach(f => { if (us[id]?.[f] === undefined && m[f] !== undefined) inBand[f] = m[f]; }); continue; }
     const s = { id, mine: true };
     V2_CAT_FIELDS.forEach(f => { s[f] = m[f] || ''; });
@@ -6762,7 +6810,11 @@ function decomposeDb(d, cat, band, user, login) {
   const userOut = { songs: {}, settings: collectUserSettings(), setlists: [], tuneUp: !!d.tuneUp };
   const mineOut = { songs: {} };
   for (const s of d.songs || []) {
-    if (s.mine) { mineOut.songs[s.id] = mineEntry(s, d.tuneUp); continue; }
+    if (s.mine && !s.ref) { mineOut.songs[s.id] = mineEntry(s, d.tuneUp); continue; }
+    if (s.ref) {   // yours, same id: your key/capo in the mine file; the band keeps its (hidden) entry
+      mineOut.songs[s.id] = mineRefEntry(s);
+      if (s.bandHidden) bandOut.songs[s.id] = { ...(band?.songs?.[s.id] || s.bandEntry || { key: '' }), hidden: true };
+    }
     const prev = cat?.songs?.[s.id];
     const play = playKeyFor(s, d.tuneUp);
     const orig = (s.origKey || '').trim();
@@ -6779,6 +6831,7 @@ function decomposeDb(d, cat, band, user, login) {
     V2_CAT_FIELDS.forEach(f => { c[f] = s[f] || ''; });
     c.origKey = orig; c.crd = crd; c.crdKey = crd ? crdKey : null;
     catOut.songs[s.id] = c;
+    if (s.ref) continue;
     const be = {}, ue = {};
     V2_BAND_SONG_FIELDS.forEach(f => { const v = s[f]; if (v !== undefined && v !== '' && v !== false && v !== null) be[f] = v; });
     if (be.key === undefined) be.key = '';
@@ -6791,6 +6844,13 @@ function decomposeDb(d, cat, band, user, login) {
   userOut.setlists = (d.setlists || []).filter(sl => sl.mine).map(({ mine, ...sl }) => sl);
   for (const [k, v] of Object.entries(d)) if (!V2_DB_SKIP.includes(k)) bandOut[k] = v;
   return { cat: catOut, band: bandOut, user: userOut, mine: mineOut };
+}
+// A 👤 catalogue song (same id) in mine_<login>.json: only your fields, the rest is songs.json's.
+function mineRefEntry(s) {
+  const m = { ref: true };
+  [...V2_BAND_SONG_FIELDS, ...V2_USER_SONG_FIELDS].forEach(f => { const v = s[f]; if (f !== 'hidden' && v !== undefined && v !== '' && v !== false && v !== null) m[f] = v; });
+  if (s.propose) m.propose = true;
+  return m;
 }
 // A 👤 song as stored in mine_<login>.json: everything in one entry, the sheet in its original key.
 function mineEntry(s, tuneUp) {
@@ -7109,7 +7169,7 @@ async function doPull(cfg) {
 // ─────────────────────────────────────────
 // App build stamp (Italian time), shown at the bottom of the header ⋯ menu so a reload can be
 // checked against the latest deploy. Bump it in every commit that changes the app.
-const APP_BUILD = '2026-12-01 08:30';
+const APP_BUILD = '2026-12-01 09:00';
 document.getElementById('app-build').textContent = 'Build ' + APP_BUILD;
 
 const UG_TYPES = ['ukulele-chords','bass-tabs','drum-tabs','power-tab','chords','tabs','tab','official','pro'];
