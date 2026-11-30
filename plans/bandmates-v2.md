@@ -104,6 +104,16 @@ A tab shown only to admins (Andrea: `admins/<uid>` in Firebase, owner of the Git
   - **History and restore**: a song's change history from git (who changed it and when). **Restore** a file (or one song) to an earlier version, with a confirm. This replaces branch-backups by hand.
   - **Health check**: the token's access, the Firebase rules version (detects rules that weren't re-pasted), open `user/*` branches, and the last backup.
 
+## My songs (Andrea, 2026-12-01)
+
+Every user has a personal space by default, like a solo band of their own, shown together with whichever band is open.
+- **Where**: `mine_<login>.json` on the user's own branch (`user/<login>`), `{songs: {id: {title, tags, ugLink, origKey, crd, crdKey, key, harp, capo, autoSpeed, lyricsOnly}}}`. One file per user, shared across their bands. Ids come from the same generator as band songs, so an id never clashes.
+- **Who writes it**: only the user, with a normal push (mates already push their own branch). No lead needed.
+- **Shown with the band**: in the Songs list, the Add Songs/Alternate pickers and the chord reader, marked 👤 and visible only to their owner. They can go into the band's setlists only through a proposal; in My setlists directly.
+- **Follow lead**: a lead can open a 👤 song for followers; it travels as a missing song does (the payload says it's the lead's own, so a follower stores it as a 👤 song of theirs, not a band song).
+- **Propose to band**: a 👤 song's **Propose to band** makes an `addSong` proposal with the same id (see Merges). Once a lead accepts, the song is in `songs.json` and the band file; the 👤 copy is dropped on the next pull and the user's capo/speed move to their band user file.
+- **A band song edited by a mate** becomes an `editSong`/`editBandSong` proposal instead of staying on the device (today's step 16 behaviour is the stopgap).
+
 ## Merges (proposals)
 
 It works like git: a proposal records the version it was made from, and the lead merges three-way (base, proposed, current).
