@@ -1340,17 +1340,9 @@ select.fi { cursor: pointer; }
       <label>Personal Access Token</label>
       <input class="fi" id="gh-token" type="password" placeholder="ghp_…" autocomplete="off">
     </div>
-    <div class="fg">
-      <label>Owner / Username</label>
-      <input class="fi" id="gh-owner" type="text" placeholder="your-github-username">
-    </div>
-    <div class="fg">
-      <label>Repository</label>
-      <input class="fi" id="gh-repo" type="text" placeholder="Repertoire">
-    </div>
-    <div class="fg"><label>Branch</label><input class="fi" id="gh-branch" type="text" placeholder="data"></div>
     <p style="font-size:0.72rem;color:var(--text-dim);margin-bottom:14px;line-height:1.5">
-      Token needs <strong>Contents: Read & Write</strong> permission.<br>Settings are stored locally in your browser.
+      Data: <strong id="gh-repo-label"></strong> (private).<br>
+      A fine-grained token for that repo with <strong>Contents: Read & Write</strong> (or a classic token with <strong>repo</strong>).<br>Stored only in this browser.
     </p>
     <div class="modal-footer">
       <button class="btn btn-danger btn-sm" onclick="clearGithubConfig()" style="margin-right:auto">Clear settings</button>
@@ -1565,7 +1557,10 @@ const BAND_FILE   = 'band_' + PROFILE + '.json';
 // GitHub Contents API on DATA_BRANCH instead (see fetchRepoData()). DATA_BRANCH is defined above.
 // Repo to read from when there's no saved GitHub config and the page isn't on <owner>.github.io
 // (e.g. testing from a local server) — the public repo this app lives in.
-const DATA_REPO_FALLBACK = { owner: 'andreabarsanti-alt', repo: 'Repertoire' };
+// The data lives in a private repo owned by the repertoire-bands organization (Phase 3 step 13,
+// Andrea 2026-11-30): every read and write needs a token that can reach it, and there is no
+// anonymous path any more. The app repo (this one) only holds the app.
+const DATA_OWNER = 'repertoire-bands', DATA_REPO = 'Repertoire-data';
 
 // ─────────────────────────────────────────
 // PROFILE REGISTRY (add/delete via the header dropdown's "Edit profiles…")
@@ -1764,7 +1759,7 @@ async function boot() {
     try {
       const d = await fetchRepoData();
       if (d && Array.isArray(d.songs)) { db = d; migrateAll(); save(); }
-    } catch {}
+    } catch (e) { setTimeout(() => toast(e.message, 5000), 500); }   // e.g. no token yet: the data repo is private
   }
   if (!db.tagMeta) db.tagMeta = {};
   renderProfileSelect();
@@ -1973,6 +1968,7 @@ function dismissSync() {
 // token needed, the repo is public; uses the saved token if there is one). Always overwrites local data, so it confirms
 // first — same JSON-shape validation/migration as doPull()/acceptSync().
 async function forceRefresh() {
+  if (!getGithubConfig()?.token) { toast(NO_TOKEN, 4000); openGithubConfigModal('pull'); return; }
   if (!confirm('Force refresh ' + PROFILE + ' from the repo\'s ' + DATA_BRANCH + ' branch? Any local changes not yet pushed will be lost, and the page will reload.')) return;
   const btn = document.getElementById('btn-force-refresh');
   btn.disabled = true; btn.textContent = '🔄…';
@@ -5318,8 +5314,9 @@ function getGithubConfig() {
     cfg.branch = DATA_BRANCH;
     localStorage.setItem(GH_CFG_KEY, JSON.stringify(cfg));
   }
-  // The dev copy always reads and writes data-next (pushes, snapshots, Firebase backup), whatever was typed.
-  if (cfg && DATA_NS) cfg.branch = DATA_BRANCH;
+  // The data repo is fixed (owner/repo saved by older builds pointed at the app repo), and the
+  // branch is data (data-next in the dev copy) whatever was saved.
+  if (cfg) { cfg.owner = DATA_OWNER; cfg.repo = DATA_REPO; cfg.branch = DATA_BRANCH; }
   return cfg;
 }
 
@@ -5336,17 +5333,18 @@ const V2_CAT_FIELDS = ['title', 'tags', 'ugLink'];
 const V2_DB_SKIP = ['songs', 'setlists', 'tuneUp', 'chordsAsPlayed'];   // db keys not copied as-is
 const V2_BAND_SKIP = ['songs', 'members', 'rev', 'setlists', 'tuneUp']; // band keys not copied as-is
 
-function dataRepoOf(cfg) {
-  const auto = autoDetectGithub();
-  return {
-    owner:  cfg?.owner  || auto.owner || DATA_REPO_FALLBACK.owner,
-    repo:   cfg?.repo   || (auto.owner ? auto.repo : '') || DATA_REPO_FALLBACK.repo,
-    branch: cfg?.branch || DATA_BRANCH,
-  };
+function dataRepoOf(cfg) { return { owner: DATA_OWNER, repo: DATA_REPO, branch: DATA_BRANCH }; }
+// Whose user file this device reads and writes: the GitHub login the token belongs to (it used to
+// be the data repo's owner, which is the organization now). Saved in the config by ghLoginEnsure.
+function dataLogin(cfg) { return cfg?.login || 'andreabarsanti-alt'; }
+async function ghLoginEnsure(cfg) {
+  if (!cfg?.token || cfg.login) return cfg;
+  const r = await fetch('https://api.github.com/user', { headers: { 'Authorization': `token ${cfg.token}`, 'Accept': 'application/vnd.github+json' }, cache: 'no-store' });
+  if (!r.ok) throw new Error(r.status === 401 ? 'the GitHub token was refused' : `GitHub user ${r.status}`);
+  cfg.login = (await r.json()).login;
+  try { const saved = JSON.parse(localStorage.getItem(GH_CFG_KEY) || 'null'); if (saved && saved.token === cfg.token) { saved.login = cfg.login; localStorage.setItem(GH_CFG_KEY, JSON.stringify(saved)); } } catch {}
+  return cfg;
 }
-// Whose user file this device reads and writes. Until bandmates sign in with their own token
-// (phase 2), it's the data repo's owner (Andrea).
-function dataLogin(cfg) { return dataRepoOf(cfg).owner; }
 function userFileName(cfg) { return 'user_' + PROFILE + '_' + dataLogin(cfg) + '.json'; }
 
 // Semitones from one key to another, in −5…+6 (only the pitch matters).
@@ -5427,8 +5425,7 @@ function decomposeDb(d, cat, band, user, login) {
 }
 
 // One file from the repo: parsed JSON, or null for a 404. With a token: authenticated Contents
-// API (raw media type). Without one: anonymous API on DATA_BRANCH of the public repo, falling
-// back to raw.githubusercontent.com if the API refuses (rate limit).
+// API (raw media type) on the private data repo; a token is required (fetchRepoData checks).
 async function repoGetFile(cfg, path) {
   const { owner, repo, branch } = dataRepoOf(cfg);
   const headers = { 'Accept': 'application/vnd.github.raw+json' };
@@ -5438,21 +5435,19 @@ async function repoGetFile(cfg, path) {
   try { res = await fetch(apiUrl, { headers, cache: 'no-store' }); } catch (e) { res = null; }
   if (res && res.ok) return JSON.parse(await res.text());
   if (res && res.status === 404) return null;
-  if (cfg?.token && res) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error(err.message || `GET ${res.status}`);
-  }
-  const raw = await fetch(`https://raw.githubusercontent.com/${owner}/${repo}/${encodeURIComponent(branch)}/${path}?_=${Date.now()}`, { cache: 'no-store' });
-  if (raw.status === 404) return null;
-  if (!raw.ok) throw new Error(`GET ${raw.status}`);
-  return JSON.parse(await raw.text());
+  if (!res) throw new Error('GitHub unreachable');
+  const err = await res.json().catch(() => ({}));
+  throw new Error(err.message || `GET ${res.status}`);
 }
 
 // Reads this band's data from the repo — the one read path for the first-load seed, the startup
 // repo check, 🔄 Refresh and ⬇ Pull. Returns the composed flat db, or null when the band file
 // doesn't exist yet (a brand-new profile); throws on other errors.
+const NO_TOKEN = 'Set your GitHub token first (⬆ Push settings): the data is in a private repo';
 async function fetchRepoData(cfg) {
   cfg = cfg || getGithubConfig();
+  if (!cfg?.token) throw new Error(NO_TOKEN);
+  await ghLoginEnsure(cfg);
   const [band, cat, user] = await Promise.all([
     repoGetFile(cfg, BAND_FILE), repoGetFile(cfg, SONGS_FILE), repoGetFile(cfg, userFileName(cfg)),
   ]);
@@ -5463,24 +5458,10 @@ async function fetchRepoData(cfg) {
 function clearGithubConfig() {
   if (!confirm('Clear the saved GitHub settings (token included) on this device?')) return;
   localStorage.removeItem(GH_CFG_KEY);
-  const auto = autoDetectGithub();
   document.getElementById('gh-token').value  = '';
-  document.getElementById('gh-owner').value  = auto.owner;
-  document.getElementById('gh-repo').value   = auto.repo;
-  document.getElementById('gh-branch').value = DATA_BRANCH;
   toast('GitHub settings cleared');
 }
 
-function autoDetectGithub() {
-  const host = window.location.hostname;
-  const path = window.location.pathname;
-  const m = host.match(/^([^.]+)\.github\.io$/);
-  if (m) {
-    const rm = path.match(/^\/([^/]+)/);
-    return { owner: m[1], repo: rm ? rm[1] : '', branch: DATA_BRANCH, token: '' };
-  }
-  return { owner: '', repo: '', branch: DATA_BRANCH, token: '' };
-}
 
 // Which action to run after the config modal is saved — set by whichever
 // button (Push / Pull) opened it, so saving a first-time token doesn't
@@ -5489,25 +5470,27 @@ let ghConfigIntent = 'push';
 
 function openGithubConfigModal(intent) {
   ghConfigIntent = intent || 'push';
-  const cfg = getGithubConfig() || autoDetectGithub();
+  const cfg = getGithubConfig() || {};
   document.getElementById('gh-token').value  = cfg.token  || '';
-  document.getElementById('gh-owner').value  = cfg.owner  || '';
-  document.getElementById('gh-repo').value   = cfg.repo   || '';
-  document.getElementById('gh-branch').value = cfg.branch || DATA_BRANCH;
+  document.getElementById('gh-repo-label').textContent = `${DATA_OWNER}/${DATA_REPO} · ${DATA_BRANCH}`;
   document.getElementById('github-modal-title').textContent = ghConfigIntent === 'pull' ? 'Pull from GitHub' : 'Push to GitHub';
   document.getElementById('gh-save-btn').textContent = ghConfigIntent === 'pull' ? 'Save & Pull' : 'Save & Push';
   openModal('github-modal');
   document.getElementById('gh-token').focus();
 }
 
-function saveGithubConfig() {
-  const cfg = {
-    token:  document.getElementById('gh-token').value.trim(),
-    owner:  document.getElementById('gh-owner').value.trim(),
-    repo:   document.getElementById('gh-repo').value.trim(),
-    branch: document.getElementById('gh-branch').value.trim() || DATA_BRANCH,
-  };
-  if (!cfg.token || !cfg.owner || !cfg.repo) { toast('Token, Owner and Repo are required'); return; }
+async function saveGithubConfig() {
+  const token = document.getElementById('gh-token').value.trim();
+  if (!token) { toast('Paste your GitHub token'); return; }
+  const old = getGithubConfig();
+  const cfg = { token, owner: DATA_OWNER, repo: DATA_REPO, branch: DATA_BRANCH };
+  if (old?.token === token && old.login) cfg.login = old.login;
+  // Check the token reaches the private data repo before saving it.
+  try {
+    const r = await fetch(`https://api.github.com/repos/${DATA_OWNER}/${DATA_REPO}`, { headers: { 'Authorization': `token ${token}`, 'Accept': 'application/vnd.github+json' }, cache: 'no-store' });
+    if (!r.ok) throw new Error(r.status === 401 ? 'the token was refused' : r.status === 404 ? `the token can't see ${DATA_OWNER}/${DATA_REPO}` : `GitHub ${r.status}`);
+    await ghLoginEnsure(cfg);
+  } catch (e) { toast('Not saved: ' + e.message, 5000); return; }
   localStorage.setItem(GH_CFG_KEY, JSON.stringify(cfg));
   closeModal('github-modal');
   if (ghConfigIntent === 'pull') doPull(cfg); else doPush(cfg);
@@ -5557,6 +5540,7 @@ async function doPush(cfg) {
       'Content-Type':  'application/json',
       'Accept':        'application/vnd.github.v3+json',
     };
+    await ghLoginEnsure(cfg);          // the user file is named after the token's GitHub login
     const userPath = userFileName(cfg);
     const [cat, band, user] = await Promise.all([
       repoGetWithSha(cfg, SONGS_FILE, headers), repoGetWithSha(cfg, BAND_FILE, headers), repoGetWithSha(cfg, userPath, headers),
@@ -5702,7 +5686,7 @@ async function doPull(cfg) {
 // ─────────────────────────────────────────
 // App build stamp (Italian time), shown at the bottom of the header ⋯ menu so a reload can be
 // checked against the latest deploy. Bump it in every commit that changes the app.
-const APP_BUILD = '2026-11-30 17:40';
+const APP_BUILD = '2026-11-30 18:40';
 document.getElementById('app-build').textContent = 'Build ' + APP_BUILD;
 
 const UG_TYPES = ['ukulele-chords','bass-tabs','drum-tabs','power-tab','chords','tabs','tab','official','pro'];
@@ -6544,16 +6528,12 @@ async function liveSetOpen(open) {
 }
 
 // ── 🗂 Past: live snapshots, read back from live_snapshots/<profile>/ on the data branch
-// (anonymous read of the public repo without a token), plus any still waiting on this iPad. ──
+// (in the private data repo, so the token is needed), plus any still waiting on this iPad. ──
 function liveRepoTarget() {
-  const cfg = getGithubConfig(), auto = autoDetectGithub();
+  const cfg = getGithubConfig();
   const headers = { 'Accept': 'application/vnd.github.v3+json' };
   if (cfg?.token) headers['Authorization'] = `token ${cfg.token}`;
-  return {
-    owner: cfg?.owner || auto.owner || DATA_REPO_FALLBACK.owner,
-    repo: cfg?.repo || (auto.owner ? auto.repo : '') || DATA_REPO_FALLBACK.repo,
-    branch: cfg?.branch || DATA_BRANCH, headers,
-  };
+  return { owner: DATA_OWNER, repo: DATA_REPO, branch: DATA_BRANCH, headers };
 }
 let livePastFiles = null, livePastErr = '', livePastData = {}, livePastOpenFile = null;
 async function livePastOpen() {
