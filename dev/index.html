@@ -5690,7 +5690,7 @@ async function doPull(cfg) {
 // ─────────────────────────────────────────
 // App build stamp (Italian time), shown at the bottom of the header ⋯ menu so a reload can be
 // checked against the latest deploy. Bump it in every commit that changes the app.
-const APP_BUILD = '2026-11-30 14:00';
+const APP_BUILD = '2026-11-30 14:40';
 document.getElementById('app-build').textContent = 'Build ' + APP_BUILD;
 
 const UG_TYPES = ['ukulele-chords','bass-tabs','drum-tabs','power-tab','chords','tabs','tab','official','pro'];
@@ -6342,8 +6342,41 @@ function liveBeep() {
 }
 
 // The audience page's "Requested" board: pending request counts per song, written to info.
+// ── Request summary for the audience (Phase 2 step 11, Andrea 2026-11-29): info/eta = {song key:
+// 'played'|'soon'|'later'} for the songs requested tonight (dismissed requests left out), so a phone
+// can tell its own requests "Già suonata" / "Suoneremo a breve" / "Suoneremo più tardi"; a song
+// with no entry (not in the Live setlist, or free text) reads "Richiesta". The setlist order stays
+// private: only the requested songs' states go out. "Soon" = among the next 5 unplayed songs of the
+// Live setlist counting from the song now playing (the last opened song that's in the setlist,
+// itself included while unplayed), or from the top before any; unplayed songs before it = later.
+let liveEtaLast = null;
+function liveEtaMap() {
+  const played = liveInfo?.played || {};
+  const ids = new Set(liveReqList().filter(r => r.songId && r.status !== 'dismissed').map(r => r.songId));
+  if (!ids.size) return {};
+  const set = liveNoSet() ? [] : liveSetSongs(db.setlists.find(x => x.id === liveSetId())).map(x => x.id);
+  const hist = getLiveNow().hist || [];
+  const curId = liveRec ? hist.find(id => set.includes(id)) : null;
+  const from = curId ? set.indexOf(curId) : 0;
+  const soon = new Set(set.slice(from).filter(id => !played[fbKey(id)]).slice(0, 5));
+  const out = {};
+  ids.forEach(id => {
+    const k = fbKey(id);
+    if (played[k]) out[k] = 'played';
+    else if (soon.has(id)) out[k] = 'soon';
+    else if (set.includes(id)) out[k] = 'later';
+  });
+  return out;
+}
+async function liveSyncEta() {
+  if (!livePublished() || !liveSignedIn()) return;
+  const eta = liveEtaMap(), sig = JSON.stringify(eta);
+  if (sig === liveEtaLast) return;
+  try { await fbReq('PUT', 'info/eta', Object.keys(eta).length ? eta : null); liveEtaLast = sig; } catch {}
+}
 async function liveSyncBoard() {
   if (!livePublished() || !liveSignedIn()) return;
+  liveSyncEta();
   const counts = {};
   liveReqList().forEach(r => { if (r.songId && !r.status) counts[fbKey(r.songId)] = (counts[fbKey(r.songId)] || 0) + 1; });
   const s = JSON.stringify(counts);
@@ -6455,6 +6488,7 @@ async function livePublish() {
   try { await livePushImg(); }
   catch (e) { toast('Published, but the image failed: ' + e.message + ' — check the Firebase rules (poster)', 6000); }
   setLivePub(songs.map(s => s.id));
+  liveEtaLast = null; liveSyncEta();   // the request summary for this setlist
   liveNowLast = JSON.stringify(patch.now ?? null);
   if (!getVenueLoc()) liveCaptureVenue(false);
   toast(wasPub ? 'Audience page updated' : `Published "${sl.name}" — ${liveRec ? 'requests are open' : 'requests open when you ● Start the live'}`);
@@ -6472,7 +6506,7 @@ async function liveUnpublish() {
   if (!confirm('Take the setlist off the audience page? It will say nothing is on right now. Requests already sent stay here until you clear them.')) return;
   try { await fbReq('DELETE', 'info'); await fbReq('DELETE', 'songs'); await fbReq('DELETE', 'poster').catch(() => {}); }
   catch (e) { toast('Unpublish failed: ' + e.message, 4500); return; }
-  setLivePub(null); liveInfo = null; liveBoardLast = null; liveNowLast = null; liveDisconnect();
+  setLivePub(null); liveInfo = null; liveBoardLast = null; liveNowLast = null; liveEtaLast = null; liveDisconnect();
   renderLive(); toast('Audience page cleared');
 }
 // Audience states (Phase 2 step 8, Andrea 2026-11-29): requests follow the live — ● Start opens them,
@@ -6938,7 +6972,7 @@ async function liveSetPlayed(songId, on) {
     const pend = liveReqList().filter(r => r.songId === songId && !r.status);
     if (pend.length) await fbReq('PATCH', 'requests', Object.fromEntries(pend.map(r => [`${r.id}/status`, 'played'])));
   }
-  liveEndRefresh();
+  liveEndRefresh(); liveSyncEta();
   renderLiveLists();
 }
 async function liveToggleSongPlayed(songId) {
@@ -7109,7 +7143,7 @@ function liveNowOpen(id) {
   v.hist = [id, ...v.hist.filter(x => x !== id)].slice(0, 3);
   v.open = true;
   if (v.log[v.log.length - 1]?.id !== id) v.log.push({ id, at: Date.now() });   // not a re-open of the same song
-  saveLiveNow(v); liveNowPush();
+  saveLiveNow(v); liveNowPush(); liveSyncEta();
 }
 function liveNowClose(id) {
   const v = getLiveNow();

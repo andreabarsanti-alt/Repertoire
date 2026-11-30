@@ -60,7 +60,7 @@ Status: agreed plan, nothing built yet (Andrea, 2026-11-29). This is the single 
 8. ✅ *(on dev, 2026-11-30)* Audience states with auto open/close, the open/close switch on the Live tab, Stop on the Requests tab, likes on all songs.
 9. ✅ *(on dev, 2026-11-30)* Start live box at the top of the Live tab. Sections (including empty ones) in the Live setlist and in Play.
 10. ✅ *(on dev, 2026-11-30)* Visits per live + all-time (all-time on the Past gigs tab).
-11. Request summary (`info/eta`).
+11. ✅ *(on dev, 2026-11-30)* Request summary (`info/eta`).
 12. Friends links, the new Most relevant order, and songs published as a map for rule checks (R#8).
 
 **Phase 3: before anyone else gets a token**
