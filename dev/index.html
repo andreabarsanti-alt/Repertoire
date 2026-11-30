@@ -1799,7 +1799,7 @@ function renderProfilesModalList() {
         <span class="set-date">${esc(p.id)}${p.id === PROFILE ? ' · current' : ''}</span>
       </div>
       <div class="set-actions">
-        <button class="btn btn-danger btn-sm btn-icon" onclick="deleteProfile('${esc(p.id)}')" ${list.length <= 1 ? 'disabled' : ''} title="${list.length <= 1 ? "Can't delete the last profile" : 'Delete profile'}">✕</button>
+        <button class="btn btn-danger btn-sm btn-icon" onclick="deleteProfile(${jsq(p.id)})" ${list.length <= 1 ? 'disabled' : ''} title="${list.length <= 1 ? "Can't delete the last profile" : 'Delete profile'}">✕</button>
       </div>
     </div>`).join('');
 }
@@ -2064,10 +2064,10 @@ function songTitleLink(s, { cls = '', plainTag = '', wrap = '', crdStop = false,
   const inner = wrap ? `<${wrap}>${esc(s.title)}</${wrap}>` : esc(s.title);
   if (s.crd) {
     const stop = crdStop ? 'event.stopPropagation();' : '';
-    return `<a class="${cls ? cls + ' ' : ''}crd-open" href="javascript:void(0)" onclick="${stop}openCrdReader('${s.id}')">${inner}</a>`;
+    return `<a class="${cls ? cls + ' ' : ''}crd-open" href="javascript:void(0)" onclick="${stop}openCrdReader(${jsq(s.id)})">${inner}</a>`;
   }
   if (s.ugLink) {
-    return `<a${cls ? ` class="${cls}"` : ''} href="${esc(s.ugLink)}" target="_blank"${ugOnclick ? ` onclick="${ugOnclick}"` : ''}>${inner}</a>`;
+    return `<a${cls ? ` class="${cls}"` : ''} href="${safeHref(s.ugLink)}" target="_blank"${ugOnclick ? ` onclick="${ugOnclick}"` : ''}>${inner}</a>`;
   }
   return plainTag ? `<${plainTag}${cls ? ` class="${cls}"` : ''}>${inner}</${plainTag}>` : inner;
 }
@@ -2250,11 +2250,11 @@ function songDisplayRow(s, likes, reqs) {
   const tagChips = (s.tags || '').split(',').map(t => t.trim()).filter(Boolean)
                  .map(t => `<span class="tag-chip">${esc(t)}</span>`).join('');
   const ug = s.ugLink
-    ? `<a class="ug-link" href="${esc(s.ugLink)}" target="_blank" title="Open link">↗</a>`
+    ? `<a class="ug-link" href="${safeHref(s.ugLink)}" target="_blank" title="Open link">↗</a>`
     : '<span style="color:var(--text-dim)">—</span>';
   const badges = kchBadges(s);
   const titleEl = songTitleLink(s, { cls: 'tbl-title', wrap: 'strong' });
-  return `<tr style="cursor:pointer" onclick="handleRowClick(event,'${s.id}')">
+  return `<tr style="cursor:pointer" onclick="handleRowClick(event,${jsq(s.id)})">
     <td>
       ${titleEl}
       ${badges ? `<div class="kch-wrap">${badges}</div>` : ''}
@@ -2265,19 +2265,19 @@ function songDisplayRow(s, likes, reqs) {
     <td>${reqs ? `<span class="live-likes">🙋 ${reqs}</span>` : '<span style="color:var(--text-dim)">—</span>'}</td>` : ''}
     <td><div class="row-actions">
       <label class="row-tryout" title="❓ Not ready" onclick="event.stopPropagation()">
-        <input type="checkbox" ${s.tryOut ? 'checked' : ''} onchange="toggleSongTryOut('${s.id}')"> <span class="tryout-icon">?</span>
+        <input type="checkbox" ${s.tryOut ? 'checked' : ''} onchange="toggleSongTryOut(${jsq(s.id)})"> <span class="tryout-icon">?</span>
       </label>
       <label class="row-tryout" title="🎤 Lyrics only" onclick="event.stopPropagation()">
-        <input type="checkbox" ${s.lyricsOnly ? 'checked' : ''} onchange="toggleSongLyricsOnly('${s.id}')"> <span class="lyrics-icon">🎤</span>
+        <input type="checkbox" ${s.lyricsOnly ? 'checked' : ''} onchange="toggleSongLyricsOnly(${jsq(s.id)})"> <span class="lyrics-icon">🎤</span>
       </label>
-      <button class="btn btn-secondary btn-sm btn-icon" onclick="startInlineEdit('${s.id}')" title="Edit">✎</button>
-      <button class="btn btn-danger btn-sm btn-icon"    onclick="deleteSong('${s.id}')"      title="Delete">✕</button>
+      <button class="btn btn-secondary btn-sm btn-icon" onclick="startInlineEdit(${jsq(s.id)})" title="Edit">✎</button>
+      <button class="btn btn-danger btn-sm btn-icon"    onclick="deleteSong(${jsq(s.id)})"      title="Delete">✕</button>
     </div></td>
   </tr>`;
 }
 
 function songEditRow(s) {
-  const k = `onkeydown="handleInlineKey(event,'${s.id}')"`;
+  const k = `onkeydown="handleInlineKey(event,${jsq(s.id)})"`;
   return `<tr class="editing-row">
     <td>
       <input class="inline-fi" id="ie-title" value="${esc(s.title)}" placeholder="Title" ${k}>
@@ -2297,7 +2297,7 @@ function songEditRow(s) {
     <td><input class="inline-fi" id="ie-uglink" value="${esc(s.ugLink||'')}" placeholder="https://…" type="url" ${k}></td>
     ${songsShowLikes ? '<td></td><td></td>' : ''}
     <td><div class="row-actions">
-      <button class="btn btn-primary   btn-sm btn-icon" onclick="saveInlineEdit('${s.id}')" title="Save">✓</button>
+      <button class="btn btn-primary   btn-sm btn-icon" onclick="saveInlineEdit(${jsq(s.id)})" title="Save">✓</button>
       <button class="btn btn-secondary btn-sm btn-icon" onclick="cancelInlineEdit()"        title="Cancel">✕</button>
     </div></td>
   </tr>
@@ -3020,7 +3020,7 @@ function renderCrdBody() {
   crdApplyFontSize();
 
   const ugBtn = document.getElementById('crd-ug-link');
-  if (s.ugLink) { ugBtn.href = s.ugLink; ugBtn.style.display = ''; }
+  if (/^https?:\/\//i.test(s.ugLink || '')) { ugBtn.href = s.ugLink; ugBtn.style.display = ''; }
   else { ugBtn.style.display = 'none'; }
 }
 
@@ -3750,17 +3750,17 @@ function setItemRow(sl, opts = {}) {
   const dateHtml = sl.type === 'live'
     ? `<span class="set-date"><span class="set-kind">${liveKindLabel(sl)}</span> · ${formatSetDate(sl.date)}</span>` : '';
   const subToggle = opts.subCount
-    ? `<button class="set-sub-toggle" onclick="event.stopPropagation();toggleSetsGroup('gig:${sl.id}')" title="${opts.subOpen ? 'Hide' : 'Show'} soundcheck${opts.subCount > 1 ? 's' : ''}">${opts.subOpen ? '▾' : '▸'} ${opts.subCount} SC</button>` : '';
-  return `<div class="set-item${sl.type==='live'?' live-set':''}${opts.sub?' set-sub':''}${activeSetId===sl.id?' active':''}" onclick="selectSet('${sl.id}')">
-    ${sl.img ? `<img class="set-thumb" src="${sl.img}" alt="">` : ''}
+    ? `<button class="set-sub-toggle" onclick="event.stopPropagation();toggleSetsGroup(${jsq('gig:' + sl.id)})" title="${opts.subOpen ? 'Hide' : 'Show'} soundcheck${opts.subCount > 1 ? 's' : ''}">${opts.subOpen ? '▾' : '▸'} ${opts.subCount} SC</button>` : '';
+  return `<div class="set-item${sl.type==='live'?' live-set':''}${opts.sub?' set-sub':''}${activeSetId===sl.id?' active':''}" onclick="selectSet(${jsq(sl.id)})">
+    ${safeImg(sl.img) ? `<img class="set-thumb" src="${safeImg(sl.img)}" alt="">` : ''}
     <div class="set-name-col">
       <span class="set-name">${esc(sl.name)}</span>
       ${dateHtml}
     </div>
     ${subToggle}
     <div class="set-actions">
-      <button class="btn btn-secondary btn-sm btn-icon" onclick="event.stopPropagation();openSetlistModal('${sl.id}')" title="Edit">✎</button>
-      <button class="btn btn-danger btn-sm btn-icon"    onclick="event.stopPropagation();deleteSetlist('${sl.id}')"   title="Delete">✕</button>
+      <button class="btn btn-secondary btn-sm btn-icon" onclick="event.stopPropagation();openSetlistModal(${jsq(sl.id)})" title="Edit">✎</button>
+      <button class="btn btn-danger btn-sm btn-icon"    onclick="event.stopPropagation();deleteSetlist(${jsq(sl.id)})"   title="Delete">✕</button>
     </div>
   </div>`;
 }
@@ -3796,7 +3796,7 @@ function renderSets() {
 
   const group = (key, title, list, rows, emptyHtml) => {
     const open = setsGroupOpen(key);
-    return `<div class="sets-divider sets-group-h" onclick="toggleSetsGroup('${key}')">
+    return `<div class="sets-divider sets-group-h" onclick="toggleSetsGroup(${jsq(key)})">
       <span class="sets-caret">${open ? '▾' : '▸'}</span> ${title} <span class="sets-count">${list.length}</span></div>`
       + (open ? (rows.length ? rows.join('') : emptyHtml) : '');
   };
@@ -3880,7 +3880,7 @@ function renderSetDetail() {
   const dateSuffix = sl.type === 'live' ? ` <span style="color:var(--text-dim);font-size:0.75rem;font-weight:400">· <span class="set-kind">${liveKindLabel(sl)}</span>${sl.date ? ' · ' + formatSetDate(sl.date) : ''}</span>` : '';
   el.innerHTML = `
     <div class="set-detail-header">
-      <h2>${sl.img ? `<img class="set-thumb hdr" src="${sl.img}" alt="">` : ''}${esc(sl.name)}${dateSuffix} <span style="color:var(--text-dim);font-size:0.75rem;font-weight:400">${playCount} songs</span></h2>
+      <h2>${safeImg(sl.img) ? `<img class="set-thumb hdr" src="${safeImg(sl.img)}" alt="">` : ''}${esc(sl.name)}${dateSuffix} <span style="color:var(--text-dim);font-size:0.75rem;font-weight:400">${playCount} songs</span></h2>
       <div style="display:flex;gap:6px;flex-wrap:wrap">
         <select class="profile-select" id="sl-crd-select" onchange="setSlCrdFilter(this.value)" title="Filter this view by chord sheet — doesn't change the setlist">
           <option value="all"     ${slCrdFilter==='all'    ?'selected':''}>Any chords</option>
@@ -4016,7 +4016,7 @@ function slRow(item, i, total, nested, num) {
       <div class="sl-meta">${esc(s.tags)}</div>
     </div>
     <div class="sl-btns">
-      <button class="btn btn-secondary btn-sm btn-icon" onclick="event.stopPropagation();startSlEdit('${s.id}')" title="Edit song">✎</button>
+      <button class="btn btn-secondary btn-sm btn-icon" onclick="event.stopPropagation();startSlEdit(${jsq(s.id)})" title="Edit song">✎</button>
       <button class="btn btn-secondary btn-sm btn-icon" onclick="event.stopPropagation();moveSlSong(${i},-1)" ${i===0?'disabled':''} title="Up">↑</button>
       <button class="btn btn-secondary btn-sm btn-icon" onclick="event.stopPropagation();moveSlSong(${i},1)" ${i===total-1&&!nested?'disabled':''} title="${i===total-1&&nested?'Leave section (already last)':'Down'}">↓</button>
       <button class="btn btn-secondary btn-sm btn-icon" onclick="event.stopPropagation();moveSlSongTo(${i})" title="Go to position #">#</button>
@@ -4031,12 +4031,12 @@ function slRow(item, i, total, nested, num) {
 // tracked separately (slEditSongId, not inlineEditId) so the two never fight over the same
 // input ids if the same song happens to be visible in both places at once.
 function slEditRow(s, i, nested) {
-  const k = `onkeydown="handleSlEditKey(event,'${s.id}')"`;
+  const k = `onkeydown="handleSlEditKey(event,${jsq(s.id)})"`;
   return `<div class="sl-edit-row${nested?' sl-nested':''}" data-idx="${i}">
     <div class="sl-edit-top">
       <input class="inline-fi" id="sl-ie-title" value="${esc(s.title)}" placeholder="Title" ${k}>
       <div class="row-actions">
-        <button class="btn btn-primary   btn-sm btn-icon" onclick="saveSlEdit('${s.id}')" title="Save">✓</button>
+        <button class="btn btn-primary   btn-sm btn-icon" onclick="saveSlEdit(${jsq(s.id)})" title="Save">✓</button>
         <button class="btn btn-secondary btn-sm btn-icon" onclick="cancelSlEdit()"        title="Cancel">✕</button>
       </div>
     </div>
@@ -4485,7 +4485,7 @@ const SET_IMG_MAX = 400, SET_IMG_BYTES = 60000;
 let editSetImg = '';
 function renderSetImgField() {
   document.getElementById('f-set-img-field').innerHTML = `
-    ${editSetImg ? `<img class="set-thumb big" src="${editSetImg}" alt="">` : ''}
+    ${safeImg(editSetImg) ? `<img class="set-thumb big" src="${safeImg(editSetImg)}" alt="">` : ''}
     <label class="btn btn-secondary btn-sm">🖼 ${editSetImg ? 'Change image' : 'Add image'}<input type="file" accept="image/*" hidden onchange="pickSetImg(this)"></label>
     ${editSetImg ? `<button class="btn btn-secondary btn-sm" onclick="removeSetImg()">✕ Remove</button>` : ''}`;
 }
@@ -5245,6 +5245,15 @@ function normalizeUG(url) {
 function esc(s) {
   return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
 }
+// A string as a JS literal for an inline handler attribute: onclick="f(${jsq(id)})". The browser
+// decodes the attribute's entities before running it, so esc() alone inside '…' is not enough
+// (an id containing ' would break out); JSON.stringify makes a real string literal, esc() keeps
+// the attribute intact. Every value an inline handler takes goes through this (review R#1).
+function jsq(s) { return esc(JSON.stringify(String(s ?? ''))); }
+// Links and images from the data (songs, setlists — written by other people once bandmates push)
+// go into href/src only when they're plain web links or JPEG/PNG data URLs, never javascript:.
+function safeHref(u) { u = String(u || '').trim(); return /^https?:\/\//i.test(u) ? esc(u) : '#'; }
+function safeImg(u) { u = String(u || ''); return /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+\/=]+$/.test(u) ? u : ''; }
 function uid() {
   return crypto?.randomUUID?.() ||
     'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c =>
@@ -5657,7 +5666,7 @@ async function doPull(cfg) {
 // ─────────────────────────────────────────
 // App build stamp (Italian time), shown at the bottom of the header ⋯ menu so a reload can be
 // checked against the latest deploy. Bump it in every commit that changes the app.
-const APP_BUILD = '2026-11-30 10:10';
+const APP_BUILD = '2026-11-30 10:40';
 document.getElementById('app-build').textContent = 'Build ' + APP_BUILD;
 
 const UG_TYPES = ['ukulele-chords','bass-tabs','drum-tabs','power-tab','chords','tabs','tab','official','pro'];
@@ -5845,7 +5854,7 @@ function showTagAc(input) {
   tagAcEl.style.top   = (rect.bottom + 4) + 'px';
   tagAcEl.style.width = rect.width + 'px';
   tagAcEl.innerHTML   = matches.slice(0, 8).map(t =>
-    `<div class="tag-ac-item" onmousedown="selectTagAc(event,'${esc(t)}')">${esc(t)}</div>`
+    `<div class="tag-ac-item" onmousedown="selectTagAc(event,${jsq(t)})">${esc(t)}</div>`
   ).join('');
   tagAcEl.style.display = 'block';
 }
@@ -6439,11 +6448,11 @@ function renderLivePast() {
     const vis = v ? `👀 ${v.phones} phone${v.phones === 1 ? '' : 's'} · ${v.visits} visit${v.visits === 1 ? '' : 's'}${v.last ? ` · last ${esc(fmt(v.last))}` : ''}` : '';
     const likes = (d.likes || []).length ? `<div class="live-past-sub">❤ Likes</div>` + d.likes.map(l => `<div class="live-past-like"><span>${esc(l.title || 'Unknown song')}</span><span>❤ ${+l.count || 0}</span></div>`).join('') : '';
     const acts = `<div class="live-past-acts">
-      <button class="btn btn-secondary btn-sm" onclick="livePastToSetlist('${esc(path)}')" title="Make a setlist of the songs played, in order">⧉ Save as setlist</button>
-      ${(d.likes || []).some(l => +l.count > 0) ? `<button class="btn btn-secondary btn-sm" onclick="livePastLoadLikes('${esc(path)}')" title="Bring the live likes up to this snapshot's counts">❤ Load likes</button>` : ''}
-      ${(d.requests || []).length ? `<button class="btn btn-secondary btn-sm" onclick="livePastLoadReqs('${esc(path)}')" title="Add this snapshot's requests to the Requests tab">🙋 Load requests</button>` : ''}
-      <button class="btn btn-secondary btn-sm" onclick="livePastPdf('${esc(path)}')" title="A PDF of this snapshot to share with the band">⎙ PDF</button>
-      <button class="btn btn-danger btn-sm" onclick="livePastDelete('${esc(path)}')" title="Delete this snapshot">🗑 Delete</button></div>`;
+      <button class="btn btn-secondary btn-sm" onclick="livePastToSetlist(${jsq(path)})" title="Make a setlist of the songs played, in order">⧉ Save as setlist</button>
+      ${(d.likes || []).some(l => +l.count > 0) ? `<button class="btn btn-secondary btn-sm" onclick="livePastLoadLikes(${jsq(path)})" title="Bring the live likes up to this snapshot's counts">❤ Load likes</button>` : ''}
+      ${(d.requests || []).length ? `<button class="btn btn-secondary btn-sm" onclick="livePastLoadReqs(${jsq(path)})" title="Add this snapshot's requests to the Requests tab">🙋 Load requests</button>` : ''}
+      <button class="btn btn-secondary btn-sm" onclick="livePastPdf(${jsq(path)})" title="A PDF of this snapshot to share with the band">⎙ PDF</button>
+      <button class="btn btn-danger btn-sm" onclick="livePastDelete(${jsq(path)})" title="Delete this snapshot">🗑 Delete</button></div>`;
     return `<div class="live-past-body">${acts}${[head, now, vis].filter(Boolean).map(x => `<div class="live-past-head">${x}</div>`).join('')}
       ${likes}${(au.played || []).length ? `<div class="live-past-sub">🎶 Played (Now playing history)</div><div class="live-past-set">${au.played.map((e, i) => `<div>${i + 1}. ${esc(e.title || 'Unknown song')} <span class="live-past-meta">${esc(e.at ? new Date(e.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '')}</span></div>`).join('')}</div>` : ''}${d.likes ? `<div class="live-past-sub">Requests</div>` : ''}
       ${(d.requests || []).map(r => `<div class="live-past-req${r.status && r.status !== 'pending' ? ' done' : ''}">
@@ -6459,7 +6468,7 @@ function renderLivePast() {
   el.innerHTML = (livePastErr ? `<div class="live-err">Couldn't list the archive: ${esc(livePastErr)}</div>` : '') +
     (livePastFiles === null ? '<div class="empty" style="padding:20px">Loading…</div>' : '') +
     (all.map(a => `<div class="live-past">
-      <button class="live-past-row" onclick="livePastToggle('${esc(a.path)}')">
+      <button class="live-past-row" onclick="livePastToggle(${jsq(a.path)})">
         <span>${livePastOpenFile === a.path ? '▾' : '▸'} ${esc(nameDate(a.path))}${(() => { const pl = a.data?.audience?.gig?.place || a.data?.gig?.place; return pl ? ` <span class="live-past-place">· ${esc(pl)}</span>` : ''; })()}</span>
         <span class="live-past-meta">${a.data && !a.data.error ? (() => { const n = (a.data.requests || []).length, l = (a.data.likes || []).reduce((x, y) => x + (+y.count || 0), 0), v = a.data.audience?.visits;
           return [`${n} request${n === 1 ? '' : 's'}`, a.data.likes && `❤ ${l}`, v && `👀 ${v.phones}`].filter(Boolean).join(' · '); })() : ''}${a.local ? ' · not pushed yet' : ''}</span>
@@ -7348,10 +7357,10 @@ function renderLivePg() {
       return `<details class="live-pg-row" data-id="${esc(id)}" ${livePgOpen.has(id) ? 'open' : ''} ontoggle="livePgToggle(this)">
         <summary><span class="live-pg-t">${g.name ? `<b>${esc(g.name)}</b> · ` : ''}<b>${esc(livePgDateLabel(g.at))}</b>
           <small>${(() => { const a = g.setlist && db.setlists.find(x => x.id === g.setlist); return !a ? '⚠ no setlist (✎ to attach one) · ' : `🔗 ${esc(a.name)} · ` + (g.setSig && livePgSetSig(a, g.nameAuto, g.setImg) !== g.setSig ? '<span style="color:var(--warn,#e0a040)">⚠ setlist changed — ↻ Re-upload</span> · ' : ''); })()}${g.kind === 'showcase' ? 'Showcase · ' : ''}${g.hideSongs ? 'songs hidden' : songs.length + ' songs'}${total ? ` · ❤ ${total}` : ''}${rq ? ` · 🙋 ${rq}` : ''}${nl.length ? ` · 💬 ${nl.length}` : ''}</small></span>
-          <span style="display:flex;gap:4px">${g.setlist && db.setlists.some(x => x.id === g.setlist) ? `<button class="btn btn-secondary btn-sm" onclick="event.preventDefault();livePgReupload('${esc(id)}')" title="Take the songs again from its setlist">↻ Re-upload</button>` : ''}<button class="btn btn-secondary btn-sm btn-icon" onclick="event.preventDefault();livePgEditOpen('${esc(id)}')" title="Edit this past gig">✎</button>
-          <button class="btn btn-secondary btn-sm btn-icon" onclick="event.preventDefault();livePgDelete('${esc(id)}')" title="Remove from the audience page">✕</button></span></summary>
+          <span style="display:flex;gap:4px">${g.setlist && db.setlists.some(x => x.id === g.setlist) ? `<button class="btn btn-secondary btn-sm" onclick="event.preventDefault();livePgReupload(${jsq(id)})" title="Take the songs again from its setlist">↻ Re-upload</button>` : ''}<button class="btn btn-secondary btn-sm btn-icon" onclick="event.preventDefault();livePgEditOpen(${jsq(id)})" title="Edit this past gig">✎</button>
+          <button class="btn btn-secondary btn-sm btn-icon" onclick="event.preventDefault();livePgDelete(${jsq(id)})" title="Remove from the audience page">✕</button></span></summary>
         ${nl.map(([nid, n]) => `<div class="live-like-row"><span>💬 ${esc(n.text)}<span class="live-req-time">${esc(n.name || 'Anonymous')}${n.at ? ' · ' + new Date(n.at).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : ''}</span></span>
-          <button class="btn btn-secondary btn-sm btn-icon" onclick="livePgDeleteNote('${esc(id)}', '${esc(nid)}')" title="Delete this comment">🗑</button></div>`).join('')}
+          <button class="btn btn-secondary btn-sm btn-icon" onclick="livePgDeleteNote(${jsq(id)}, ${jsq(nid)})" title="Delete this comment">🗑</button></div>`).join('')}
         ${lc.map(x => `<div class="live-like-row"><span>${esc(x.t)}</span><span class="live-likes">${[x.n && '❤ ' + x.n, x.q && '🙋 ' + x.q].filter(Boolean).join(' · ')}</span></div>`).join('')}
         ${!nl.length && !lc.length ? '<div class="live-like-row"><span>No likes or comments yet</span></div>' : ''}
       </details>`;
@@ -7364,7 +7373,7 @@ function renderLivePg() {
     : gen.length ? `<details class="live-pg-row" data-id="_general" ${livePgOpen.has('_general') ? 'open' : ''} ontoggle="livePgToggle(this)">
       <summary><span class="live-pg-t"><b>💬 General comments</b> <small>${gen.length} · sent while nothing was published</small></span></summary>
       ${gen.map(([nid, n]) => `<div class="live-like-row"><span>💬 ${esc(n.text)}<span class="live-req-time">${esc(n.name || 'Anonymous')}${n.at ? ' · ' + new Date(n.at).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : ''}</span></span>
-        <button class="btn btn-secondary btn-sm btn-icon" onclick="livePgDeleteGeneral('${esc(nid)}')" title="Delete this comment">🗑</button></div>`).join('')}
+        <button class="btn btn-secondary btn-sm btn-icon" onclick="livePgDeleteGeneral(${jsq(nid)})" title="Delete this comment">🗑</button></div>`).join('')}
     </details>` : '';
   if (sumEl && gen.length) sumEl.textContent = (sum ? sum + ' ' : '') + `· 💬 ${gen.length}`;
   el.innerHTML = `<div class="live-venue live-visits"><span>${head}</span><span class="live-visits-btns">
@@ -7714,7 +7723,7 @@ function renderLive() {
           <input class="fi" id="live-gig-place" placeholder="Place (e.g. Bar Centrale, Lucca)" maxlength="120" value="${esc(getLiveGig().place || '')}" oninput="liveSetGig()">
           <input class="fi" id="live-gig-when" type="datetime-local" value="${esc(getLiveGig().when || '')}" onchange="liveSetGig()">
           <span class="live-gig-img">
-            ${getLiveImg() ? `<img src="${getLiveImg()}" alt="Gig image">` : ''}
+            ${safeImg(getLiveImg()) ? `<img src="${safeImg(getLiveImg())}" alt="Gig image">` : ''}
             <label class="btn btn-secondary btn-sm">🖼 ${getLiveImg() ? 'Change image' : 'Add image'}<input type="file" accept="image/*" hidden onchange="livePickImg(this)"></label>
             ${getLiveImg() ? `<button class="btn btn-secondary btn-sm btn-icon" onclick="liveRemoveImg()" title="Remove the image">✕</button>` : ''}
           </span>
@@ -7984,11 +7993,11 @@ function renderLiveLists() {
     const who = r.name ? `<span class="live-req-name">👤 ${esc(r.name)}</span>` : '<span class="live-req-name anon">👤 Anonymous</span>';
     const actions = r.status
       ? `<span class="live-req-state">${r.status === 'played' ? '✓ Played' : 'Dismissed'}</span>
-         <button class="btn btn-secondary btn-sm btn-icon" onclick="liveMarkReq('${esc(r.id)}', null)" title="Back to pending">↺</button>`
-      : `${r.songId ? `<button class="btn btn-primary btn-sm" onclick="liveSetPlayed('${esc(r.songId)}', true).catch(e => toast('Failed: ' + e.message))" title="Mark the song played (settles all its requests)">✓ Played</button>`
-                    : `<button class="btn btn-primary btn-sm" onclick="liveMarkReq('${esc(r.id)}', 'played')" title="Mark played (a song you played) or done">✓ Played</button>`}
-         <button class="btn btn-secondary btn-sm btn-icon" onclick="liveMarkReq('${esc(r.id)}', 'dismissed')" title="Dismiss">✕</button>`
-    const del = `<button class="btn btn-danger btn-sm btn-icon" onclick="liveDeleteReq('${esc(r.id)}')" title="Delete this request">🗑</button>`;
+         <button class="btn btn-secondary btn-sm btn-icon" onclick="liveMarkReq(${jsq(r.id)}, null)" title="Back to pending">↺</button>`
+      : `${r.songId ? `<button class="btn btn-primary btn-sm" onclick="liveSetPlayed(${jsq(r.songId)}, true).catch(e => toast('Failed: ' + e.message))" title="Mark the song played (settles all its requests)">✓ Played</button>`
+                    : `<button class="btn btn-primary btn-sm" onclick="liveMarkReq(${jsq(r.id)}, 'played')" title="Mark played (a song you played) or done">✓ Played</button>`}
+         <button class="btn btn-secondary btn-sm btn-icon" onclick="liveMarkReq(${jsq(r.id)}, 'dismissed')" title="Dismiss">✕</button>`
+    const del = `<button class="btn btn-danger btn-sm btn-icon" onclick="liveDeleteReq(${jsq(r.id)})" title="Delete this request">🗑</button>`;
     return `<div class="live-req${r.status ? ' done' : ''}${liveFresh.has(r.id) ? ' fresh' : ''}">
       <div class="live-req-main">
         <div class="live-req-title">${title}</div>
@@ -8012,7 +8021,7 @@ function renderLiveLists() {
     const actions = g.done
       ? `<span class="live-req-state">${st}</span>
          <button class="btn btn-secondary btn-sm btn-icon" onclick="liveMarkReqGroup(${gi}, null)" title="All back to pending">↺</button>`
-      : `${r0.songId ? `<button class="btn btn-primary btn-sm" onclick="liveSetPlayed('${esc(r0.songId)}', true).catch(e => toast('Failed: ' + e.message))" title="Mark the song played (settles all its requests)">✓ Played</button>`
+      : `${r0.songId ? `<button class="btn btn-primary btn-sm" onclick="liveSetPlayed(${jsq(r0.songId)}, true).catch(e => toast('Failed: ' + e.message))" title="Mark the song played (settles all its requests)">✓ Played</button>`
                      : `<button class="btn btn-primary btn-sm" onclick="liveMarkReqGroup(${gi}, 'played')" title="Mark all played or done">✓ Played</button>`}
          <button class="btn btn-secondary btn-sm btn-icon" onclick="liveMarkReqGroup(${gi}, 'dismissed')" title="Dismiss all">✕</button>`;
     const sub = g.reqs.map(r => `<div class="live-req-sub">
@@ -8021,7 +8030,7 @@ function renderLiveLists() {
           ${r.msg ? `<div class="live-req-from">“${esc(r.msg)}”</div>` : ''}
           <div class="live-req-time">${time(r.at)}</div>
         </div>
-        <button class="btn btn-danger btn-sm btn-icon" onclick="liveDeleteReq('${esc(r.id)}')" title="Delete this request">🗑</button>
+        <button class="btn btn-danger btn-sm btn-icon" onclick="liveDeleteReq(${jsq(r.id)})" title="Delete this request">🗑</button>
       </div>`).join('');
     return `<div class="live-req live-req-group${g.done ? ' done' : ''}${g.reqs.some(r => liveFresh.has(r.id)) ? ' fresh' : ''}">
       <div class="live-req-top">
@@ -8081,7 +8090,7 @@ function renderLiveLists() {
       <span class="live-song-title">${songTitleLink(s)}<span class="live-song-kch">${kchBadges(s)}</span></span>
       ${likes[s.id] ? `<span class="live-likes" title="Likes from the audience">❤ ${likes[s.id]}</span>` : ''}
       ${counts[s.id] ? `<span class="live-count" title="Pending requests">×${counts[s.id]}</span>` : ''}
-      ${pub ? `<button class="btn btn-secondary btn-sm btn-icon live-played-btn${isPlayed ? ' on' : ''}" onclick="liveToggleSongPlayed('${esc(s.id)}')" title="${isPlayed ? 'Played — tap to undo' : 'Mark played'}">✓</button>` : ''}
+      ${pub ? `<button class="btn btn-secondary btn-sm btn-icon live-played-btn${isPlayed ? ' on' : ''}" onclick="liveToggleSongPlayed(${jsq(s.id)})" title="${isPlayed ? 'Played — tap to undo' : 'Mark played'}">✓</button>` : ''}
     </div>`;
   };
   songEl.innerHTML = (setSongs.map((s, i) => row(s, i + 1)).join('') || `<div class="empty" style="padding:24px 10px">${sl ? 'This setlist has no songs' : 'No setlist — the audience sees every ready song'}</div>`) +

@@ -311,6 +311,9 @@ const PALETTE = [
 function esc(s) {
   return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
 }
+// A string as a JS literal inside an inline handler attribute (the attribute's entities are decoded
+// before it runs, so esc() inside '…' isn't enough). Every inline handler value goes through it.
+function jsq(s) { return esc(JSON.stringify(String(s ?? ''))); }
 // Same key mapping the app uses for info.played / info.requested.
 function fbKey(id) { return String(id).replace(/[.#$\[\]\/]/g, '_'); }
 // Songs this phone asked for ("L'hai chiesta tu"), stored as { r, reqs: {requestId: songId}, ids: [songId] }.
@@ -488,7 +491,7 @@ async function toggleLike(id, ev) {
 }
 function heartBtn(id) {
   const on = isLiked(id);
-  return `<button class="heart${on ? ' on' : ''}" onclick="toggleLike('${esc(id)}', event)" aria-pressed="${on}" aria-label="${on ? 'Non mi piace più' : 'Mi piace'}">${on ? '❤' : '♡'}</button>`;
+  return `<button class="heart${on ? ' on' : ''}" onclick="toggleLike(${jsq(id)}, event)" aria-pressed="${on}" aria-label="${on ? 'Non mi piace più' : 'Mi piace'}">${on ? '❤' : '♡'}</button>`;
 }
 
 // Now playing (info.now, set from the app): the song open in the band's chord reader and up to two
@@ -703,8 +706,8 @@ function songRow(s, mine) {
   if (mine.includes(s.id)) tags.push('<span class="tag mine">L\'hai chiesta tu</span>');
   // Played songs can be liked from the lists too (Andrea); toggleLike stops the row's own tap.
   const heart = isPlayed(s) ? (() => { const on = isLiked(s.id);
-    return `<span class="heart mini${on ? ' on' : ''}" role="button" tabindex="0" onclick="toggleLike('${esc(s.id)}', event)" aria-pressed="${on}" aria-label="${on ? 'Non mi piace più' : 'Mi piace'}">${on ? '❤' : '♡'}</span>`; })() : '';
-  return `<button class="song${isPlayed(s) ? ' played' : ''}" onclick="openForm('${esc(s.id)}')">
+    return `<span class="heart mini${on ? ' on' : ''}" role="button" tabindex="0" onclick="toggleLike(${jsq(s.id)}, event)" aria-pressed="${on}" aria-label="${on ? 'Non mi piace più' : 'Mi piace'}">${on ? '❤' : '♡'}</span>`; })() : '';
+  return `<button class="song${isPlayed(s) ? ' played' : ''}" onclick="openForm(${jsq(s.id)})">
     <span class="song-title">${esc(s.t)}</span>${tags.join('')}${heart}
   </button>`;
 }
@@ -940,7 +943,7 @@ function renderPast() {
         <button class="btn btn-secondary btn-wide" id="general-note-btn" onclick="openPastForm(null)">✎ Scrivici qualcosa</button>`)
       + (list.length ? `
       <div class="sec-h">Serate passate</div>
-      ${list.map(x => `<button class="pg" onclick="location.hash='serata=${encodeURIComponent(x.id)}'">${pastThumb(x)}
+      ${list.map(x => `<button class="pg" onclick="location.hash=${jsq('serata=' + encodeURIComponent(x.id))}">${pastThumb(x)}
         <span class="tx">${x.name ? `<b>${esc(x.name)}</b><span>${esc(pastDate(x.at))}</span>` : `<b>${esc(pastDate(x.at))}</b>`}<small>${pastSub(x)}</small></span><span class="chev">›</span></button>`).join('')}` : '');
     list.forEach(loadPastPoster);
     return;
@@ -949,10 +952,10 @@ function renderPast() {
   document.getElementById('subtitle').textContent = showSongs ? 'Metti un ❤ alle canzoni che ti sono piaciute' : 'Com’è andata? Scrivici qualcosa';
   box.innerHTML = `<button class="back" onclick="location.hash=''">‹ Serate passate</button>
     <div class="gig past-gig">${pastThumb(g)}<span class="gig-text">${g.name ? `<b>${esc(g.name)}</b><span>${esc(pastDate(g.at))}</span>` : `<b>${esc(pastDate(g.at))}</b>`}${showSongs ? `<span class="dim">${g.songs.length} canzoni suonate</span>` : ''}</span></div>
-    <button class="btn btn-secondary btn-wide" id="past-note-btn" onclick="openPastForm('${esc(g.id)}')">✎ Com’è andata? Scrivici qualcosa</button>
+    <button class="btn btn-secondary btn-wide" id="past-note-btn" onclick="openPastForm(${jsq(g.id)})">✎ Com’è andata? Scrivici qualcosa</button>
     ${showSongs ? '<p class="or-pick">o metti un ❤ alle canzoni che ti sono piaciute</p>' : ''}
     ${(showSongs ? g.songs : []).map((s, i) => { const on = pLiked(g.id, s.id);
-      return `<button class="song" onclick="togglePastLike('${esc(g.id)}', '${esc(s.id)}')" aria-pressed="${on}"><span class="num">${i + 1}</span><span class="song-title">${esc(s.t)}</span><span class="heart mini${on ? ' on' : ''}" aria-hidden="true">${on ? '❤' : '♡'}</span></button>`; }).join('')}`;
+      return `<button class="song" onclick="togglePastLike(${jsq(g.id)}, ${jsq(s.id)})" aria-pressed="${on}"><span class="num">${i + 1}</span><span class="song-title">${esc(s.t)}</span><span class="heart mini${on ? ' on' : ''}" aria-hidden="true">${on ? '❤' : '♡'}</span></button>`; }).join('')}`;
   loadPastPoster(g);
 }
 // ── 🌙 Fine serata (info.end = { at, songs: [{id, k, t}], pastId? }, set in the app after a gig) ──
@@ -995,7 +998,7 @@ function renderEnd() {
   box.innerHTML = `<button class="btn btn-secondary btn-wide" id="end-note-btn" onclick="openPastForm(END_FORM)">✎ Com’è andata? Scrivici qualcosa</button>
     ${songs.length ? `<p class="or-pick">o metti un ❤ alle canzoni che ti sono piaciute</p><div class="sec-h">Stasera abbiamo suonato</div>` : ''}
     ${songs.map((s, i) => { const on = isLiked(s.id);
-      return `<button class="song" onclick="toggleLike('${esc(s.id)}', event)" aria-pressed="${on}"><span class="num">${i + 1}</span><span class="song-title">${esc(s.t)}</span><span class="heart mini${on ? ' on' : ''}" aria-hidden="true">${on ? '❤' : '♡'}</span></button>`; }).join('')}`;
+      return `<button class="song" onclick="toggleLike(${jsq(s.id)}, event)" aria-pressed="${on}"><span class="num">${i + 1}</span><span class="song-title">${esc(s.t)}</span><span class="heart mini${on ? ' on' : ''}" aria-hidden="true">${on ? '❤' : '♡'}</span></button>`; }).join('')}`;
 }
 addEventListener('hashchange', () => {
   if (!info) renderPast(); else if (info.open !== true || info.end) render(); else return;

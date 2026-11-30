@@ -103,6 +103,8 @@ Repertoire is a single-page web app for managing a musical repertoire. It runs o
 
 ## Key Implementation Details
 
+- **No script injection from data** (review R#1, Phase 2 step 6, 2026-11-30): anything that ends up in an inline handler attribute goes through `jsq(s)` (`esc(JSON.stringify(String(s)))` — a real JS string literal, since the browser decodes `&#39;` back to `'` before the handler runs, so `'${esc(id)}'` was not safe), e.g. `onclick="liveMarkReq(${jsq(r.id)}, 'played')"`; numbers (`${i}`) need nothing. Links from the data go into `href` only through `safeHref` (http/https, else `#`; the reader's UG button checks the same), images into `src` only through `safeImg` (base64 JPEG/PNG/WebP data URLs). `request.html` has its own `jsq` for its handlers. The rules back it up: request/comment keys must be 20-character push ids, phone ids 16–40 and song keys ≤64 characters of `A-Za-z0-9_-`, and `songId` the same pattern. Keep this for anything new; audience text is always shown through `esc()`.
+
 - **Confirm every destructive action** (Andrea's standing rule, 2026-11-26): any clear, reset, remove or delete — songs, setlists, setlist rows/sections (`removeSlItem`), alternates (`clearAlt`), profiles, requests (Clear requests, 🗑), likes/visits Reset, Now playing Clear (`liveNowClear`), gig image, GitHub settings (`clearGithubConfig`) — asks with `confirm()` first. Keep it that way for anything new. Reversible marks (✕ dismiss a request, which has ↺) don't need one.
 
 - **Theme**: Deep blue-black / muted teal (`#3d9e8c`) studio/DAW aesthetic

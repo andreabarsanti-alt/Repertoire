@@ -23,9 +23,11 @@ The free "Spark" plan is enough. You don't need a credit card. Its limits (100 p
 
 These rules say: anyone may *read* the published setlist and *send* a request while requests are open, but only you can publish, read the requests, or change anything.
 
+They also only accept requests, comments, likes and visits whose ids have the expected shape (2026-11-30), so a crafted request can't carry anything harmful. Rules from before then keep working, but paste these again when you can.
+
 1. Still in Realtime Database, open the **Rules** tab.
 2. Delete everything in the box and paste the rules below.
-3. Replace every `YOUR_EMAIL` (there are sixteen) with the email address you'll sign in with in step 4, **all lowercase**, keeping the single quotes, e.g. `'me@example.com'`.
+3. Replace every `YOUR_EMAIL` (there are twenty-one) with the email address you'll sign in with in step 4, **all lowercase**, keeping the single quotes, e.g. `'me@example.com'`.
 4. Click **Publish**.
 
 ```json
@@ -51,7 +53,7 @@ These rules say: anyone may *read* the published setlist and *send* a request wh
           ".write": "auth != null && auth.token.email === 'YOUR_EMAIL'",
           "$vid": {
             ".read": true,
-            ".write": "newData.exists() && $vid.length >= 16 && $vid.length <= 40",
+            ".write": "newData.exists() && $vid.length >= 16 && $vid.length <= 40 && $vid.matches(/^[A-Za-z0-9_-]+$/)",
             ".validate": "newData.hasChildren(['first', 'last', 'n'])",
             "first": { ".validate": "newData.isNumber() && (data.exists() ? newData.val() === data.val() : newData.val() === now)" },
             "last":  { ".validate": "newData.isNumber() && newData.val() === now" },
@@ -64,7 +66,7 @@ These rules say: anyone may *read* the published setlist and *send* a request wh
           ".write": "auth != null && auth.token.email === 'YOUR_EMAIL'",
           "$song": {
             "$vid": {
-              ".write": "$song.length <= 64 && $vid.length >= 16 && $vid.length <= 40 && root.child('gigs').child($gig).child('info').exists()",
+              ".write": "$song.length <= 64 && $song.matches(/^[A-Za-z0-9_-]+$/) && $vid.length >= 16 && $vid.length <= 40 && $vid.matches(/^[A-Za-z0-9_-]+$/) && root.child('gigs').child($gig).child('info').exists()",
               ".validate": "newData.val() === true"
             }
           }
@@ -92,7 +94,7 @@ These rules say: anyone may *read* the published setlist and *send* a request wh
             },
             "$song": {
               "$vid": {
-                ".write": "$song.length <= 64 && $vid.length >= 16 && $vid.length <= 40 && root.child('gigs').child($gig).child('past').child($id).exists()",
+                ".write": "$song.length <= 64 && $song.matches(/^[A-Za-z0-9_-]+$/) && $vid.length >= 16 && $vid.length <= 40 && $vid.matches(/^[A-Za-z0-9_-]+$/) && root.child('gigs').child($gig).child('past').child($id).exists()",
                 ".validate": "newData.val() === true"
               }
             }
@@ -102,7 +104,7 @@ These rules say: anyone may *read* the published setlist and *send* a request wh
           ".read": "auth != null && auth.token.email === 'YOUR_EMAIL'",
           ".write": "auth != null && auth.token.email === 'YOUR_EMAIL'",
           "$note": {
-            ".write": "!data.exists() && newData.exists()",
+            ".write": "!data.exists() && newData.exists() && $note.length === 20 && $note.matches(/^[A-Za-z0-9_-]+$/)",
             ".validate": "newData.hasChildren(['text', 'at'])",
             "text": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 200" },
             "name": { ".validate": "newData.isString() && newData.val().length <= 40" },
@@ -115,7 +117,7 @@ These rules say: anyone may *read* the published setlist and *send* a request wh
           ".write": "auth != null && auth.token.email === 'YOUR_EMAIL'",
           "$id": {
             "$note": {
-              ".write": "!data.exists() && newData.exists() && root.child('gigs').child($gig).child('past').child($id).exists()",
+              ".write": "!data.exists() && newData.exists() && $note.length === 20 && $note.matches(/^[A-Za-z0-9_-]+$/) && root.child('gigs').child($gig).child('past').child($id).exists()",
               ".validate": "newData.hasChildren(['text', 'at'])",
               "text": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 200" },
               "name": { ".validate": "newData.isString() && newData.val().length <= 40" },
@@ -129,10 +131,10 @@ These rules say: anyone may *read* the published setlist and *send* a request wh
           ".write": "auth != null && auth.token.email === 'YOUR_EMAIL'",
           "$req": {
             ".read": true,
-            ".write": "!data.exists() && newData.exists() && (root.child('gigs').child($gig).child('info').child('open').val() === true || (root.child('gigs').child($gig).child('info').exists() && !newData.hasChild('songId')))",
+            ".write": "!data.exists() && newData.exists() && $req.length === 20 && $req.matches(/^[A-Za-z0-9_-]+$/) && (root.child('gigs').child($gig).child('info').child('open').val() === true || (root.child('gigs').child($gig).child('info').exists() && !newData.hasChild('songId')))",
             ".validate": "newData.hasChild('at') && (newData.hasChild('songId') || newData.hasChild('text'))",
             "at":     { ".validate": "newData.isNumber() && (data.exists() ? newData.val() === data.val() : (newData.val() === now || (auth != null && auth.token.email === 'YOUR_EMAIL')))" },
-            "songId": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 64" },
+            "songId": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 64 && newData.val().matches(/^[A-Za-z0-9_-]+$/)" },
             "text":   { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 200" },
             "name":   { ".validate": "newData.isString() && newData.val().length <= 40" },
             "msg":    { ".validate": "newData.isString() && newData.val().length <= 200" },
