@@ -2733,10 +2733,14 @@ function adminGig(id) { return id + DATA_NS; }
 function adminMemberRows(id) {
   const file = adminData.bands[id]?.json?.members || {}, fb = adminData.fbMembers?.[adminGig(id)] || {}, people = adminData.people || {};
   const rows = Object.entries(fb).map(([uid, role]) => ({ uid, role, inFb: true, email: people[uid]?.email || '', login: people[uid]?.login || '' }));
+  // A login on several accounts (test accounts used with the admin's token) is matched to the
+  // admin's account, or to none, so a band file entry never shows up under a test account.
+  const pick = list => list.length === 1 ? list[0] : list.find(u => adminData.admins?.[u] === true) || '';
   Object.entries(file).forEach(([login, role]) => {
-    const r = rows.find(x => x.login === login);
+    const ru = pick(rows.filter(x => x.login === login).map(x => x.uid));
+    const r = ru && rows.find(x => x.uid === ru);
     if (r) { if (role === 'lead') r.role = 'lead'; return; }
-    const uid = Object.entries(people).find(([, p]) => p.login === login)?.[0] || '';   // signed in, not on the Firebase list yet
+    const uid = pick(Object.entries(people).filter(([, p]) => p.login === login).map(([u]) => u));   // signed in, not on the Firebase list yet
     rows.push({ uid, role, inFb: false, login, email: uid ? people[uid].email || '' : '' });
   });
   rows.forEach(r => {
@@ -6120,7 +6124,7 @@ async function doPull(cfg) {
 // ─────────────────────────────────────────
 // App build stamp (Italian time), shown at the bottom of the header ⋯ menu so a reload can be
 // checked against the latest deploy. Bump it in every commit that changes the app.
-const APP_BUILD = '2026-12-01 00:40';
+const APP_BUILD = '2026-12-01 01:00';
 document.getElementById('app-build').textContent = 'Build ' + APP_BUILD;
 
 const UG_TYPES = ['ukulele-chords','bass-tabs','drum-tabs','power-tab','chords','tabs','tab','official','pro'];
@@ -6729,7 +6733,9 @@ async function liveWhoAmI() {
     // it, so a token from someone else on this device shows up as a mismatch instead of relinking.
     const prev = await fbRoot('GET', 'people/' + uid).catch(() => null);
     const me = { email: String(getFbConfig()?.email || '').toLowerCase().slice(0, 120), at: { '.sv': 'timestamp' } };
-    const login = prev?.login || getGithubConfig()?.login; if (login) me.login = login;
+    // The admin's own token on a test account's sign-in doesn't link it (Andrea tests that way).
+    const gl = getGithubConfig()?.login, adminToken = gl && ADMIN_LOGINS.includes(gl) && !fbIsAdmin;
+    const login = prev?.login || (adminToken ? '' : gl); if (login) me.login = login;
     fbLogin = login || null;
     await fbRoot('PUT', 'people/' + uid, me).catch(() => {});
   } catch {}
