@@ -2763,7 +2763,7 @@ async function adminWriteMember(id, m, role, what) {
     try { await fbRoot(role ? 'PUT' : 'DELETE', `members/${adminGig(id)}/${m.uid}`, role || undefined); }
     catch (e) { toast(`${what}: the band file is done, Firebase failed (${/permission/i.test(e.message) ? 'paste the new rules' : e.message})`, 5000); await adminLoad(); return; }
   }
-  toast(what); await adminLoad();
+  toast(what); await adminLoad(); myBandsRefresh(true);   // your own role may have changed
 }
 function adminAddMember(id) {
   const role = document.getElementById('adm-role-' + id)?.value === 'lead' ? 'lead' : 'mate';
@@ -6124,7 +6124,7 @@ async function doPull(cfg) {
 // ─────────────────────────────────────────
 // App build stamp (Italian time), shown at the bottom of the header ⋯ menu so a reload can be
 // checked against the latest deploy. Bump it in every commit that changes the app.
-const APP_BUILD = '2026-12-01 01:00';
+const APP_BUILD = '2026-12-01 01:10';
 document.getElementById('app-build').textContent = 'Build ' + APP_BUILD;
 
 const UG_TYPES = ['ukulele-chords','bass-tabs','drum-tabs','power-tab','chords','tabs','tab','official','pro'];
