@@ -76,11 +76,11 @@ Status: agreed plan, nothing built yet (Andrea, 2026-11-29). This is the single 
 18. 🔧 *(on dev, 2026-12-01)* Missing song request/response.
 
 **Phase 5: bandmates' own data**
-19. Capo, tuning override, speed, Keyboard Mode, My setlists and settings, pushed to their own branch.
-19b. **My songs** (Andrea, 2026-12-01): a personal space for every user, shown with whichever band is open (👤, only to its owner), in `mine_<login>.json` on their own branch. See bandmates-v2.md "My songs".
+19. 🔧 *(on dev, 2026-12-01)* Capo, tuning override, speed, Keyboard Mode, My setlists and settings, pushed to their own branch.
+19b. 🔧 *(on dev, 2026-12-01)* **My songs** (Andrea, 2026-12-01): a personal space for every user, shown with whichever band is open (👤, only to its owner), in `mine_<login>.json` on their own branch. See bandmates-v2.md "My songs".
 
 **Phase 6: merges**
-20. Song proposals (add/edit) with field-level three-way merge and a review screen. Includes **Propose to band** for a 👤 song, and a mate's edits to band songs becoming proposals instead of staying on the device.
+20. 🔧 *(on dev, 2026-12-01)* Song proposals (add/edit) with field-level three-way merge and a review screen. Includes **Propose to band** for a 👤 song, and a mate's edits to band songs becoming proposals instead of staying on the device.
 21. Setlist proposals (`iid` ops).
 22. Line-level chord merge, if needed.
 
