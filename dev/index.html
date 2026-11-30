@@ -6815,7 +6815,7 @@ async function doPull(cfg) {
 // ─────────────────────────────────────────
 // App build stamp (Italian time), shown at the bottom of the header ⋯ menu so a reload can be
 // checked against the latest deploy. Bump it in every commit that changes the app.
-const APP_BUILD = '2026-12-01 05:30';
+const APP_BUILD = '2026-12-01 05:45';
 document.getElementById('app-build').textContent = 'Build ' + APP_BUILD;
 
 const UG_TYPES = ['ukulele-chords','bass-tabs','drum-tabs','power-tab','chords','tabs','tab','official','pro'];
@@ -7401,7 +7401,7 @@ function liveForgetAccount() {
   livePg = null; livePgLikes = null; livePgNotes = null; livePgGeneral = null; livePgAt = 0; liveVisitsAt = 0;
   adminData = null; fbIsAdmin = null; fbRole = null; fbLogin = null;
   followDisconnect();
-  renderLiveBadge();
+  renderLiveBadge(); setTimeout(() => proposalsRefresh(true), 0);
 }
 function fbMyUid() { return fbUid || getFbConfig()?.uid || null; }
 async function fbRoot(method, path, body) {   // like fbReq, but from the database root
@@ -7440,6 +7440,7 @@ async function liveWhoAmI() {
   if (liveIsMate()) { liveFetchInfo(); liveConnect(); }          // the page's state and the requests, to read
   else if (liveCanRun()) { if (livePublished()) liveConnect(); else liveFetchInfo(); }
   renderLive(); renderRequestsTab(); renderAccount(); identityCheck(); followStart();
+  proposalsRefresh(true);   // lead or mate decides which proposals show
   if (document.getElementById('tab-pastgigs')?.classList.contains('active')) renderPgTab();
 }
 
