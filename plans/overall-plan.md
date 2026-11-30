@@ -82,10 +82,10 @@ Status: agreed plan, nothing built yet (Andrea, 2026-11-29). This is the single 
 **Phase 6: merges**
 20. 🔧 *(on dev, 2026-12-01)* Song proposals (add/edit) with field-level three-way merge and a review screen. Includes **Propose to band** for a 👤 song, and a mate's edits to band songs becoming proposals instead of staying on the device.
 21. 🔧 *(on dev, 2026-12-01)* Setlist proposals (`iid` ops).
-22. Line-level chord merge, if needed.
+22. 🔧 *(on dev, 2026-12-01)* Line-level chord merge (diff3, "combine both" in the review).
 
 **Phase 7: setlist moves**
-23. Duplicate/move band ↔ band ↔ My setlists.
+23. 🔧 *(on dev, 2026-12-01)* Duplicate/move band ↔ band ↔ My setlists (⧉ Copy / move…).
 
 **Final step: clean-up** (Andrea, 2026-11-30; once the major development is done)
 - Review every branch and file in both repos and remove what's stale, each with a confirm:
@@ -97,8 +97,8 @@ Status: agreed plan, nothing built yet (Andrea, 2026-11-29). This is the single 
 - Andrea gets a list first and approves it. Nothing is deleted without that.
 
 **Any time**
-- Tests with `node --test` + one GitHub Action (R#12).
-- No empty `catch {}` in data paths (R#13).
+- ✅ *(2026-12-01)* Tests with `node --test` + one GitHub Action (R#12): `tests/`, `.github/workflows/tests.yml`.
+- ✅ *(2026-12-01)* No empty `catch {}` in data paths (R#13): the one that could lose data (unreadable local data at boot) now keeps a copy; the rest are localStorage preferences, audio and best-effort Firebase writes.
 - Trim CLAUDE.md and fix its inaccuracies (R#14, R#15).
 
 ## Still open
