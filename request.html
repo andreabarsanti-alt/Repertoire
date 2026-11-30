@@ -147,8 +147,17 @@ textarea.fi { resize: vertical; min-height: 70px; }
   margin: 0 0 14px; padding: 10px 14px; border-radius: 14px;
   background: linear-gradient(135deg, rgba(61,158,140,.22), rgba(61,158,140,.06)); border: 1px solid rgba(61,158,140,.55);
 }
+.mine { margin: 0 0 14px; padding: 10px 14px; border-radius: 14px; background: var(--surface); border: 1px solid var(--border); }
+.mine-h { font-size: 0.7rem; text-transform: uppercase; letter-spacing: .08em; color: var(--text-dim); margin-bottom: 4px; }
+.mine-row { display: flex; align-items: center; gap: 10px; padding: 5px 0; }
+.mine-row + .mine-row { border-top: 1px solid var(--border); }
+.mine-t { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.mine-st { flex-shrink: 0; font-size: 0.8rem; padding: 3px 9px; border-radius: 12px; border: 1px solid var(--border); color: var(--text-dim); white-space: nowrap; }
+.mine-st.played { color: #6ed4c0; border-color: rgba(61,158,140,.6); }
+.mine-st.soon { color: #ffd479; border-color: rgba(255,212,121,.6); }
 .now-row { display: flex; align-items: center; gap: 10px; padding: 4px 0; }
 .now-row + .now-row { border-top: 1px solid var(--border); margin-top: 4px; padding-top: 8px; }
+.now-row.cont { border-top: none; margin-top: 0; padding-top: 2px; }   /* the second "Prima ancora" song */
 .now-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .now-text small { font-size: 0.7rem; text-transform: uppercase; letter-spacing: .08em; color: var(--text-dim); }
 .now-text b { font-size: 1.1rem; overflow-wrap: anywhere; }
@@ -210,6 +219,7 @@ textarea.fi { resize: vertical; min-height: 70px; }
     <span class="gig-text"><b id="gig-when"></b><span id="gig-place"></span></span>
   </div>
   <div id="now" class="now hidden"></div>
+  <div id="mine" class="mine hidden"></div>
   <a id="ig" class="ig hidden" target="_blank" rel="noopener">
     <span class="ig-icon">📸</span>
     <span class="ig-text"><b>Filmaci e taggaci!</b><span id="ig-handle"></span></span>
@@ -278,6 +288,19 @@ const DB_BASE = (() => {
   if (/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(raw)) return raw;
   return null;
 })();
+// 👫 Friends link (Phase 2 step 12): #f=<key> marks this phone as a friend of the band. The key is
+// kept on the phone and taken out of the address bar (so the page's own URL never spreads it); every
+// request then carries fk = key. The rules accept fk only while the band still has that link; a
+// removed one is dropped on the first refused send (see sendRequest).
+const FK_KEY = 'rq_fk_' + GIG;
+(() => {
+  const m = /(?:^#|&)f=([A-Za-z0-9_-]{16,40})(?:&|$)/.exec(location.hash);
+  if (!m) return;
+  try { localStorage.setItem(FK_KEY, m[1]); } catch {}
+  const rest = location.hash.replace(/(^#|&)f=[A-Za-z0-9_-]+/, '$1').replace(/^#&/, '#').replace(/&$/, '');
+  try { history.replaceState(null, '', location.pathname + location.search + (rest === '#' ? '' : rest)); } catch {}
+})();
+function friendKey() { try { return localStorage.getItem(FK_KEY) || ''; } catch { return ''; } }
 // Show the per-profile short link (r/<gig>/?<project>) in the address bar, so a link copied or shared from
 // here (WhatsApp, iMessage…) previews with the band name: previews read that page's static <title>/og:title
 // and don't run this page's script. Only for profiles that have an r/<gig>/ folder (BAND_NAMES).
@@ -311,6 +334,9 @@ const PALETTE = [
 function esc(s) {
   return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
 }
+// A string as a JS literal inside an inline handler attribute (the attribute's entities are decoded
+// before it runs, so esc() inside '…' isn't enough). Every inline handler value goes through it.
+function jsq(s) { return esc(JSON.stringify(String(s ?? ''))); }
 // Same key mapping the app uses for info.played / info.requested.
 function fbKey(id) { return String(id).replace(/[.#$\[\]\/]/g, '_'); }
 // Songs this phone asked for ("L'hai chiesta tu"), stored as { r, reqs: {requestId: songId}, ids: [songId] }.
@@ -324,13 +350,14 @@ let mineNoId = [];
 function readMine() {
   try {
     const v = JSON.parse(localStorage.getItem(MINE_KEY) || 'null');
-    return { r: v?.r || null, reqs: (v && !Array.isArray(v) && typeof v.reqs === 'object' && v.reqs) || {}, ids: mineNoId };
-  } catch { return { r: null, reqs: {}, ids: mineNoId }; }
+    const obj = x => (x && typeof x === 'object' && !Array.isArray(x)) ? x : {};
+    return { r: v?.r || null, reqs: v && !Array.isArray(v) ? obj(v.reqs) : {}, texts: v && !Array.isArray(v) ? obj(v.texts) : {}, ids: mineNoId };
+  } catch { return { r: null, reqs: {}, texts: {}, ids: mineNoId }; }
 }
-function saveMine(m) { mineNoId = m.ids; try { localStorage.setItem(MINE_KEY, JSON.stringify({ r: m.r, reqs: m.reqs })); } catch {} }
+function saveMine(m) { mineNoId = m.ids; try { localStorage.setItem(MINE_KEY, JSON.stringify({ r: m.r, reqs: m.reqs, texts: m.texts || {} })); } catch {} }
 function mineState() {
   const m = readMine(), round = info?.reqRound || null;
-  if (round && m.r !== round) { const fresh = { r: round, reqs: {}, ids: [] }; saveMine(fresh); return fresh; }
+  if (round && m.r !== round) { const fresh = { r: round, reqs: {}, texts: {}, ids: [] }; saveMine(fresh); return fresh; }
   return m;
 }
 function getMine() { const m = mineState(); return [...new Set([...m.ids, ...Object.values(m.reqs)])]; }
@@ -347,7 +374,7 @@ let mineChecked = 0, mineCheckOff = false;
 async function checkMine() {
   if (mineCheckOff || Date.now() - mineChecked < MINE_CHECK_MS) return;
   mineChecked = Date.now();
-  const ids = Object.keys(mineState().reqs);
+  const ms = mineState(), ids = [...Object.keys(ms.reqs), ...Object.keys(ms.texts)];
   if (!ids.length) return;
   let changed = false;
   for (const id of ids) {
@@ -357,7 +384,7 @@ async function checkMine() {
       if (!r.ok) continue;
       if (await r.json() === null) {
         const m = readMine();
-        if (m.reqs[id] !== undefined) { delete m.reqs[id]; saveMine(m); changed = true; }
+        if (m.reqs[id] !== undefined || m.texts[id] !== undefined) { delete m.reqs[id]; delete m.texts[id]; saveMine(m); changed = true; }
       }
     } catch {}
   }
@@ -387,23 +414,25 @@ async function poll() {
     if (!i) {
       info = null; songs = []; songsV = null;
       document.getElementById('end').classList.add('hidden');
-      loadPoster(); renderNow();
+      loadPoster(); renderNow(); renderMineSummary();
       document.getElementById('gig').classList.add('hidden');
       renderPast();         // "Nessuna serata in corso", a comment button and the past gigs
       loadPast();
     } else {
       if (i.songsV !== songsV || !songs.length) {
         const list = await getJSON('songs');
-        songs = Array.isArray(list) ? list.filter(Boolean) : Object.values(list || {});
+        songs = (Array.isArray(list) ? list.filter(Boolean) : Object.values(list || {}))
+          .sort((a, b) => (a.o ?? 0) - (b.o ?? 0));   // a map by song key since Phase 2 (R#8); o = the band's order
         songsV = i.songsV;
       }
       info = i;
       // 🌙 Fine serata handed over to a past gig: make sure that gig is loaded (once forced).
       const pid = i.end?.pastId;
       if (pid && !pastList().some(x => x.id === pid) && pastForced !== pid) { pastForced = pid; loadPast(true); }
-      else if (pid || (i.open !== true && !i.end)) loadPast();
+      else if (pid) loadPast();
       loadPoster();
       checkMine();
+      countLiveVisit(i.liveRound);
       render();
     }
   } catch {
@@ -452,6 +481,31 @@ async function countVisit() {
   } catch {} finally { visitBusy = false; }
 }
 
+// ── This live's visits (Phase 2 step 10): while the band's live runs (info.liveRound, set by ● Start),
+// a visit is also counted in gigs/<gig>/liveVisits/<phone id> (same shape and rules as visits),
+// which ● Start empties. The phone remembers { r: round, last } so a new live counts straight away.
+const LVISIT_KEY = 'rq_lvisit_' + GIG;
+let lvisitBusy = false;
+async function countLiveVisit(round) {
+  if (lvisitBusy || !round || !DB_BASE || !GIG) return;
+  let m = {};
+  try { m = JSON.parse(localStorage.getItem(LVISIT_KEY) || '{}') || {}; } catch {}
+  if (m.r === round && Date.now() - (+m.last || 0) < VISIT_GAP_MS) return;
+  lvisitBusy = true;
+  const url = `${DB_BASE}/gigs/${encodeURIComponent(GIG)}/liveVisits/${phoneId()}.json`;
+  try {
+    const r = await fetch(url, { cache: 'no-store' });
+    if (!r.ok) return;          // rules from before live visits: nothing to do
+    const cur = await r.json();
+    const ts = { '.sv': 'timestamp' };
+    const w = await fetch(url, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ first: cur && typeof cur.first === 'number' ? cur.first : ts, last: ts, n: (cur && +cur.n || 0) + 1 }),
+    });
+    if (w.ok) try { localStorage.setItem(LVISIT_KEY, JSON.stringify({ r: round, last: Date.now() })); } catch {}
+  } catch {} finally { lvisitBusy = false; }
+}
+
 // ── Likes (hearts): gigs/<gig>/likes/<song key>/<phone id> = true ──
 // Only the Now playing card has hearts (the current and the earlier songs shown there — Andrea).
 // Only the band can read the counts; this phone remembers its own hearts as { r, ids: [songId] },
@@ -488,7 +542,7 @@ async function toggleLike(id, ev) {
 }
 function heartBtn(id) {
   const on = isLiked(id);
-  return `<button class="heart${on ? ' on' : ''}" onclick="toggleLike('${esc(id)}', event)" aria-pressed="${on}" aria-label="${on ? 'Non mi piace più' : 'Mi piace'}">${on ? '❤' : '♡'}</button>`;
+  return `<button class="heart${on ? ' on' : ''}" onclick="toggleLike(${jsq(id)}, event)" aria-pressed="${on}" aria-label="${on ? 'Non mi piace più' : 'Mi piace'}">${on ? '❤' : '♡'}</button>`;
 }
 
 // Now playing (info.now, set from the app): the song open in the band's chord reader and up to two
@@ -496,16 +550,38 @@ function heartBtn(id) {
 function renderNow() {
   const box = document.getElementById('now');
   const n = info?.now, cur = n?.cur;
-  // Up to two earlier songs with the current one, or the last three when nothing is open.
+  // Up to three earlier songs with the current one, or the last three when nothing is open.
   const prevs = (Array.isArray(n?.prevs) ? n.prevs : Object.values(n?.prevs || {})).filter(Boolean);
   if (!prevs.length && n?.prev) prevs.push(n.prev);
   if (!cur && !prevs.length) { box.classList.add('hidden'); box.innerHTML = ''; return; }
-  const row = (s, label, cls) => `<div class="now-row ${cls}"><span class="now-text"><small>${label}</small><b>${cls === 'cur' ? '<span class="now-eq">🎶</span>' : ''}${esc(s.t)}</b></span>${s.id ? heartBtn(s.id) : ''}</div>`;
+  const row = (s, label, cls) => `<div class="now-row ${cls}${label ? '' : ' cont'}"><span class="now-text">${label ? `<small>${label}</small>` : ''}<b>${cls === 'cur' ? '<span class="now-eq">🎶</span>' : ''}${esc(s.t)}</b></span>${s.id ? heartBtn(s.id) : ''}</div>`;
+  // Ora suoniamo, Prima, then two songs under one "Prima ancora" (Andrea, 2026-11-30); once nothing is
+  // open: Abbiamo appena suonato, then two under "Prima ancora". Every row has its heart.
   box.innerHTML = (cur ? row(cur, 'Ora suoniamo', 'cur') : '')
-    + prevs.slice(0, cur ? 2 : 3).map((s, i) => row(s, i ? 'Prima ancora' : cur ? 'Prima' : 'Abbiamo appena suonato', 'prev')).join('');
+    + prevs.slice(0, 3).map((s, i) => row(s, i === 0 ? (cur ? 'Prima' : 'Abbiamo appena suonato') : i === 1 ? 'Prima ancora' : '', 'prev')).join('');
   box.classList.remove('hidden');
 }
 
+// ── Le tue richieste (Phase 2 step 11): once this phone has asked for something, a card under Now
+// playing lists its requests with what the band's app says about each (info.eta, only the requested
+// songs: 'played' | 'soon' (within the next 5) | 'later'); anything else — a song not in tonight's
+// setlist, or free text — reads "Richiesta".
+const ETA_LABEL = { played: ['Già suonata', 'played'], soon: ['Suoneremo a breve', 'soon'], later: ['Suoneremo più tardi', 'later'] };
+function renderMineSummary() {
+  const box = document.getElementById('mine');
+  const m = mineState();
+  const ids = getMine(), texts = Object.values(m.texts || {}).filter(Boolean);
+  if (!info || (!ids.length && !texts.length)) { box.classList.add('hidden'); box.innerHTML = ''; return; }
+  const eta = info.eta || {};
+  const rows = ids.map(id => songById(id)).filter(Boolean).map(s => {
+    const k = s.k || fbKey(s.id);
+    const [label, cls] = ETA_LABEL[eta[k]] || (isPlayed(s) ? ETA_LABEL.played : ['Richiesta', 'req']);
+    return `<div class="mine-row"><span class="mine-t">${esc(s.t)}</span><span class="mine-st ${cls}">${label}</span></div>`;
+  }).concat(texts.map(t => `<div class="mine-row"><span class="mine-t">💬 ${esc(t)}</span><span class="mine-st req">Richiesta</span></div>`));
+  if (!rows.length) { box.classList.add('hidden'); box.innerHTML = ''; return; }
+  box.innerHTML = `<div class="mine-h">Le tue richieste</div>${rows.join('')}`;
+  box.classList.remove('hidden');
+}
 function songById(id) { return songs.find(s => s.id === id); }
 function isPlayed(s) { return !!info?.played?.[s.k || fbKey(s.id)]; }
 function reqCount(s) { return +(info?.requested?.[s.k || fbKey(s.id)] || 0); }
@@ -526,27 +602,28 @@ function render() {
   setBandTitle(info.title);
   if (info.end) { renderEnd(); return; }
   document.getElementById('end').classList.add('hidden');
+  // Audience states (Phase 2, Andrea 2026-11-29): published = the songs, a ❤ on every song and
+  // comments. Requests are open only while the band's live runs (● Start opens them, 🌙 Fine serata
+  // and ■ Stop close them, the Live tab can close them for a break): closed, a song row is a like
+  // toggle and the button only sends a comment.
   const open = info.open === true;
-  // Requests closed (Andrea): no setlist — gig card, Instagram, "Scrivici qualcosa", then the past gigs.
-  if (!open) {
-    document.getElementById('main').classList.add('hidden');
-    closeSheet('list-sheet');
-    if (pastSel()) { document.getElementById('gig').classList.add('hidden'); document.getElementById('now').classList.add('hidden'); }
-    else { renderGig(); renderNow(); }
-    renderPast();
-    return;
-  }
-  renderPast();                          // hides the past gigs while requests are open
+  renderPast();                          // hides the past gigs whenever something is published
   document.getElementById('main').classList.remove('hidden');
   renderGig();
   renderNow();
-  document.getElementById('closed').classList.toggle('hidden', open);
-  document.getElementById('other-btn').disabled = !open;
+  renderMineSummary();
+  const closedEl = document.getElementById('closed');
+  closedEl.classList.toggle('hidden', open);
+  closedEl.textContent = info.now ? 'Le richieste sono chiuse in questo momento' : 'Le richieste si aprono quando iniziamo a suonare';
+  const other = document.getElementById('other-btn');
+  other.disabled = false;
+  other.textContent = open ? '✎ Chiedi un’altra canzone o scrivici qualcosa' : '✎ Scrivici qualcosa';
+  document.querySelector('#main > .or-pick').textContent = open ? 'o scegli tra' : 'o metti un ❤ alle canzoni che ti piacciono';
   const titles = currentView() === 'titles';
   document.getElementById('vswitch').setAttribute('aria-checked', String(titles));
   const icos = document.querySelectorAll('.vt-ico');
   icos[0].classList.toggle('on', !titles); icos[1].classList.toggle('on', titles);
-  document.getElementById('subtitle').textContent = !open ? 'Dai un\'occhiata a cosa suoniamo stasera'
+  document.getElementById('subtitle').textContent = !open ? 'Metti un ❤ alle canzoni che ti piacciono'
     : titles ? 'Scegli una canzone, oppure cercala' : 'Scegli un artista o un genere, oppure cerca una canzone';
   renderSearch();                        // sets which container is visible first, so bubbles can measure
   if (titles) renderTitles(); else renderBubbles();
@@ -701,10 +778,11 @@ function songRow(s, mine) {
   if (isPlayed(s)) tags.push('<span class="tag played">✓ Suonata</span>');
   else if (reqCount(s)) tags.push(`<span class="tag req">Richiesta${reqCount(s) > 1 ? ' ×' + reqCount(s) : ''}</span>`);
   if (mine.includes(s.id)) tags.push('<span class="tag mine">L\'hai chiesta tu</span>');
-  // Played songs can be liked from the lists too (Andrea); toggleLike stops the row's own tap.
-  const heart = isPlayed(s) ? (() => { const on = isLiked(s.id);
-    return `<span class="heart mini${on ? ' on' : ''}" role="button" tabindex="0" onclick="toggleLike('${esc(s.id)}', event)" aria-pressed="${on}" aria-label="${on ? 'Non mi piace più' : 'Mi piace'}">${on ? '❤' : '♡'}</span>`; })() : '';
-  return `<button class="song${isPlayed(s) ? ' played' : ''}" onclick="openForm('${esc(s.id)}')">
+  // While requests are closed every song has a ❤ and the whole row toggles it (Phase 2); while they're
+  // open a row is a request and has no heart (Andrea, 2026-11-30). toggleLike stops the row's own tap.
+  const on = isLiked(s.id), open = info?.open === true;
+  const heart = open ? '' : `<span class="heart mini${on ? ' on' : ''}" role="button" tabindex="0" onclick="toggleLike(${jsq(s.id)}, event)" aria-pressed="${on}" aria-label="${on ? 'Non mi piace più' : 'Mi piace'}">${on ? '❤' : '♡'}</span>`;
+  return `<button class="song${isPlayed(s) ? ' played' : ''}" onclick="${open ? `openForm(${jsq(s.id)})` : `toggleLike(${jsq(s.id)}, event)`}">
     <span class="song-title">${esc(s.t)}</span>${tags.join('')}${heart}
   </button>`;
 }
@@ -725,7 +803,7 @@ function maybeReshuffle() {
 // The band's choice (info.view) is only the default: each person can switch with the toggle, and
 // their pick sticks for this browser session.
 let userView = (() => { try { return sessionStorage.getItem('rq_view_' + GIG); } catch { return null; } })();
-function currentView() { return userView || (info?.view === 'titles' ? 'titles' : 'tags'); }
+function currentView() { return userView || 'titles'; }   // always all titles first (Andrea, 2026-11-30); the switch still works
 function setUserView(v) {
   userView = v; try { sessionStorage.setItem('rq_view_' + GIG, v); } catch {}
   lastBubbleSig = null;   // bubbles were hidden, so redraw them at the right size
@@ -811,6 +889,8 @@ async function sendRequest() {
   if (formSongId) body.songId = formSongId; else body.text = text;
   if (name) body.name = name;
   if (msg) body.msg = msg;
+  const fk = friendKey();
+  if (fk) body.fk = fk;
   saveName(name);
   btn.disabled = true; err.textContent = '';
   const label = btn.textContent; btn.textContent = 'Invio…';
@@ -822,6 +902,9 @@ async function sendRequest() {
   let reqId = null;
   try {
     let r = await post(body);
+    // A friends link the band has removed (or rules from before friends links) refuses fk: send it
+    // without, and forget the key once that works.
+    if (!r.ok && body.fk) { delete body.fk; r = await post(body); if (r.ok) try { localStorage.removeItem(FK_KEY); } catch {} }
     // Database rules from before locations were added refuse the extra field: send it without.
     if (!r.ok && body.loc) { delete body.loc; r = await post(body); }
     // Rules from before free text could be 200 chars cap `text` at 100: send the first 100 as
@@ -835,6 +918,9 @@ async function sendRequest() {
     btn.disabled = false; btn.textContent = label; return;
   }
   setLastSent();
+  if (!formSongId && reqId && info?.open === true) {   // free text while requests are open: it shows in the summary
+    const m = mineState(); m.texts[reqId] = String(document.getElementById('rq-text')?.value || '').trim().slice(0, 80); saveMine(m);
+  }
   if (formSongId) {
     addMine(formSongId, reqId);
     // Show it as requested in the song lists straight away; the next poll brings the real count.
@@ -922,25 +1008,22 @@ function renderPast() {
   const box = document.getElementById('past');
   const list = pastList();
   const off = !info || !!endHandedOver();          // nothing published, or Fine serata handed over to a past gig
-  const closed = !off && info.open !== true;      // published, requests closed
-  if (!off && !closed) { box.classList.add('hidden'); box.innerHTML = ''; return; }
+  if (!off) { box.classList.add('hidden'); box.innerHTML = ''; return; }
   document.getElementById('state-msg').classList.add('hidden');
-  if (off) document.getElementById('main').classList.add('hidden');
+  document.getElementById('main').classList.add('hidden');
   box.classList.remove('hidden');
-  if (!closed && list.length) {
+  if (list.length) {
     const band = list[0].band || '';
     setBandTitle(band);
   }
   const sel = pastSel(), g = sel && list.find(x => x.id === sel);
   if (!g) {
-    document.getElementById('subtitle').textContent = closed ? 'Le richieste si aprono quando iniziamo a suonare' : 'Le nostre ultime serate';
-    box.innerHTML = (closed
-      ? `<button class="btn btn-secondary btn-wide" id="note-btn" onclick="openForm(null)">✎ Scrivici qualcosa</button>`
-      : `<div class="off"><div class="big">🌙</div><h2>Nessuna serata in corso</h2><p>Le richieste si aprono quando suoniamo.${list.length ? ' Intanto guarda cosa abbiamo suonato!' : ''}</p></div>
-        <button class="btn btn-secondary btn-wide" id="general-note-btn" onclick="openPastForm(null)">✎ Scrivici qualcosa</button>`)
+    document.getElementById('subtitle').textContent = 'Le nostre ultime serate';
+    box.innerHTML = `<div class="off"><div class="big">🌙</div><h2>Nessuna serata in corso</h2><p>Le richieste si aprono quando suoniamo.${list.length ? ' Intanto guarda cosa abbiamo suonato!' : ''}</p></div>
+        <button class="btn btn-secondary btn-wide" id="general-note-btn" onclick="openPastForm(null)">✎ Scrivici qualcosa</button>`
       + (list.length ? `
       <div class="sec-h">Serate passate</div>
-      ${list.map(x => `<button class="pg" onclick="location.hash='serata=${encodeURIComponent(x.id)}'">${pastThumb(x)}
+      ${list.map(x => `<button class="pg" onclick="location.hash=${jsq('serata=' + encodeURIComponent(x.id))}">${pastThumb(x)}
         <span class="tx">${x.name ? `<b>${esc(x.name)}</b><span>${esc(pastDate(x.at))}</span>` : `<b>${esc(pastDate(x.at))}</b>`}<small>${pastSub(x)}</small></span><span class="chev">›</span></button>`).join('')}` : '');
     list.forEach(loadPastPoster);
     return;
@@ -949,10 +1032,10 @@ function renderPast() {
   document.getElementById('subtitle').textContent = showSongs ? 'Metti un ❤ alle canzoni che ti sono piaciute' : 'Com’è andata? Scrivici qualcosa';
   box.innerHTML = `<button class="back" onclick="location.hash=''">‹ Serate passate</button>
     <div class="gig past-gig">${pastThumb(g)}<span class="gig-text">${g.name ? `<b>${esc(g.name)}</b><span>${esc(pastDate(g.at))}</span>` : `<b>${esc(pastDate(g.at))}</b>`}${showSongs ? `<span class="dim">${g.songs.length} canzoni suonate</span>` : ''}</span></div>
-    <button class="btn btn-secondary btn-wide" id="past-note-btn" onclick="openPastForm('${esc(g.id)}')">✎ Com’è andata? Scrivici qualcosa</button>
+    <button class="btn btn-secondary btn-wide" id="past-note-btn" onclick="openPastForm(${jsq(g.id)})">✎ Com’è andata? Scrivici qualcosa</button>
     ${showSongs ? '<p class="or-pick">o metti un ❤ alle canzoni che ti sono piaciute</p>' : ''}
     ${(showSongs ? g.songs : []).map((s, i) => { const on = pLiked(g.id, s.id);
-      return `<button class="song" onclick="togglePastLike('${esc(g.id)}', '${esc(s.id)}')" aria-pressed="${on}"><span class="num">${i + 1}</span><span class="song-title">${esc(s.t)}</span><span class="heart mini${on ? ' on' : ''}" aria-hidden="true">${on ? '❤' : '♡'}</span></button>`; }).join('')}`;
+      return `<button class="song" onclick="togglePastLike(${jsq(g.id)}, ${jsq(s.id)})" aria-pressed="${on}"><span class="num">${i + 1}</span><span class="song-title">${esc(s.t)}</span><span class="heart mini${on ? ' on' : ''}" aria-hidden="true">${on ? '❤' : '♡'}</span></button>`; }).join('')}`;
   loadPastPoster(g);
 }
 // ── 🌙 Fine serata (info.end = { at, songs: [{id, k, t}], pastId? }, set in the app after a gig) ──
@@ -968,6 +1051,7 @@ function endHandedOver() {
 function renderEnd() {
   document.getElementById('main').classList.add('hidden');
   document.getElementById('now').classList.add('hidden');
+  document.getElementById('mine').classList.add('hidden');
   closeSheet('list-sheet');
   const pid = endHandedOver();
   if (pid) {
@@ -995,7 +1079,7 @@ function renderEnd() {
   box.innerHTML = `<button class="btn btn-secondary btn-wide" id="end-note-btn" onclick="openPastForm(END_FORM)">✎ Com’è andata? Scrivici qualcosa</button>
     ${songs.length ? `<p class="or-pick">o metti un ❤ alle canzoni che ti sono piaciute</p><div class="sec-h">Stasera abbiamo suonato</div>` : ''}
     ${songs.map((s, i) => { const on = isLiked(s.id);
-      return `<button class="song" onclick="toggleLike('${esc(s.id)}', event)" aria-pressed="${on}"><span class="num">${i + 1}</span><span class="song-title">${esc(s.t)}</span><span class="heart mini${on ? ' on' : ''}" aria-hidden="true">${on ? '❤' : '♡'}</span></button>`; }).join('')}`;
+      return `<button class="song" onclick="toggleLike(${jsq(s.id)}, event)" aria-pressed="${on}"><span class="num">${i + 1}</span><span class="song-title">${esc(s.t)}</span><span class="heart mini${on ? ' on' : ''}" aria-hidden="true">${on ? '❤' : '♡'}</span></button>`; }).join('')}`;
 }
 addEventListener('hashchange', () => {
   if (!info) renderPast(); else if (info.open !== true || info.end) render(); else return;

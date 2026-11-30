@@ -773,11 +773,11 @@ textarea.fi { resize: vertical; font-family: var(--fm); line-height: 1.5; }
 .play-current .kch-wrap { margin-top: 8px; justify-content: center; }
 .play-current .kch { font-size: 1.0rem; padding: 6px 14px; background: rgba(61,158,140,.2); border-color: rgba(61,158,140,.4); color: #6ed4c0; }
 .play-title-row { display: flex; align-items: center; gap: 20px; }
-/* Section tag: a plain dim label was too easy to miss scanning the queue -- accent color and
-   real weight so a song's section context reads at a glance instead of on close inspection. */
-.play-section-tag { color: #6ed4c0; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; }
-.play-current .play-section-badge {
-  display: inline-block; margin-bottom: 12px; padding: 5px 16px; border-radius: 20px;
+/* A section is a row of its own (same fixed height, never current), dimmed less than songs so its
+   name reads at a glance even with no songs under it. */
+.play-section-row { opacity: .7; cursor: default; }
+.play-section-name {
+  display: inline-block; padding: 5px 16px; border-radius: 20px;
   background: rgba(61,158,140,.18); border: 1px solid rgba(61,158,140,.5);
   color: #6ed4c0; font-size: 1rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase;
 }
@@ -964,6 +964,12 @@ select.fi { cursor: pointer; }
 .live-count { font-family: var(--fm); font-size: 0.72rem; padding: 1px 7px; border-radius: 999px; background: rgba(196,90,90,.2); color: #ff9a9a; border: 1px solid rgba(196,90,90,.45); }
 .live-played-btn { min-width: 36px; }
 .live-likes { font-family: var(--fm); font-size: 0.72rem; padding: 1px 7px; border-radius: 999px; background: rgba(221,42,123,.16); color: #ff8fc0; border: 1px solid rgba(221,42,123,.4); white-space: nowrap; }
+.live-friend { display: flex; align-items: center; gap: 6px; padding: 6px 0; border-top: 1px solid var(--border); }
+.live-friend-l { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.live-friend-l small { color: var(--text-dim); font-size: 0.7rem; overflow-wrap: anywhere; }
+.live-friend-tag { color: var(--accent); font-weight: 600; }
+.live-sec-h { font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: var(--accent); margin: 14px 0 4px; padding-bottom: 3px; border-bottom: 1px solid var(--border); }
+.live-sec-h:first-child { margin-top: 2px; }
 .live-extra-h { font-size: 0.68rem; text-transform: uppercase; letter-spacing: .09em; color: var(--text-dim); margin: 16px 0 4px; }
 .live-played-btn.on { background: var(--success); color: #fff; border-color: var(--success); }
 .live-gig { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-bottom: 12px; }
@@ -1113,6 +1119,14 @@ select.fi { cursor: pointer; }
 <!-- ══ REQUESTS (audience song requests, split out of the Live tab) ══ -->
 <div id="tab-requests" class="tab">
   <div id="requests-root"></div>
+</div>
+<div class="overlay hidden" id="friend-qr-modal">
+  <div class="modal" style="max-width:420px;text-align:center">
+    <h2 id="fqm-title">👫 Friends link</h2>
+    <div class="live-qr-svg qrm-qr" id="fqm-qr" style="margin:0 auto">Loading QR code…</div>
+    <div class="live-qr-url qrm-url" id="fqm-url" style="margin:10px 0;word-break:break-all"></div>
+    <div class="modal-footer"><button class="btn btn-secondary" onclick="closeModal('friend-qr-modal')">Close</button></div>
+  </div>
 </div>
 <div class="overlay hidden" id="live-qr-modal">
   <div class="modal" style="max-width:720px">
@@ -1755,12 +1769,10 @@ async function boot() {
   if (!db.tagMeta) db.tagMeta = {};
   renderProfileSelect();
   renderAll();
-  // The dev copy (DATA_NS set, served at dev/) shares Firebase and the live keys with the real app on
-  // the same origin, so it never resumes a live or connects to requests — the Live tab stays idle.
-  if (!DATA_NS) {
-    loadLiveRec(); renderLiveRec();   // a live started before the app was closed carries on
-    liveInit();                       // Live tab: audience requests (reconnects if a setlist is published)
-  }
+  // The dev copy (DATA_NS set, served at dev/) runs the Live tab on its own gig node and keys
+  // (LIVE_GIG = <profile>_next, every rep_live_* key + DATA_NS), so it never touches the real one.
+  loadLiveRec(); renderLiveRec();     // a live started before the app was closed carries on
+  liveInit();                         // Live tab: audience requests (reconnects if a setlist is published)
   syncHeaderHeight();
   // Inter/DM Mono load async from Google Fonts (see <head>) and can nudge the header's
   // wrapped height slightly once they swap in — resync once that settles.
@@ -1801,7 +1813,7 @@ function renderProfilesModalList() {
         <span class="set-date">${esc(p.id)}${p.id === PROFILE ? ' · current' : ''}</span>
       </div>
       <div class="set-actions">
-        <button class="btn btn-danger btn-sm btn-icon" onclick="deleteProfile('${esc(p.id)}')" ${list.length <= 1 ? 'disabled' : ''} title="${list.length <= 1 ? "Can't delete the last profile" : 'Delete profile'}">✕</button>
+        <button class="btn btn-danger btn-sm btn-icon" onclick="deleteProfile(${jsq(p.id)})" ${list.length <= 1 ? 'disabled' : ''} title="${list.length <= 1 ? "Can't delete the last profile" : 'Delete profile'}">✕</button>
       </div>
     </div>`).join('');
 }
@@ -2066,10 +2078,10 @@ function songTitleLink(s, { cls = '', plainTag = '', wrap = '', crdStop = false,
   const inner = wrap ? `<${wrap}>${esc(s.title)}</${wrap}>` : esc(s.title);
   if (s.crd) {
     const stop = crdStop ? 'event.stopPropagation();' : '';
-    return `<a class="${cls ? cls + ' ' : ''}crd-open" href="javascript:void(0)" onclick="${stop}openCrdReader('${s.id}')">${inner}</a>`;
+    return `<a class="${cls ? cls + ' ' : ''}crd-open" href="javascript:void(0)" onclick="${stop}openCrdReader(${jsq(s.id)})">${inner}</a>`;
   }
   if (s.ugLink) {
-    return `<a${cls ? ` class="${cls}"` : ''} href="${esc(s.ugLink)}" target="_blank"${ugOnclick ? ` onclick="${ugOnclick}"` : ''}>${inner}</a>`;
+    return `<a${cls ? ` class="${cls}"` : ''} href="${safeHref(s.ugLink)}" target="_blank"${ugOnclick ? ` onclick="${ugOnclick}"` : ''}>${inner}</a>`;
   }
   return plainTag ? `<${plainTag}${cls ? ` class="${cls}"` : ''}>${inner}</${plainTag}>` : inner;
 }
@@ -2115,6 +2127,7 @@ function toggleSongsLikes() {
 function songsLikesEnsure(ask) {
   if (!liveSignedIn()) { if (ask) toast('Sign in to Firebase in the Live tab to see the likes', 3500); return; }
   if (livePg === null && !livePgBusy && Date.now() - livePgAt > LIVE_PAST_MS) setTimeout(livePgLoad, 0);
+  if (!liveState && !liveStateP) liveStateRefresh();
   if (liveLikes === null && !songsLikesBusy) { songsLikesBusy = true; setTimeout(() => liveLoadLikes().finally(() => { songsLikesBusy = false; }), 0); }
 }
 let songsLikesBusy = false;
@@ -2149,20 +2162,15 @@ function songReqTotals() {
     Object.entries(liveReqCounts()).forEach(([id, n]) => { out[id] = (out[id] || 0) + n; });
   return songTallyApply(out, 'reqs', 'reqRound');
 }
-// ── Kept totals (Andrea, 2026-11-29): Reset likes / Clear requests would otherwise lose the counts
-// of a night never uploaded as a past gig. Just before either wipes Firebase, the round's counts go
-// into db.songTally = { likes: {<round>: {songId: n}}, reqs: {…}, base?: {likes: {songId: n}, reqs} }
-// (saved and pushed with the profile JSON). A kept round is skipped once a past gig carries the same
-// round (`likesRound`/`reqRound`), so nothing is counted twice. `base` is set by Clear totals: the
-// totals at that moment, subtracted from what the Songs tab shows from then on.
-function songTallyKeep(kind, round, counts) {
-  if (!Object.keys(counts).length) return;
-  const t = db.songTally = db.songTally || {};
-  (t[kind] = t[kind] || {})[String(round)] = { ...counts };
-  save();
-}
+// ── Kept totals (Andrea, 2026-11-29; moved to Firebase in Phase 2 step 7, review R#3/R#9): Reset
+// likes / Clear requests would otherwise lose the counts of a night never uploaded as a past gig.
+// The retired round's counts go into gigs/<band>/state/tally (see liveState) in the same write that
+// deletes them. liveTally() gives them in the old songTally shape: { likes: {<round>: {songId: n}},
+// reqs: {…}, phones: {phone id: visits}, base?: {likes: {songId: n}, reqs, visits, phones} }. A kept
+// round is skipped once a past gig carries the same round (`likesRound`/`reqRound`), so nothing is
+// counted twice. `base` is set by Clear totals: subtracted from what the Songs tab shows from then on.
 function songTallyApply(out, kind, roundField) {
-  const t = db.songTally || {};
+  const t = liveTally();
   Object.entries(t[kind] || {}).forEach(([round, counts]) => {
     if (Object.values(livePg || {}).some(g => g && String(g[roundField]) === round)) return;
     Object.entries(counts || {}).forEach(([id, n]) => { if (+n > 0 && db.songs.some(s => s.id === id)) out[id] = (out[id] || 0) + +n; });
@@ -2172,17 +2180,20 @@ function songTallyApply(out, kind, roundField) {
 }
 // The kept round a snapshot saved at `saved` (ms) belongs to, if any (latest kept round started by then).
 function songTallyRoundAt(kind, saved) {
-  const rs = Object.keys(db.songTally?.[kind] || {}).map(Number).filter(r => r <= saved);
+  const rs = Object.keys(liveTally()[kind] || {}).map(Number).filter(r => r <= saved);
   return rs.length ? Math.max(...rs) : undefined;
 }
 async function clearSongTotals() {
   if (!liveSignedIn()) { toast('Sign in to Firebase in the Live tab first, so the totals are complete', 3500); return; }
   if (!confirm('Clear every song\'s ❤ Likes and 🙋 Requests totals in the Songs tab, and the all-time audience page visits, back to zero? Past gigs, tonight\'s likes, requests and visits are not touched — only these totals start again from now.')) return;
+  try { await liveStateEnsure(true); } catch (e) { toast('Couldn\'t read the totals: ' + liveStateErrMsg(e), 4500); return; }
   await livePgLoad(); await liveLoadLikes(); await liveLoadVisits();
-  const t = db.songTally = db.songTally || {};
-  delete t.base;
-  t.base = { likes: songLikeTotals(), reqs: songReqTotals(), visits: liveVisitsAllTime(), phones: livePhonesAllTime() };
-  save(); renderSongs(); renderLiveVisits(); toast('Totals cleared');
+  const base = liveState.tally?.base;
+  if (liveState.tally) delete liveState.tally.base;    // totals without the old baseline
+  const nb = { likes: tallyKeys(songLikeTotals()), reqs: tallyKeys(songReqTotals()), visits: liveVisitsAllTime(), phones: livePhonesAllTime() };
+  if (base) liveState.tally.base = base;
+  try { await fbReq('PUT', 'state/tally/base', nb); } catch (e) { toast('Clear failed: ' + e.message, 4500); return; }
+  await liveStateRefresh(); renderSongs(); renderLiveVisits(); toast('Totals cleared');
 }
 
 function setSongsScopeFilter(f) {
@@ -2252,11 +2263,11 @@ function songDisplayRow(s, likes, reqs) {
   const tagChips = (s.tags || '').split(',').map(t => t.trim()).filter(Boolean)
                  .map(t => `<span class="tag-chip">${esc(t)}</span>`).join('');
   const ug = s.ugLink
-    ? `<a class="ug-link" href="${esc(s.ugLink)}" target="_blank" title="Open link">↗</a>`
+    ? `<a class="ug-link" href="${safeHref(s.ugLink)}" target="_blank" title="Open link">↗</a>`
     : '<span style="color:var(--text-dim)">—</span>';
   const badges = kchBadges(s);
   const titleEl = songTitleLink(s, { cls: 'tbl-title', wrap: 'strong' });
-  return `<tr style="cursor:pointer" onclick="handleRowClick(event,'${s.id}')">
+  return `<tr style="cursor:pointer" onclick="handleRowClick(event,${jsq(s.id)})">
     <td>
       ${titleEl}
       ${badges ? `<div class="kch-wrap">${badges}</div>` : ''}
@@ -2267,19 +2278,19 @@ function songDisplayRow(s, likes, reqs) {
     <td>${reqs ? `<span class="live-likes">🙋 ${reqs}</span>` : '<span style="color:var(--text-dim)">—</span>'}</td>` : ''}
     <td><div class="row-actions">
       <label class="row-tryout" title="❓ Not ready" onclick="event.stopPropagation()">
-        <input type="checkbox" ${s.tryOut ? 'checked' : ''} onchange="toggleSongTryOut('${s.id}')"> <span class="tryout-icon">?</span>
+        <input type="checkbox" ${s.tryOut ? 'checked' : ''} onchange="toggleSongTryOut(${jsq(s.id)})"> <span class="tryout-icon">?</span>
       </label>
       <label class="row-tryout" title="🎤 Lyrics only" onclick="event.stopPropagation()">
-        <input type="checkbox" ${s.lyricsOnly ? 'checked' : ''} onchange="toggleSongLyricsOnly('${s.id}')"> <span class="lyrics-icon">🎤</span>
+        <input type="checkbox" ${s.lyricsOnly ? 'checked' : ''} onchange="toggleSongLyricsOnly(${jsq(s.id)})"> <span class="lyrics-icon">🎤</span>
       </label>
-      <button class="btn btn-secondary btn-sm btn-icon" onclick="startInlineEdit('${s.id}')" title="Edit">✎</button>
-      <button class="btn btn-danger btn-sm btn-icon"    onclick="deleteSong('${s.id}')"      title="Delete">✕</button>
+      <button class="btn btn-secondary btn-sm btn-icon" onclick="startInlineEdit(${jsq(s.id)})" title="Edit">✎</button>
+      <button class="btn btn-danger btn-sm btn-icon"    onclick="deleteSong(${jsq(s.id)})"      title="Delete">✕</button>
     </div></td>
   </tr>`;
 }
 
 function songEditRow(s) {
-  const k = `onkeydown="handleInlineKey(event,'${s.id}')"`;
+  const k = `onkeydown="handleInlineKey(event,${jsq(s.id)})"`;
   return `<tr class="editing-row">
     <td>
       <input class="inline-fi" id="ie-title" value="${esc(s.title)}" placeholder="Title" ${k}>
@@ -2299,7 +2310,7 @@ function songEditRow(s) {
     <td><input class="inline-fi" id="ie-uglink" value="${esc(s.ugLink||'')}" placeholder="https://…" type="url" ${k}></td>
     ${songsShowLikes ? '<td></td><td></td>' : ''}
     <td><div class="row-actions">
-      <button class="btn btn-primary   btn-sm btn-icon" onclick="saveInlineEdit('${s.id}')" title="Save">✓</button>
+      <button class="btn btn-primary   btn-sm btn-icon" onclick="saveInlineEdit(${jsq(s.id)})" title="Save">✓</button>
       <button class="btn btn-secondary btn-sm btn-icon" onclick="cancelInlineEdit()"        title="Cancel">✕</button>
     </div></td>
   </tr>
@@ -3022,7 +3033,7 @@ function renderCrdBody() {
   crdApplyFontSize();
 
   const ugBtn = document.getElementById('crd-ug-link');
-  if (s.ugLink) { ugBtn.href = s.ugLink; ugBtn.style.display = ''; }
+  if (/^https?:\/\//i.test(s.ugLink || '')) { ugBtn.href = s.ugLink; ugBtn.style.display = ''; }
   else { ugBtn.style.display = 'none'; }
 }
 
@@ -3752,17 +3763,17 @@ function setItemRow(sl, opts = {}) {
   const dateHtml = sl.type === 'live'
     ? `<span class="set-date"><span class="set-kind">${liveKindLabel(sl)}</span> · ${formatSetDate(sl.date)}</span>` : '';
   const subToggle = opts.subCount
-    ? `<button class="set-sub-toggle" onclick="event.stopPropagation();toggleSetsGroup('gig:${sl.id}')" title="${opts.subOpen ? 'Hide' : 'Show'} soundcheck${opts.subCount > 1 ? 's' : ''}">${opts.subOpen ? '▾' : '▸'} ${opts.subCount} SC</button>` : '';
-  return `<div class="set-item${sl.type==='live'?' live-set':''}${opts.sub?' set-sub':''}${activeSetId===sl.id?' active':''}" onclick="selectSet('${sl.id}')">
-    ${sl.img ? `<img class="set-thumb" src="${sl.img}" alt="">` : ''}
+    ? `<button class="set-sub-toggle" onclick="event.stopPropagation();toggleSetsGroup(${jsq('gig:' + sl.id)})" title="${opts.subOpen ? 'Hide' : 'Show'} soundcheck${opts.subCount > 1 ? 's' : ''}">${opts.subOpen ? '▾' : '▸'} ${opts.subCount} SC</button>` : '';
+  return `<div class="set-item${sl.type==='live'?' live-set':''}${opts.sub?' set-sub':''}${activeSetId===sl.id?' active':''}" onclick="selectSet(${jsq(sl.id)})">
+    ${safeImg(sl.img) ? `<img class="set-thumb" src="${safeImg(sl.img)}" alt="">` : ''}
     <div class="set-name-col">
       <span class="set-name">${esc(sl.name)}</span>
       ${dateHtml}
     </div>
     ${subToggle}
     <div class="set-actions">
-      <button class="btn btn-secondary btn-sm btn-icon" onclick="event.stopPropagation();openSetlistModal('${sl.id}')" title="Edit">✎</button>
-      <button class="btn btn-danger btn-sm btn-icon"    onclick="event.stopPropagation();deleteSetlist('${sl.id}')"   title="Delete">✕</button>
+      <button class="btn btn-secondary btn-sm btn-icon" onclick="event.stopPropagation();openSetlistModal(${jsq(sl.id)})" title="Edit">✎</button>
+      <button class="btn btn-danger btn-sm btn-icon"    onclick="event.stopPropagation();deleteSetlist(${jsq(sl.id)})"   title="Delete">✕</button>
     </div>
   </div>`;
 }
@@ -3798,7 +3809,7 @@ function renderSets() {
 
   const group = (key, title, list, rows, emptyHtml) => {
     const open = setsGroupOpen(key);
-    return `<div class="sets-divider sets-group-h" onclick="toggleSetsGroup('${key}')">
+    return `<div class="sets-divider sets-group-h" onclick="toggleSetsGroup(${jsq(key)})">
       <span class="sets-caret">${open ? '▾' : '▸'}</span> ${title} <span class="sets-count">${list.length}</span></div>`
       + (open ? (rows.length ? rows.join('') : emptyHtml) : '');
   };
@@ -3882,7 +3893,7 @@ function renderSetDetail() {
   const dateSuffix = sl.type === 'live' ? ` <span style="color:var(--text-dim);font-size:0.75rem;font-weight:400">· <span class="set-kind">${liveKindLabel(sl)}</span>${sl.date ? ' · ' + formatSetDate(sl.date) : ''}</span>` : '';
   el.innerHTML = `
     <div class="set-detail-header">
-      <h2>${sl.img ? `<img class="set-thumb hdr" src="${sl.img}" alt="">` : ''}${esc(sl.name)}${dateSuffix} <span style="color:var(--text-dim);font-size:0.75rem;font-weight:400">${playCount} songs</span></h2>
+      <h2>${safeImg(sl.img) ? `<img class="set-thumb hdr" src="${safeImg(sl.img)}" alt="">` : ''}${esc(sl.name)}${dateSuffix} <span style="color:var(--text-dim);font-size:0.75rem;font-weight:400">${playCount} songs</span></h2>
       <div style="display:flex;gap:6px;flex-wrap:wrap">
         <select class="profile-select" id="sl-crd-select" onchange="setSlCrdFilter(this.value)" title="Filter this view by chord sheet — doesn't change the setlist">
           <option value="all"     ${slCrdFilter==='all'    ?'selected':''}>Any chords</option>
@@ -4018,7 +4029,7 @@ function slRow(item, i, total, nested, num) {
       <div class="sl-meta">${esc(s.tags)}</div>
     </div>
     <div class="sl-btns">
-      <button class="btn btn-secondary btn-sm btn-icon" onclick="event.stopPropagation();startSlEdit('${s.id}')" title="Edit song">✎</button>
+      <button class="btn btn-secondary btn-sm btn-icon" onclick="event.stopPropagation();startSlEdit(${jsq(s.id)})" title="Edit song">✎</button>
       <button class="btn btn-secondary btn-sm btn-icon" onclick="event.stopPropagation();moveSlSong(${i},-1)" ${i===0?'disabled':''} title="Up">↑</button>
       <button class="btn btn-secondary btn-sm btn-icon" onclick="event.stopPropagation();moveSlSong(${i},1)" ${i===total-1&&!nested?'disabled':''} title="${i===total-1&&nested?'Leave section (already last)':'Down'}">↓</button>
       <button class="btn btn-secondary btn-sm btn-icon" onclick="event.stopPropagation();moveSlSongTo(${i})" title="Go to position #">#</button>
@@ -4033,12 +4044,12 @@ function slRow(item, i, total, nested, num) {
 // tracked separately (slEditSongId, not inlineEditId) so the two never fight over the same
 // input ids if the same song happens to be visible in both places at once.
 function slEditRow(s, i, nested) {
-  const k = `onkeydown="handleSlEditKey(event,'${s.id}')"`;
+  const k = `onkeydown="handleSlEditKey(event,${jsq(s.id)})"`;
   return `<div class="sl-edit-row${nested?' sl-nested':''}" data-idx="${i}">
     <div class="sl-edit-top">
       <input class="inline-fi" id="sl-ie-title" value="${esc(s.title)}" placeholder="Title" ${k}>
       <div class="row-actions">
-        <button class="btn btn-primary   btn-sm btn-icon" onclick="saveSlEdit('${s.id}')" title="Save">✓</button>
+        <button class="btn btn-primary   btn-sm btn-icon" onclick="saveSlEdit(${jsq(s.id)})" title="Save">✓</button>
         <button class="btn btn-secondary btn-sm btn-icon" onclick="cancelSlEdit()"        title="Cancel">✕</button>
       </div>
     </div>
@@ -4487,7 +4498,7 @@ const SET_IMG_MAX = 400, SET_IMG_BYTES = 60000;
 let editSetImg = '';
 function renderSetImgField() {
   document.getElementById('f-set-img-field').innerHTML = `
-    ${editSetImg ? `<img class="set-thumb big" src="${editSetImg}" alt="">` : ''}
+    ${safeImg(editSetImg) ? `<img class="set-thumb big" src="${safeImg(editSetImg)}" alt="">` : ''}
     <label class="btn btn-secondary btn-sm">🖼 ${editSetImg ? 'Change image' : 'Add image'}<input type="file" accept="image/*" hidden onchange="pickSetImg(this)"></label>
     ${editSetImg ? `<button class="btn btn-secondary btn-sm" onclick="removeSetImg()">✕ Remove</button>` : ''}`;
 }
@@ -4558,7 +4569,7 @@ function saveSetlist() {
 // per-profile localStorage key (not in db, so it isn't pushed half-done), so it survives the
 // app being closed/reloaded until Stop.
 // ─────────────────────────────────────────
-const LIVE_REC_KEY = 'rep_live_rec' + (PROFILE ? '_' + PROFILE : '');
+const LIVE_REC_KEY = 'rep_live_rec' + (PROFILE ? '_' + PROFILE : '') + DATA_NS;
 let liveRec = null;   // { kind, date:'YYYY-MM-DD', startedAt:ms, songIds:[...] } | null
 
 function loadLiveRec() {
@@ -4573,9 +4584,11 @@ function localDateStr(d = new Date()) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
+let liveRecShownOn = null;
 function renderLiveRec() {
   const pill = document.getElementById('live-rec-pill');
   renderLiveNow();
+  if (liveRecShownOn !== !!liveRec) { liveRecShownOn = !!liveRec; renderRequestsTab(); }   // its ● Start / ■ Stop
   if (!liveRec) { pill.classList.add('hidden'); return; }
   const n = liveRec.songIds.length;
   document.getElementById('live-rec-text').textContent =
@@ -4595,7 +4608,9 @@ function startLiveRec(kind) {
   // A new live starts a fresh Now playing list and history (the last one was saved on its Stop).
   const v = getLiveNow(); v.hist = []; v.log = []; v.open = false; saveLiveNow(v);
   liveNowLast = undefined; liveNowPush();
-  if (liveInfo?.end) liveSetEnd(false, true);   // a new live takes the audience page out of Fine serata
+  // A new live takes the audience page out of Fine serata, opens requests, starts a new round of
+  // live visits.
+  (async () => { if (liveInfo?.end) await liveSetEnd(false, true); await liveRoundPatch(true); })();
   renderLiveRec();
   liveCaptureVenue(false);   // where the live started = the venue, for the audience location check
   toast(`Live started (${LIVE_KINDS[liveRec.kind]}) — open songs in the chord reader to note them down`, 3500);
@@ -4617,7 +4632,7 @@ async function stopLiveRec() {
   const kindLabel = LIVE_KINDS[liveRec.kind] || 'Gig';
   if (!ids.length) {
     if (!confirm('Stop the live? No songs were opened, so nothing will be saved.')) return;
-    liveRec = null; saveLiveRec(); liveNowStopped();
+    liveRec = null; saveLiveRec(); liveNowStopped(); liveRoundPatch(false);
     toast('Live stopped — nothing recorded');
     return;
   }
@@ -4638,6 +4653,7 @@ async function stopLiveRec() {
   activeSetId = sl.id;
   save();
   liveRec = null; saveLiveRec(); liveNowStopped();
+  await liveRoundPatch(false);        // the live is over: requests close (Fine serata, below, keeps them closed), no more live visits
   renderSets(); renderSetDetail();
   toast(`Saved "${name}"`);
   // Offer 🌙 Fine serata: the audience page thanks people and lists tonight's songs to heart.
@@ -5068,7 +5084,8 @@ const PLAY_ITEM_H = 120;
 
 function openPlay(setId) {
   const sl = db.setlists.find(s => s.id === setId); if (!sl) return;
-  playSetId = setId; playIdx = 0; playOpenedUG = false;
+  playSetId = setId; playOpenedUG = false;
+  playIdx = Math.max(0, playSongRow(getPlayEntries(), 0, 1));
   document.getElementById('play-set-title').textContent = sl.name;
   document.getElementById('play-view').classList.remove('hidden');
   requestAnimationFrame(() => renderPlayList('instant'));
@@ -5079,30 +5096,36 @@ function closePlay() {
   playSetId = null; playOpenedUG = false;
 }
 
-// Play mode's flat per-slot list -- like resolvePlayableSongs (every song, section or not,
-// collapsed or not, in setlist order), but richer: each entry also carries the section it's
-// nested under (if any) and its *inactive* alternate (if the slot has one), plus the item's
-// real index in sl.items so a swap can be applied back to the actual setlist. Everywhere else
-// that only needs the song list itself still goes through resolvePlayableSongs via
-// getPlaySongs() below.
+// Play mode's rows (Phase 2 step 9, Andrea 2026-11-29): every section header — empty ones too —
+// is a row of its own (same fixed height, not playable, its name always visible), followed by
+// every song slot in setlist order (collapsed or not). A song row carries its *inactive*
+// alternate (if the slot has one), its song number and its real index in sl.items, so a swap can
+// be applied back to the actual setlist. playIdx is a row index and always rests on a song row:
+// arrows, the pedal and the snap step over section rows. getPlaySongs() is just the songs.
 function getPlayEntries() {
   const sl = db.setlists.find(s => s.id === playSetId);
   const items = sl?.items || [];
-  let sectionName = null;
-  const entries = [];
+  const rows = [];
+  let num = 0;
   items.forEach((it, itemIdx) => {
-    if (it.type === 'section') { sectionName = it.name || 'Section'; return; }
-    if (it.type === 'section-end') { sectionName = null; return; }
+    if (it.type === 'section') { rows.push({ kind: 'section', name: it.name || 'Section', itemIdx }); return; }
+    if (it.type !== 'song') return;
     const song = resolveItemSong(it); if (!song) return;
     const altId = it.altSongId ? (it.useAlt ? it.songId : it.altSongId) : null;
     const altSong = altId ? db.songs.find(s => s.id === altId) : null;
-    entries.push({ song, sectionName, altSong, itemIdx });
+    rows.push({ kind: 'song', song, altSong, itemIdx, num: ++num });
   });
-  return entries;
+  return rows;
 }
 
 function getPlaySongs() {
-  return getPlayEntries().map(e => e.song);
+  return getPlayEntries().filter(e => e.kind === 'song').map(e => e.song);
+}
+// The song row nearest to row i, looking in direction dir first (then the other way); -1 if none.
+function playSongRow(rows, i, dir) {
+  for (let j = i; j >= 0 && j < rows.length; j += dir) if (rows[j].kind === 'song') return j;
+  for (let j = i; j >= 0 && j < rows.length; j -= dir) if (rows[j].kind === 'song') return j;
+  return -1;
 }
 
 // Swap a slot's active/alternate song right from Play mode, same effect as the setlist row's
@@ -5117,14 +5140,20 @@ function togglePlayAlt(itemIdx) {
 }
 
 function stepPlay(dir) {
-  const len = getPlaySongs().length;
-  playIdx = Math.max(0, Math.min(len - 1, playIdx + dir));
+  const rows = getPlayEntries();
+  for (let j = playIdx + dir; j >= 0 && j < rows.length; j += dir)
+    if (rows[j].kind === 'song') { playIdx = j; break; }
   renderPlayList(true);
 }
 
 function renderPlayList(autoScroll = true) {
-  const entries = getPlayEntries(); if (!entries.length) return;
-  document.getElementById('play-progress').textContent = `${playIdx + 1} / ${entries.length}`;
+  const entries = getPlayEntries();
+  const total = entries.filter(e => e.kind === 'song').length;
+  if (!total) return;
+  if (entries[playIdx]?.kind !== 'song') playIdx = playSongRow(entries, Math.min(playIdx, entries.length - 1), 1);
+  const cur0 = entries[playIdx];
+  document.getElementById('play-progress').textContent = `${cur0.num} / ${total}`;
+  const firstSong = playSongRow(entries, 0, 1), lastSong = playSongRow(entries, entries.length - 1, -1);
 
   const list = document.getElementById('play-list');
   // Padding so first and last items can scroll to center
@@ -5132,35 +5161,31 @@ function renderPlayList(autoScroll = true) {
   list.style.paddingTop    = pad + 'px';
   list.style.paddingBottom = pad + 'px';
 
-  list.innerHTML = entries.map(({ song: s, sectionName, altSong, itemIdx }, i) => {
+  list.innerHTML = entries.map((e, i) => {
+    if (e.kind === 'section')
+      return `<div class="play-song play-section-row" data-idx="${i}" onclick="handlePlayClick(event,${i})"><span class="play-section-name">${esc(e.name)}</span></div>`;
+    const { song: s, altSong, itemIdx, num } = e;
     const cur    = i === playIdx;
     const badges = cur ? kchBadges(s) : '';
-    const sectionTag = sectionName ? `<span class="play-section-tag">[${esc(sectionName)}]</span> ` : '';
-    // The section tag and alt line only ever attach to the *current* row -- every .play-song
-    // has a fixed height for the scroll-snap math (PLAY_ITEM_H) to work, so a non-current row
-    // can only grow via its single text line (the tag prepended inline, same line, same
-    // height), never a whole extra line, the way the current row's badges already don't
-    // either until it becomes current.
+    // Every .play-song has a fixed height for the scroll-snap math (PLAY_ITEM_H); only the
+    // current row shows its badges and alt line (they may run past the box, as before).
     const title  = cur
       ? songTitleLink(s, { crdStop: true, ugOnclick: 'playOpenedUG=true' })
       : esc(s.title);
     const titleEl = cur
       ? `<div class="play-title-row">
-          <button class="play-nav-btn" onclick="event.stopPropagation();stepPlay(-1)" title="Previous" ${i===0?'disabled':''}>↑</button>
+          <button class="play-nav-btn" onclick="event.stopPropagation();stepPlay(-1)" title="Previous" ${i===firstSong?'disabled':''}>↑</button>
           <div class="play-title-text">${title}</div>
-          <button class="play-nav-btn" onclick="event.stopPropagation();stepPlay(1)" title="Next" ${i===entries.length-1?'disabled':''}>↓</button>
+          <button class="play-nav-btn" onclick="event.stopPropagation();stepPlay(1)" title="Next" ${i===lastSong?'disabled':''}>↓</button>
         </div>`
-      : `<div class="play-title-text">${sectionTag}${title}</div>`;
-    // Current row only: a standalone badge (not squeezed into the small play-num line) and a
-    // full tap-sized pill for the alt -- the whole pill is clickable (togglePlayAlt), not just
-    // a small icon, so it's a real button at a glance and a real touch target mid-performance.
-    const sectionBadge = (cur && sectionName) ? `<div class="play-section-badge">${esc(sectionName)}</div>` : '';
+      : `<div class="play-title-text">${title}</div>`;
+    // Current row only: a full tap-sized pill for the alt -- the whole pill is clickable
+    // (togglePlayAlt), so it's a real touch target mid-performance.
     const altHtml = (cur && altSong) ? `<div class="play-alt" onclick="event.stopPropagation();togglePlayAlt(${itemIdx})" title="Swap to ${esc(altSong.title)}">
         <span class="play-alt-icon">⇄</span> alt: ${esc(altSong.title)}
       </div>` : '';
     return `<div class="play-song${cur ? ' play-current' : ''}" data-idx="${i}" onclick="handlePlayClick(event,${i})">
-      ${sectionBadge}
-      ${cur ? `<div class="play-num">${i + 1}.</div>` : ''}
+      ${cur ? `<div class="play-num">${num}.</div>` : ''}
       ${titleEl}
       ${altHtml}
       ${cur && badges ? `<div class="kch-wrap">${badges}</div>` : ''}
@@ -5174,13 +5199,14 @@ function renderPlayList(autoScroll = true) {
   }
 }
 
-// Detect centered song after scroll snaps
+// Detect centered song after scroll snaps (a section row snaps on to the nearest song row,
+// in the direction of the scroll)
 (function() {
   const list = document.getElementById('play-list');
 
   function snapIdx() {
     if (!playSetId) return -1;
-    const max = getPlaySongs().length - 1;
+    const max = getPlayEntries().length - 1;
     if (max < 0) return -1;
     return Math.max(0, Math.min(max, Math.round(list.scrollTop / PLAY_ITEM_H)));
   }
@@ -5189,17 +5215,23 @@ function renderPlayList(autoScroll = true) {
   function onScrollLive() {
     if (!playSetId) return;
     const idx = snapIdx(); if (idx < 0 || idx === playIdx) return;
+    const rows = getPlayEntries();
+    if (rows[idx]?.kind !== 'song') return;
     playIdx = idx;
     list.querySelectorAll('.play-song').forEach((el, i) => el.classList.toggle('play-current', i === idx));
-    const len = getPlaySongs().length;
-    if (len) document.getElementById('play-progress').textContent = `${idx + 1} / ${len}`;
+    const total = rows.filter(e => e.kind === 'song').length;
+    if (total) document.getElementById('play-progress').textContent = `${rows[idx].num} / ${total}`;
   }
 
   // After snap settles: full re-render to restore nav buttons, link, badges
   function onSnap() {
     if (!playSetId) return;
     const idx = snapIdx(); if (idx < 0) return;
-    playIdx = idx; renderPlayList(false);
+    const rows = getPlayEntries();
+    if (rows[idx]?.kind === 'song') { playIdx = idx; renderPlayList(false); return; }
+    const j = playSongRow(rows, idx, idx >= playIdx ? 1 : -1);
+    if (j < 0) return;
+    playIdx = j; renderPlayList(true);
   }
 
   list.addEventListener('scroll', onScrollLive);
@@ -5210,7 +5242,9 @@ function renderPlayList(autoScroll = true) {
 
 function handlePlayClick(e, idx) {
   if (e.target.tagName === 'A') return;
-  if (idx !== playIdx) { playIdx = idx; renderPlayList(true); }
+  const rows = getPlayEntries();
+  if (rows[idx]?.kind !== 'song') idx = playSongRow(rows, idx, 1);   // a section: its first song
+  if (idx >= 0 && idx !== playIdx) { playIdx = idx; renderPlayList(true); }
 }
 
 document.addEventListener('visibilitychange', () => {
@@ -5247,6 +5281,15 @@ function normalizeUG(url) {
 function esc(s) {
   return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
 }
+// A string as a JS literal for an inline handler attribute: onclick="f(${jsq(id)})". The browser
+// decodes the attribute's entities before running it, so esc() alone inside '…' is not enough
+// (an id containing ' would break out); JSON.stringify makes a real string literal, esc() keeps
+// the attribute intact. Every value an inline handler takes goes through this (review R#1).
+function jsq(s) { return esc(JSON.stringify(String(s ?? ''))); }
+// Links and images from the data (songs, setlists — written by other people once bandmates push)
+// go into href/src only when they're plain web links or JPEG/PNG data URLs, never javascript:.
+function safeHref(u) { u = String(u || '').trim(); return /^https?:\/\//i.test(u) ? esc(u) : '#'; }
+function safeImg(u) { u = String(u || ''); return /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+\/=]+$/.test(u) ? u : ''; }
 function uid() {
   return crypto?.randomUUID?.() ||
     'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c =>
@@ -5275,6 +5318,8 @@ function getGithubConfig() {
     cfg.branch = DATA_BRANCH;
     localStorage.setItem(GH_CFG_KEY, JSON.stringify(cfg));
   }
+  // The dev copy always reads and writes data-next (pushes, snapshots, Firebase backup), whatever was typed.
+  if (cfg && DATA_NS) cfg.branch = DATA_BRANCH;
   return cfg;
 }
 
@@ -5531,10 +5576,8 @@ async function doPush(cfg) {
 
     toast(wrote ? 'Pushed to GitHub!' : 'Nothing to push: the repo already matches');
     document.getElementById('sync-banner').classList.add('hidden');
-    if (!DATA_NS) {                    // the dev copy leaves the real app's queue and backups alone
-      await liveArchiveFlush();        // any live snapshot still waiting on this iPad
-      fbBackupPush(cfg);               // Firebase backup (signed in only; silent otherwise)
-    }
+    await liveArchiveFlush();          // any live snapshot still waiting on this iPad (dev copy: on data-next)
+    fbBackupPush(cfg);                 // Firebase backup (signed in only; silent otherwise)
   } catch (err) {
     toast('Push failed: ' + err.message, 4000);
   } finally {
@@ -5549,7 +5592,7 @@ async function doPush(cfg) {
 // data branch. One file, overwritten; git history keeps every version. Not committed when
 // nothing changed (git blob SHA compared). The repo is public: names and messages are included,
 // exact request coordinates (loc) are dropped, as in snapshots.
-const FB_BACKUP_NODES = ['info', 'songs', 'poster', 'requests', 'likes', 'visits', 'past', 'pastPoster', 'pastLikes', 'pastNotes', 'notes'];
+const FB_BACKUP_NODES = ['info', 'songs', 'poster', 'requests', 'likes', 'visits', 'liveVisits', 'state', 'past', 'pastPoster', 'pastLikes', 'pastNotes', 'notes'];
 async function fbBackupData() {
   const data = { profile: PROFILE, nodes: {} }, missing = [];
   for (const n of FB_BACKUP_NODES) {
@@ -5659,7 +5702,7 @@ async function doPull(cfg) {
 // ─────────────────────────────────────────
 // App build stamp (Italian time), shown at the bottom of the header ⋯ menu so a reload can be
 // checked against the latest deploy. Bump it in every commit that changes the app.
-const APP_BUILD = '2026-11-30 02:00';
+const APP_BUILD = '2026-11-30 17:40';
 document.getElementById('app-build').textContent = 'Build ' + APP_BUILD;
 
 const UG_TYPES = ['ukulele-chords','bass-tabs','drum-tabs','power-tab','chords','tabs','tab','official','pro'];
@@ -5847,7 +5890,7 @@ function showTagAc(input) {
   tagAcEl.style.top   = (rect.bottom + 4) + 'px';
   tagAcEl.style.width = rect.width + 'px';
   tagAcEl.innerHTML   = matches.slice(0, 8).map(t =>
-    `<div class="tag-ac-item" onmousedown="selectTagAc(event,'${esc(t)}')">${esc(t)}</div>`
+    `<div class="tag-ac-item" onmousedown="selectTagAc(event,${jsq(t)})">${esc(t)}</div>`
   ).join('');
   tagAcEl.style.display = 'block';
 }
@@ -5891,23 +5934,85 @@ document.addEventListener('keydown', e => {
 // reads requests; the database rules (FIREBASE_SETUP.md) enforce that. The gig id is the profile
 // id, so each profile's audience link/QR code never changes and can be printed once.
 const FB_CFG_KEY   = 'rep_firebase';                 // { apiKey, dbUrl, email, refreshToken } — device-local, shared by all profiles
-const LIVE_SET_KEY = 'rep_live_set_' + PROFILE;      // setlist chosen in the Live tab
-const LIVE_VIEW_KEY = 'rep_live_view_' + PROFILE;    // 'tags' (default) or 'titles': what the audience page shows
-const LIVE_GIG_KEY = 'rep_live_gig_' + PROFILE;     // { place, when: 'YYYY-MM-DDTHH:MM' } — gig venue/time shown on the audience page
-const LIVE_IMG_KEY = 'rep_live_img_' + PROFILE;     // gig image (JPEG data URL, resized) shown on the audience page
-const LIVE_ROUND_KEY = 'rep_live_round_' + PROFILE; // request round (ms), new on every Clear requests: published as info.reqRound
-const LIVE_PUB_KEY = 'rep_live_pub_' + PROFILE;      // JSON list of the published song ids, while published
-const LIVE_NOW_KEY = 'rep_live_now_' + PROFILE;      // { on, open, hist: [songId, …] } — Now playing on the audience page
-function liveReqRound() { try { return +localStorage.getItem(LIVE_ROUND_KEY) || 0; } catch { return 0; } }
+const LIVE_SET_KEY = 'rep_live_set_' + PROFILE + DATA_NS;      // setlist chosen in the Live tab
+const LIVE_VIEW_KEY = 'rep_live_view_' + PROFILE + DATA_NS;    // 'tags' (default) or 'titles': what the audience page shows
+const LIVE_GIG_KEY = 'rep_live_gig_' + PROFILE + DATA_NS;     // { place, when: 'YYYY-MM-DDTHH:MM' } — gig venue/time shown on the audience page
+const LIVE_IMG_KEY = 'rep_live_img_' + PROFILE + DATA_NS;     // gig image (JPEG data URL, resized) shown on the audience page
+const LIVE_ROUND_KEY = 'rep_live_round_' + PROFILE + DATA_NS; // request round (ms), new on every Clear requests: published as info.reqRound
+const LIVE_PUB_KEY = 'rep_live_pub_' + PROFILE + DATA_NS;      // JSON list of the published song ids, while published
+const LIVE_NOW_KEY = 'rep_live_now_' + PROFILE + DATA_NS;      // { on, open, hist: [songId, …] } — Now playing on the audience page
+function liveReqRound() { if (liveState) return +liveState.reqRound || 0; try { return +localStorage.getItem(LIVE_ROUND_KEY) || 0; } catch { return 0; } }
 // song id -> how many requests it has right now (any status)
 function liveReqCounts() {
   const out = {};
   liveReqList().forEach(r => { if (r.songId && db.songs.some(s => s.id === r.songId)) out[r.songId] = (out[r.songId] || 0) + 1; });
   return out;
 }
-function liveLikeRound() { try { return +localStorage.getItem(LIVE_LIKE_ROUND_KEY) || 0; } catch { return 0; } }
-const LIVE_LIKE_ROUND_KEY = 'rep_live_like_round_' + PROFILE; // like round (ms), new on every likes reset: published as info.likeRound
-const LIVE_GIG     = PROFILE;
+function liveLikeRound() { if (liveState) return +liveState.likeRound || 0; try { return +localStorage.getItem(LIVE_LIKE_ROUND_KEY) || 0; } catch { return 0; } }
+const LIVE_LIKE_ROUND_KEY = 'rep_live_like_round_' + PROFILE + DATA_NS; // like round (ms), new on every likes reset: published as info.likeRound
+// ── gigs/<band>/state (Phase 2 step 7, review R#3/R#9): owner-only, never touched by Unpublish,
+// Refresh or Pull. { reqRound, likeRound, tally: { likes: {r<round>: {song key: n}}, reqs: {…},
+// phones: {phone id: visits}, base?: {likes: {song key: n}, reqs, visits, phones} } }. The rounds'
+// localStorage keys above are only a cache of it. Round keys get an "r" so Firebase never turns a
+// map into an array; 'backup' (↺ Backup's restored likes) stays as it is. The first load of a band
+// with no state yet moves db.songTally and the cached rounds into it, then drops db.songTally.
+let liveState = null, liveStateP = null;
+function fbObj(x) {   // Firebase returns maps with small integer keys as arrays: always give an object
+  if (Array.isArray(x)) { const o = {}; x.forEach((v, i) => { if (v != null) o[i] = v; }); return o; }
+  return x && typeof x === 'object' ? x : {};
+}
+function tallyKeys(byId) { return Object.fromEntries(Object.entries(byId || {}).filter(([, n]) => +n > 0).map(([id, n]) => [fbKey(id), +n])); }
+function liveStateErrMsg(e) { return /permission/i.test(e?.message || '') ? 'the Firebase rules need the new `state` part — paste the rules from FIREBASE_SETUP.md again' : (e?.message || 'error'); }
+function tallyRoundKey(round) { return round === 'backup' ? 'backup' : 'r' + (+round || 0); }
+function liveStateEnsure(fresh) {
+  if (liveState && !fresh) return Promise.resolve(liveState);
+  if (liveStateP) return liveStateP;
+  liveStateP = (async () => {
+    let st = await fbReq('GET', 'state');
+    if (!st || typeof st !== 'object') st = await liveStateMigrate();
+    liveState = st;
+    try {
+      if (st.reqRound) localStorage.setItem(LIVE_ROUND_KEY, String(st.reqRound));
+      if (st.likeRound) localStorage.setItem(LIVE_LIKE_ROUND_KEY, String(st.likeRound));
+    } catch {}
+    return st;
+  })().finally(() => { liveStateP = null; });
+  return liveStateP;
+}
+// Re-read the state (after a write), re-render what shows totals; errors only toast.
+async function liveStateRefresh() {
+  try { await liveStateEnsure(true); }
+  catch (e) { toast('Couldn\'t read the totals: ' + liveStateErrMsg(e), 4500); return; }
+  if (songsShowLikes) renderSongs();
+  if (document.getElementById('live-visits')) renderLiveVisits();
+}
+async function liveStateMigrate() {
+  const old = db.songTally || {};
+  const rounds = m => Object.fromEntries(Object.entries(m || {}).map(([r, c]) => [tallyRoundKey(r), tallyKeys(c)]).filter(([, c]) => Object.keys(c).length));
+  let rq = 0, lk = 0;
+  try { rq = +localStorage.getItem(LIVE_ROUND_KEY) || 0; lk = +localStorage.getItem(LIVE_LIKE_ROUND_KEY) || 0; } catch {}
+  const tally = { likes: rounds(old.likes), reqs: rounds(old.reqs) };
+  if (old.phones) tally.phones = { ...old.phones };
+  else if (+old.visits) tally.phones = { _older: +old.visits };
+  if (old.base) tally.base = { likes: tallyKeys(old.base.likes), reqs: tallyKeys(old.base.reqs), visits: +old.base.visits || 0, phones: +old.base.phones || 0 };
+  const st = { reqRound: rq || Date.now(), likeRound: lk || Date.now(), tally, migratedAt: Date.now() };
+  await fbReq('PUT', 'state', st);
+  if (db.songTally) { delete db.songTally; save(); }
+  return st;
+}
+// The kept totals in the old songTally shape (song ids, plain round numbers), from liveState.
+function liveTally() {
+  const t = liveState?.tally;
+  if (!t) return {};
+  const idOf = {}; db.songs.forEach(x => { idOf[fbKey(x.id)] = x.id; });
+  const songs = m => { const o = {}; Object.entries(fbObj(m)).forEach(([k, n]) => { if (idOf[k] && +n > 0) o[idOf[k]] = +n; }); return o; };
+  const rounds = m => { const o = {}; Object.entries(fbObj(m)).forEach(([r, c]) => { o[r[0] === 'r' ? r.slice(1) : r] = songs(c); }); return o; };
+  const out = { likes: rounds(t.likes), reqs: rounds(t.reqs) };
+  if (t.phones) out.phones = { ...fbObj(t.phones) };
+  if (t.base) out.base = { likes: songs(t.base.likes), reqs: songs(t.base.reqs), visits: +t.base.visits || 0, phones: +t.base.phones || 0 };
+  return out;
+}
+const LIVE_GIG     = PROFILE + DATA_NS;   // the dev copy uses gigs/<profile>_next, so real audience data is never touched
 const FB_SETUP_URL = 'https://github.com/andreabarsanti-alt/Repertoire/blob/main/FIREBASE_SETUP.md';
 const QR_LIB_URLS  = ['https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js',
                       'https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js'];
@@ -5922,7 +6027,7 @@ let liveShowDone = true, liveEditingSetup = false;   // done requests shown by d
 
 // Venue location: where this iPad was when the live started (or when you tap "Set here"). Kept on
 // this device only, never sent to Firebase; each request's location is compared against it.
-const LIVE_LOC_KEY = 'rep_live_loc_' + PROFILE;     // {lat, lng, acc, at}
+const LIVE_LOC_KEY = 'rep_live_loc_' + PROFILE + DATA_NS;     // {lat, lng, acc, at}
 const LIVE_NEAR_M = 300;                            // base radius counted as "in the audience"
 // Gig place and start time, typed in the Live tab and published to the audience page (info.gigPlace /
 // info.gigAt, ms) so people can see where and when before the show starts.
@@ -6108,7 +6213,7 @@ async function fbReq(method, path, body) {
   const token = await fbToken();
   const opts = { method, cache: 'no-store' };
   if (body !== undefined) { opts.headers = { 'Content-Type': 'application/json' }; opts.body = JSON.stringify(body); }
-  const r = await fetch(`${cfg.dbUrl}/gigs/${encodeURIComponent(LIVE_GIG)}/${path}.json?auth=${encodeURIComponent(token)}`, opts);
+  const r = await fetch(`${cfg.dbUrl}/gigs/${encodeURIComponent(LIVE_GIG)}${path ? '/' + path : ''}.json?auth=${encodeURIComponent(token)}`, opts);
   const j = await r.json().catch(() => null);
   if (!r.ok) throw new Error((j && j.error) || `${method} ${r.status}`);
   return j;
@@ -6249,8 +6354,42 @@ function liveBeep() {
 }
 
 // The audience page's "Requested" board: pending request counts per song, written to info.
+// ── Request summary for the audience (Phase 2 step 11, Andrea 2026-11-29): info/eta = {song key:
+// 'played'|'soon'|'later'} for the songs requested tonight (dismissed requests left out), so a phone
+// can tell its own requests "Già suonata" / "Suoneremo a breve" / "Suoneremo più tardi"; a song
+// with no entry (not in the Live setlist, or free text) reads "Richiesta". The setlist order stays
+// private: only the requested songs' states go out. "Soon" = among the next 5 unplayed songs of the
+// Live setlist counting from the song now playing (the last opened song that's in the setlist,
+// itself included while unplayed), or from the top before any; unplayed songs before it (skipped) get
+// no entry, so they read "Richiesta" — until the song now playing is back before them (Andrea, 2026-11-30).
+let liveEtaLast = null;
+function liveEtaMap() {
+  const played = liveInfo?.played || {};
+  const ids = new Set(liveReqList().filter(r => r.songId && r.status !== 'dismissed').map(r => r.songId));
+  if (!ids.size) return {};
+  const set = liveNoSet() ? [] : liveSetSongs(db.setlists.find(x => x.id === liveSetId())).map(x => x.id);
+  const hist = getLiveNow().hist || [];
+  const curId = liveRec ? hist.find(id => set.includes(id)) : null;
+  const from = curId ? set.indexOf(curId) : 0;
+  const soon = new Set(set.slice(from).filter(id => !played[fbKey(id)]).slice(0, 5));
+  const out = {};
+  ids.forEach(id => {
+    const k = fbKey(id);
+    if (played[k]) out[k] = 'played';
+    else if (soon.has(id)) out[k] = 'soon';
+    else if (set.indexOf(id) >= from) out[k] = 'later';   // a skipped song (before the current one) stays "Richiesta" until we go back to it
+  });
+  return out;
+}
+async function liveSyncEta() {
+  if (!livePublished() || !liveSignedIn()) return;
+  const eta = liveEtaMap(), sig = JSON.stringify(eta);
+  if (sig === liveEtaLast) return;
+  try { await fbReq('PUT', 'info/eta', Object.keys(eta).length ? eta : null); liveEtaLast = sig; } catch {}
+}
 async function liveSyncBoard() {
   if (!livePublished() || !liveSignedIn()) return;
+  liveSyncEta();
   const counts = {};
   liveReqList().forEach(r => { if (r.songId && !r.status) counts[fbKey(r.songId)] = (counts[fbKey(r.songId)] || 0) + 1; });
   const s = JSON.stringify(counts);
@@ -6276,6 +6415,18 @@ function liveChooseSet(id) { localStorage.setItem(LIVE_SET_KEY, id); renderLive(
 function liveAudienceSongs(sl) {
   const out = liveSetSongs(sl), seen = new Set(out.map(s => s.id));
   db.songs.forEach(s => { if (!s.tryOut && !seen.has(s.id)) { seen.add(s.id); out.push(s); } });
+  return out;
+}
+// The Live tab's setlist column as rows (Phase 2 step 9): section headers — empty ones too — and
+// each song once (a repeat is skipped, as in liveSetSongs), in setlist order.
+function liveSetRows(sl) {
+  const seen = new Set(), out = [];
+  (sl?.items || []).forEach(it => {
+    if (it.type === 'section') { out.push({ section: it.name || 'Section' }); return; }
+    if (it.type !== 'song') return;
+    const s = resolveItemSong(it);
+    if (s && !seen.has(s.id)) { seen.add(s.id); out.push({ song: s }); }
+  });
   return out;
 }
 function liveSetSongs(sl) {
@@ -6313,6 +6464,7 @@ async function liveDoSignIn() {
   toast('Signed in to Firebase');
   renderLive();
   if (livePublished()) liveConnect(); else liveFetchInfo();
+  liveStateRefresh();
 }
 function liveSignOut() {
   if (!confirm('Sign out of Firebase on this device? The audience page stays as it is; you will not get requests here until you sign in again.')) return;
@@ -6327,45 +6479,60 @@ async function livePublish() {
   const songs = liveAudienceSongs(sl);
   if (!songs.length) { toast('No songs to publish'); return; }
   const wasPub = livePublished();
-  const payload = songs.map(s => ({
-    id: s.id, k: fbKey(s.id), t: s.title || '',
-    g: (s.tags || '').split(',').map(t => t.trim()).filter(Boolean),
-  }));
+  // Published as a map by song key (review R#8, Phase 2 step 12), so the rules can check that a
+  // request or a like names a song that's really on the page; `o` keeps the order.
+  const payload = Object.fromEntries(songs.map((s, i) => [fbKey(s.id), livePubSong(s, i)]));
   const prof = getProfiles().find(p => p.id === PROFILE);
   let patch;
   try {
     await fbReq('PUT', 'songs', payload);
     patch = { title: prof?.name || PROFILE, view: liveView(), songsV: Date.now(), updatedAt: Date.now(), ...liveGigPatch() };
-    const round = +localStorage.getItem(LIVE_ROUND_KEY) || 0;
+    await liveStateEnsure().catch(() => {});   // the rounds live in gigs/<band>/state
+    const round = liveReqRound();
     if (round) patch.reqRound = round;
-    const likeRound = +localStorage.getItem(LIVE_LIKE_ROUND_KEY) || 0;
+    const likeRound = liveLikeRound();
     if (likeRound) patch.likeRound = likeRound;
     patch.now = liveNowPayload();
-    if (!wasPub || !liveInfo) patch.open = true;
+    if (!wasPub || !liveInfo) patch.open = !!liveRec && !liveInfo?.end;   // requests open only during a live
+    patch.liveRound = liveRec ? liveRec.startedAt : null;                 // phones count live visits while set
     await fbReq('PATCH', 'info', patch);
   } catch (e) { toast('Publish failed: ' + e.message, 4500); return; }
   try { await livePushImg(); }
   catch (e) { toast('Published, but the image failed: ' + e.message + ' — check the Firebase rules (poster)', 6000); }
   setLivePub(songs.map(s => s.id));
+  liveEtaLast = null; liveSyncEta();   // the request summary for this setlist
   liveNowLast = JSON.stringify(patch.now ?? null);
   if (!getVenueLoc()) liveCaptureVenue(false);
-  toast(wasPub ? 'Audience page updated' : `Published "${sl.name}" — requests are open`);
+  toast(wasPub ? 'Audience page updated' : `Published "${sl.name}" — ${liveRec ? 'requests are open' : 'requests open when you ● Start the live'}`);
   if (!wasPub || liveESState !== 'live') liveConnect(); else liveFetchInfo();
 }
 // Audience page layout, picked next to Publish: tag bubbles, or every song title in random order.
-function liveView() { return localStorage.getItem(LIVE_VIEW_KEY) === 'titles' ? 'titles' : 'tags'; }
-async function liveSetView(v) {
-  localStorage.setItem(LIVE_VIEW_KEY, v === 'titles' ? 'titles' : 'tags');
-  if (!livePublished()) return;
-  try { await fbReq('PATCH', 'info', { view: liveView() }); toast(v === 'titles' ? 'Audience page now lists all song titles' : 'Audience page now shows tags'); }
-  catch (e) { toast('Update failed: ' + e.message, 4500); }
-}
+// The audience page always opens on all titles (Andrea, 2026-11-30); people can still switch to tags.
+function liveView() { return 'titles'; }
 async function liveUnpublish() {
   if (!confirm('Take the setlist off the audience page? It will say nothing is on right now. Requests already sent stay here until you clear them.')) return;
   try { await fbReq('DELETE', 'info'); await fbReq('DELETE', 'songs'); await fbReq('DELETE', 'poster').catch(() => {}); }
   catch (e) { toast('Unpublish failed: ' + e.message, 4500); return; }
-  setLivePub(null); liveInfo = null; liveBoardLast = null; liveNowLast = null; liveDisconnect();
+  setLivePub(null); liveInfo = null; liveBoardLast = null; liveNowLast = null; liveEtaLast = null; liveDisconnect();
   renderLive(); toast('Audience page cleared');
+}
+// Audience states (Phase 2 step 8, Andrea 2026-11-29): requests follow the live — ● Start opens them,
+// ■ Stop and 🌙 Fine serata close them, Publish opens them only while a live runs. The Live tab's
+// Requests open switch (liveSetOpen) is the manual override, e.g. closing them for a break.
+// Start/Stop's audience-page writes in one multi-path PATCH: requests open/closed, info.liveRound
+// (phones count a live visit while it's set; Phase 2 step 10) and, on Start, an empty liveVisits.
+async function liveRoundPatch(on) {
+  if (!liveSignedIn()) return;
+  const upd = {};
+  if (on) upd.liveVisits = null;
+  if (livePublished() && liveInfo) Object.assign(upd, { 'info/open': on, 'info/liveRound': on ? liveRec.startedAt : null, 'info/updatedAt': Date.now() });
+  if (!Object.keys(upd).length) return;
+  try {
+    await fbReq('PATCH', '', upd);
+    if (upd['info/open'] !== undefined) { liveInfo.open = on; if (on) liveInfo.liveRound = liveRec.startedAt; else delete liveInfo.liveRound; }
+    if (on) liveLiveVisits = {};
+  } catch (e) { toast('Couldn\'t update the audience page: ' + e.message, 4000); }
+  renderLive();
 }
 async function liveSetOpen(open) {
   try { await fbReq('PATCH', 'info', { open, updatedAt: Date.now() }); }
@@ -6441,11 +6608,11 @@ function renderLivePast() {
     const vis = v ? `👀 ${v.phones} phone${v.phones === 1 ? '' : 's'} · ${v.visits} visit${v.visits === 1 ? '' : 's'}${v.last ? ` · last ${esc(fmt(v.last))}` : ''}` : '';
     const likes = (d.likes || []).length ? `<div class="live-past-sub">❤ Likes</div>` + d.likes.map(l => `<div class="live-past-like"><span>${esc(l.title || 'Unknown song')}</span><span>❤ ${+l.count || 0}</span></div>`).join('') : '';
     const acts = `<div class="live-past-acts">
-      <button class="btn btn-secondary btn-sm" onclick="livePastToSetlist('${esc(path)}')" title="Make a setlist of the songs played, in order">⧉ Save as setlist</button>
-      ${(d.likes || []).some(l => +l.count > 0) ? `<button class="btn btn-secondary btn-sm" onclick="livePastLoadLikes('${esc(path)}')" title="Bring the live likes up to this snapshot's counts">❤ Load likes</button>` : ''}
-      ${(d.requests || []).length ? `<button class="btn btn-secondary btn-sm" onclick="livePastLoadReqs('${esc(path)}')" title="Add this snapshot's requests to the Requests tab">🙋 Load requests</button>` : ''}
-      <button class="btn btn-secondary btn-sm" onclick="livePastPdf('${esc(path)}')" title="A PDF of this snapshot to share with the band">⎙ PDF</button>
-      <button class="btn btn-danger btn-sm" onclick="livePastDelete('${esc(path)}')" title="Delete this snapshot">🗑 Delete</button></div>`;
+      <button class="btn btn-secondary btn-sm" onclick="livePastToSetlist(${jsq(path)})" title="Make a setlist of the songs played, in order">⧉ Save as setlist</button>
+      ${(d.likes || []).some(l => +l.count > 0) ? `<button class="btn btn-secondary btn-sm" onclick="livePastLoadLikes(${jsq(path)})" title="Bring the live likes up to this snapshot's counts">❤ Load likes</button>` : ''}
+      ${(d.requests || []).length ? `<button class="btn btn-secondary btn-sm" onclick="livePastLoadReqs(${jsq(path)})" title="Add this snapshot's requests to the Requests tab">🙋 Load requests</button>` : ''}
+      <button class="btn btn-secondary btn-sm" onclick="livePastPdf(${jsq(path)})" title="A PDF of this snapshot to share with the band">⎙ PDF</button>
+      <button class="btn btn-danger btn-sm" onclick="livePastDelete(${jsq(path)})" title="Delete this snapshot">🗑 Delete</button></div>`;
     return `<div class="live-past-body">${acts}${[head, now, vis].filter(Boolean).map(x => `<div class="live-past-head">${x}</div>`).join('')}
       ${likes}${(au.played || []).length ? `<div class="live-past-sub">🎶 Played (Now playing history)</div><div class="live-past-set">${au.played.map((e, i) => `<div>${i + 1}. ${esc(e.title || 'Unknown song')} <span class="live-past-meta">${esc(e.at ? new Date(e.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '')}</span></div>`).join('')}</div>` : ''}${d.likes ? `<div class="live-past-sub">Requests</div>` : ''}
       ${(d.requests || []).map(r => `<div class="live-past-req${r.status && r.status !== 'pending' ? ' done' : ''}">
@@ -6461,7 +6628,7 @@ function renderLivePast() {
   el.innerHTML = (livePastErr ? `<div class="live-err">Couldn't list the archive: ${esc(livePastErr)}</div>` : '') +
     (livePastFiles === null ? '<div class="empty" style="padding:20px">Loading…</div>' : '') +
     (all.map(a => `<div class="live-past">
-      <button class="live-past-row" onclick="livePastToggle('${esc(a.path)}')">
+      <button class="live-past-row" onclick="livePastToggle(${jsq(a.path)})">
         <span>${livePastOpenFile === a.path ? '▾' : '▸'} ${esc(nameDate(a.path))}${(() => { const pl = a.data?.audience?.gig?.place || a.data?.gig?.place; return pl ? ` <span class="live-past-place">· ${esc(pl)}</span>` : ''; })()}</span>
         <span class="live-past-meta">${a.data && !a.data.error ? (() => { const n = (a.data.requests || []).length, l = (a.data.likes || []).reduce((x, y) => x + (+y.count || 0), 0), v = a.data.audience?.visits;
           return [`${n} request${n === 1 ? '' : 's'}`, a.data.likes && `❤ ${l}`, v && `👀 ${v.phones}`].filter(Boolean).join(' · '); })() : ''}${a.local ? ' · not pushed yet' : ''}</span>
@@ -6677,7 +6844,7 @@ function buildSnapshotPdf(d, title, place) {
 // Nothing else saves one. The repo is public, so exact phone positions and phone ids are left out
 // (only the location verdict and visit totals). Without a saved token (or if the push fails) the
 // snapshot waits in rep_req_archive_<profile> and goes up with the next snapshot or ⬆ Push.
-const LIVE_ARCHIVE_KEY = 'rep_req_archive_' + PROFILE;
+const LIVE_ARCHIVE_KEY = 'rep_req_archive_' + PROFILE + DATA_NS;
 function liveArchiveQueue() { try { return JSON.parse(localStorage.getItem(LIVE_ARCHIVE_KEY) || '[]') || []; } catch { return []; } }
 function liveArchiveSave(q) { try { if (q.length) localStorage.setItem(LIVE_ARCHIVE_KEY, JSON.stringify(q)); else localStorage.removeItem(LIVE_ARCHIVE_KEY); } catch {} }
 function liveSnapshotData() {
@@ -6688,7 +6855,7 @@ function liveSnapshotData() {
   const plain = h => h.replace(/<[^>]*>/g, '').trim();
   const title = id => db.songs.find(x => x.id === id)?.title || '';
   const { cur, prevs } = liveNowSongs();
-  const st = liveVisits ? liveVisitStats() : null;
+  const st = liveVisits ? liveVisitStats(liveLiveVisits) : null;   // this live's visits (step 10)
   const likes = liveLikeCounts();
   return {
     file: `live_snapshots/${PROFILE}/${stamp}.json`,
@@ -6766,18 +6933,26 @@ async function liveClearRequests() {
   if (!confirm('Clear all requests and the played list? Do this before each gig — the audience page\'s Played and Requested marks are emptied too. Likes stay (❤ Likes → Reset clears them).')) return;
   // A new request round makes audience phones forget their "L'hai chiesta tu" marks. Likes are
   // left alone (Andrea, 2026-11-26: they used to be cleared too) — ❤ Likes → Reset clears them.
-  // Keep this round's request counts for the Songs tab totals (fresh copy first).
-  try { liveReqs = (await fbReq('GET', 'requests')) || {}; } catch {}
-  const oldRound = liveReqRound(), kept = liveReqCounts();
-  const round = Date.now();
-  try {
-    await fbReq('DELETE', 'requests');
-    songTallyKeep('reqs', oldRound, kept);
-    localStorage.setItem(LIVE_ROUND_KEY, String(round));
-    if (livePublished()) await fbReq('PATCH', 'info', { played: null, requested: null, reqRound: round });
-  } catch (e) { toast('Clear failed: ' + e.message, 4500); return; }
-  liveReqs = {}; liveSeen = new Set(); liveFresh.clear(); liveBoardLast = '{}';
-  if (liveInfo) { delete liveInfo.played; delete liveInfo.requested; }
+  // R#2: work from a fresh read (abort if it fails) and delete only the requests read, so one sent
+  // meanwhile survives; R#3/R#9: the retired round's counts and the new round go into
+  // gigs/<band>/state in the same atomic write.
+  let read;
+  try { await liveStateEnsure(true); read = fbObj(await fbReq('GET', 'requests')); }
+  catch (e) { toast('Clear cancelled — couldn\'t read the requests: ' + liveStateErrMsg(e), 4500); return; }
+  const oldRound = liveReqRound(), round = Date.now(), counts = {}, upd = {};
+  Object.entries(read).forEach(([id, r]) => {
+    upd['requests/' + id] = null;
+    if (r && r.songId && db.songs.some(s => s.id === r.songId)) { const k = fbKey(r.songId); counts[k] = (counts[k] || 0) + 1; }
+  });
+  if (Object.keys(counts).length) upd['state/tally/reqs/' + tallyRoundKey(oldRound)] = counts;
+  upd['state/reqRound'] = round;
+  if (livePublished()) Object.assign(upd, { 'info/played': null, 'info/requested': null, 'info/reqRound': round });
+  try { await fbReq('PATCH', '', upd); }
+  catch (e) { toast('Clear failed: ' + e.message, 4500); return; }
+  Object.keys(read).forEach(id => { delete liveReqs[id]; liveSeen?.delete(id); liveFresh.delete(id); });
+  liveBoardLast = null; liveSyncBoard();   // requests sent meanwhile keep their Requested marks
+  if (liveInfo) { delete liveInfo.played; delete liveInfo.requested; if (livePublished()) liveInfo.reqRound = round; }
+  await liveStateRefresh();
   renderLiveBadge(); renderLive(); toast('Requests cleared');
 }
 
@@ -6785,10 +6960,11 @@ async function liveClearRequests() {
 // pending request for it.
 // A song played while published but not on the audience page (added to the songs after Publish,
 // or a ❓ Not ready one): append it to the published songs so the audience sees it played.
+function livePubSong(s, o) { return { id: s.id, k: fbKey(s.id), t: s.title || '', g: (s.tags || '').split(',').map(t => t.trim()).filter(Boolean), o }; }
 async function liveEnsurePublished(songId) {
   const ids = livePubIds(), s = db.songs.find(x => x.id === songId);
   if (!ids || ids.includes(songId) || !s) return;
-  await fbReq('PUT', 'songs/' + ids.length, { id: s.id, k: fbKey(s.id), t: s.title || '', g: (s.tags || '').split(',').map(t => t.trim()).filter(Boolean) });
+  await fbReq('PUT', 'songs/' + fbKey(s.id), livePubSong(s, ids.length));
   await fbReq('PATCH', 'info', { songsV: Date.now() });
   setLivePub([...ids, songId]);
 }
@@ -6804,7 +6980,7 @@ async function liveSetPlayed(songId, on) {
     const pend = liveReqList().filter(r => r.songId === songId && !r.status);
     if (pend.length) await fbReq('PATCH', 'requests', Object.fromEntries(pend.map(r => [`${r.id}/status`, 'played'])));
   }
-  liveEndRefresh();
+  liveEndRefresh(); liveSyncEta();
   renderLiveLists();
 }
 async function liveToggleSongPlayed(songId) {
@@ -6873,7 +7049,7 @@ function liveAutoPlayed(id) {
   if (!liveSignedIn()) return;
   const ids = livePubIds();   // published songs; one missing (new since Publish) is added by liveSetPlayed
   if (!ids || liveInfo?.played?.[fbKey(id)] || !db.songs.some(s => s.id === id)) return;
-  liveSetPlayed(id, true).catch(() => {});
+  liveSetPlayed(id, true).catch(e => toast('Couldn\'t mark it played: ' + e.message, 4500));
 }
 
 // ── 🌙 Fine serata (Andrea, 2026-11-28): info.end = { at, songs: [{id, k, t}], pastId? } ──
@@ -6903,7 +7079,7 @@ async function liveSongDeleted(id) {
     const ids = livePubIds();
     if (ids.includes(id)) {
       const keep = ids.filter(x => x !== id).map(x => db.songs.find(s => s.id === x)).filter(Boolean);
-      await fbReq('PUT', 'songs', keep.map(s => ({ id: s.id, k: fbKey(s.id), t: s.title || '', g: (s.tags || '').split(',').map(t => t.trim()).filter(Boolean) })));
+      await fbReq('DELETE', 'songs/' + k);
       await fbReq('PATCH', 'info', { songsV: Date.now() });
       setLivePub(keep.map(s => s.id));
     }
@@ -6925,9 +7101,11 @@ async function liveSetEnd(on, quiet) {
     const songs = liveEndSongs();
     end = { at: Date.now(), songs: songs.map(s => ({ id: s.id, k: fbKey(s.id), t: s.title || '' })) };
   }
-  try { await fbReq('PUT', 'info/end', end); }
+  // On: requests close. Off: they're open again only while a live runs.
+  const open = on ? false : !!liveRec;
+  try { await fbReq('PATCH', 'info', { end, open, updatedAt: Date.now() }); }
   catch (e) { if (!quiet) toast('Failed: ' + e.message, 4500); return; }
-  if (liveInfo) { if (end) liveInfo.end = end; else delete liveInfo.end; }
+  if (liveInfo) { if (end) liveInfo.end = end; else delete liveInfo.end; liveInfo.open = open; }
   renderLive();
   if (!quiet) toast(on ? `🌙 Fine serata on — ${end.songs.length} song${end.songs.length === 1 ? '' : 's'} listed for hearts` : 'Fine serata off — the normal audience page is back');
 }
@@ -6947,9 +7125,10 @@ function getLiveNow() {
 function saveLiveNow(v) { localStorage.setItem(LIVE_NOW_KEY, JSON.stringify({ open: v.open, hist: v.hist, log: v.log || [] })); }
 function liveNowSongs() {
   const v = getLiveNow(), song = id => db.songs.find(s => s.id === id) || null;
-  // At most three songs in all (Andrea): the open one plus the two before it, or the last three.
-  const list = v.hist.map(song).filter(Boolean).slice(0, 3);
-  return v.open && list.length && list[0].id === v.hist[0] ? { cur: list[0], prevs: list.slice(1) } : { cur: null, prevs: list };
+  // The open one plus the three before it ("Prima", then two under "Prima ancora" — Andrea,
+  // 2026-11-30), or the last three once it's closed.
+  const list = v.hist.map(song).filter(Boolean).slice(0, 4);
+  return v.open && list.length && list[0].id === v.hist[0] ? { cur: list[0], prevs: list.slice(1) } : { cur: null, prevs: list.slice(0, 3) };
 }
 // What goes to info/now: null when stopped or empty, so the audience card disappears.
 function liveNowPayload() {
@@ -6962,18 +7141,21 @@ function liveNowPayload() {
 let liveNowLast = null;
 async function liveNowPush() {
   renderLiveNow();
-  if (!liveSignedIn() || !livePublished()) return;
+  if (!liveSignedIn()) { if (liveRec) toast('Now playing not sent: signed out of Firebase (Live tab)', 4000); return; }
+  if (!livePublished()) return;
   const now = liveNowPayload();
   const sig = JSON.stringify(now && { cur: now.cur, prevs: now.prevs });
   if (sig === liveNowLast) return;
-  try { await fbReq('PUT', 'info/now', now); liveNowLast = sig; if (liveInfo) liveInfo.now = now; } catch {}
+  try { await fbReq('PUT', 'info/now', now); liveNowLast = sig; if (liveInfo) liveInfo.now = now; }
+  catch (e) { toast('Now playing not sent: ' + e.message, 4500); }
 }
 function liveNowOpen(id) {
   const v = getLiveNow();
-  v.hist = [id, ...v.hist.filter(x => x !== id)].slice(0, 3);
+  v.hist = [id, ...v.hist.filter(x => x !== id)].slice(0, 4);
   v.open = true;
   if (v.log[v.log.length - 1]?.id !== id) v.log.push({ id, at: Date.now() });   // not a re-open of the same song
-  saveLiveNow(v); liveNowPush();
+  saveLiveNow(v); liveNowPush(); liveSyncEta();
+  if (liveSignedIn() && livePublished()) liveEnsurePublished(id).catch(() => {});   // its ❤ needs it on the page (R#8)
 }
 function liveNowClose(id) {
   const v = getLiveNow();
@@ -7051,17 +7233,26 @@ function renderLiveLikes() {
 }
 async function liveResetLikes() {
   if (!confirm('Reset all likes to zero? The hearts on the audience phones are emptied too.')) return;
-  // Keep this round's like counts for the Songs tab totals (fresh copy first).
-  await liveLoadLikes();
-  const oldRound = liveLikeRound(), kept = liveLikeCounts();
-  const round = Date.now();
-  try {
-    await fbReq('DELETE', 'likes');
-    songTallyKeep('likes', oldRound, kept);
-    localStorage.setItem(LIVE_LIKE_ROUND_KEY, String(round));
-    if (livePublished()) await fbReq('PATCH', 'info', { likeRound: round });
-  } catch (e) { toast('Reset failed: ' + e.message, 4500); return; }
-  liveLikes = {}; liveLikesErr = ''; renderLiveLikes(); renderLiveLists(); if (songsShowLikes) renderSongs(); toast('Likes reset');
+  // R#2: work from a fresh read (abort if it fails) and remove only the hearts read, so one sent
+  // meanwhile survives; R#3/R#9: the retired round's counts and the new round go into
+  // gigs/<band>/state in the same atomic write.
+  let read;
+  try { await liveStateEnsure(true); read = fbObj(await fbReq('GET', 'likes')); }
+  catch (e) { toast('Reset cancelled — couldn\'t read the likes: ' + liveStateErrMsg(e), 4500); return; }
+  const oldRound = liveLikeRound(), round = Date.now(), counts = {}, upd = {};
+  Object.entries(read).forEach(([k, v]) => {
+    const phones = Object.keys(fbObj(v));
+    if (db.songs.some(s => fbKey(s.id) === k) && phones.length) counts[k] = phones.length;
+    if (phones.length) phones.forEach(ph => { upd[`likes/${k}/${ph}`] = null; }); else upd['likes/' + k] = null;
+  });
+  if (Object.keys(counts).length) upd['state/tally/likes/' + tallyRoundKey(oldRound)] = counts;
+  upd['state/likeRound'] = round;
+  if (livePublished()) upd['info/likeRound'] = round;
+  try { await fbReq('PATCH', '', upd); }
+  catch (e) { toast('Reset failed: ' + e.message, 4500); return; }
+  if (liveInfo && livePublished()) liveInfo.likeRound = round;
+  await liveStateRefresh();
+  await liveLoadLikes(); toast('Likes reset');
 }
 
 // ── Past gigs on the audience page (Andrea, 2026-11-27) ──
@@ -7288,8 +7479,10 @@ function renderPgTab() {
       <button class="btn btn-primary btn-sm" onclick="livePgEditOpen(null)" title="Make a past gig from a setlist (its songs, name and image), and add likes, requests and comments from a 📸 snapshot or the live">+ New past gig</button>
       <span class="live-status">✎ on a gig edits it — setlist, name, date, or add likes, requests and comments from a snapshot or tonight</span>
     </div>
+    <div class="live-venue live-visits" id="pg-visits"></div>
     <div class="pg-list"><div style="margin:4px 0 8px;font-weight:600">🗂 On the audience page <span class="live-box-sum" id="live-pg-sum"></span></div><div id="live-pg"></div></div>`;
-  renderLivePg();
+  renderLivePg(); renderPgVisits();
+  if (Date.now() - liveVisitsAt > LIVE_VISITS_MS) liveLoadVisits();
   if (Date.now() - livePgAt > LIVE_PAST_MS) livePgLoad();
   if (livePastFiles === null && !livePastFetching) { livePastFetching = true; livePastFetchList().finally(() => { livePastFetching = false; }); }
 }
@@ -7350,10 +7543,10 @@ function renderLivePg() {
       return `<details class="live-pg-row" data-id="${esc(id)}" ${livePgOpen.has(id) ? 'open' : ''} ontoggle="livePgToggle(this)">
         <summary><span class="live-pg-t">${g.name ? `<b>${esc(g.name)}</b> · ` : ''}<b>${esc(livePgDateLabel(g.at))}</b>
           <small>${(() => { const a = g.setlist && db.setlists.find(x => x.id === g.setlist); return !a ? '⚠ no setlist (✎ to attach one) · ' : `🔗 ${esc(a.name)} · ` + (g.setSig && livePgSetSig(a, g.nameAuto, g.setImg) !== g.setSig ? '<span style="color:var(--warn,#e0a040)">⚠ setlist changed — ↻ Re-upload</span> · ' : ''); })()}${g.kind === 'showcase' ? 'Showcase · ' : ''}${g.hideSongs ? 'songs hidden' : songs.length + ' songs'}${total ? ` · ❤ ${total}` : ''}${rq ? ` · 🙋 ${rq}` : ''}${nl.length ? ` · 💬 ${nl.length}` : ''}</small></span>
-          <span style="display:flex;gap:4px">${g.setlist && db.setlists.some(x => x.id === g.setlist) ? `<button class="btn btn-secondary btn-sm" onclick="event.preventDefault();livePgReupload('${esc(id)}')" title="Take the songs again from its setlist">↻ Re-upload</button>` : ''}<button class="btn btn-secondary btn-sm btn-icon" onclick="event.preventDefault();livePgEditOpen('${esc(id)}')" title="Edit this past gig">✎</button>
-          <button class="btn btn-secondary btn-sm btn-icon" onclick="event.preventDefault();livePgDelete('${esc(id)}')" title="Remove from the audience page">✕</button></span></summary>
+          <span style="display:flex;gap:4px">${g.setlist && db.setlists.some(x => x.id === g.setlist) ? `<button class="btn btn-secondary btn-sm" onclick="event.preventDefault();livePgReupload(${jsq(id)})" title="Take the songs again from its setlist">↻ Re-upload</button>` : ''}<button class="btn btn-secondary btn-sm btn-icon" onclick="event.preventDefault();livePgEditOpen(${jsq(id)})" title="Edit this past gig">✎</button>
+          <button class="btn btn-secondary btn-sm btn-icon" onclick="event.preventDefault();livePgDelete(${jsq(id)})" title="Remove from the audience page">✕</button></span></summary>
         ${nl.map(([nid, n]) => `<div class="live-like-row"><span>💬 ${esc(n.text)}<span class="live-req-time">${esc(n.name || 'Anonymous')}${n.at ? ' · ' + new Date(n.at).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : ''}</span></span>
-          <button class="btn btn-secondary btn-sm btn-icon" onclick="livePgDeleteNote('${esc(id)}', '${esc(nid)}')" title="Delete this comment">🗑</button></div>`).join('')}
+          <button class="btn btn-secondary btn-sm btn-icon" onclick="livePgDeleteNote(${jsq(id)}, ${jsq(nid)})" title="Delete this comment">🗑</button></div>`).join('')}
         ${lc.map(x => `<div class="live-like-row"><span>${esc(x.t)}</span><span class="live-likes">${[x.n && '❤ ' + x.n, x.q && '🙋 ' + x.q].filter(Boolean).join(' · ')}</span></div>`).join('')}
         ${!nl.length && !lc.length ? '<div class="live-like-row"><span>No likes or comments yet</span></div>' : ''}
       </details>`;
@@ -7366,7 +7559,7 @@ function renderLivePg() {
     : gen.length ? `<details class="live-pg-row" data-id="_general" ${livePgOpen.has('_general') ? 'open' : ''} ontoggle="livePgToggle(this)">
       <summary><span class="live-pg-t"><b>💬 General comments</b> <small>${gen.length} · sent while nothing was published</small></span></summary>
       ${gen.map(([nid, n]) => `<div class="live-like-row"><span>💬 ${esc(n.text)}<span class="live-req-time">${esc(n.name || 'Anonymous')}${n.at ? ' · ' + new Date(n.at).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : ''}</span></span>
-        <button class="btn btn-secondary btn-sm btn-icon" onclick="livePgDeleteGeneral('${esc(nid)}')" title="Delete this comment">🗑</button></div>`).join('')}
+        <button class="btn btn-secondary btn-sm btn-icon" onclick="livePgDeleteGeneral(${jsq(nid)})" title="Delete this comment">🗑</button></div>`).join('')}
     </details>` : '';
   if (sumEl && gen.length) sumEl.textContent = (sum ? sum + ' ' : '') + `· 💬 ${gen.length}`;
   el.innerHTML = `<div class="live-venue live-visits"><span>${head}</span><span class="live-visits-btns">
@@ -7405,12 +7598,13 @@ const LIVE_SHORT_DEFAULT_DB = 'two-of-us-live';
 const LIVE_TINY_LINKS = { two_of_us: 'https://tinyurl.com/4cys25ft', loose_ends: 'https://tinyurl.com/2sxrpnx9' };
 // Device-local, per profile: the link typed in the Show big popup. Unset = the default above;
 // saved empty = the real link (no TinyURL).
-const LIVE_LINK_KEY = 'rep_live_link_' + PROFILE;
+const LIVE_LINK_KEY = 'rep_live_link_' + PROFILE + DATA_NS;
 function liveLinkSaved() { try { return localStorage.getItem(LIVE_LINK_KEY); } catch { return null; } }
 function liveRealUrl() { return liveShortUrl() || liveAudienceUrl(); }
 // What the QR code, link, Copy link and print use: the saved link, else this profile's TinyURL,
 // else the r/ short link, else the full one.
 function liveShareUrl() {
+  if (DATA_NS) return liveAudienceUrl();   // dev copy: its own request.html under dev/, never the real links
   const saved = liveLinkSaved();
   if (saved !== null) return saved.trim() || liveRealUrl();
   return LIVE_TINY_LINKS[LIVE_GIG] || liveRealUrl();
@@ -7602,6 +7796,65 @@ function buildQrCardsPdf(n, url, name, ig) {
   doc.setTextColor(0);
   return doc;
 }
+// ── 👫 Friends links (Phase 2 step 12, Andrea 2026-11-29): shared links the lead hands out (a
+// WhatsApp group, a month…); anyone who opens the audience page through one counts as a friend and
+// their requests carry fk = the link's key, shown 👫 here. Keys are random and stored owner-only at
+// gigs/<band>/friends/<key> = {label, at}; the rules accept fk only while that key exists, so the
+// mark can't be forged, and ✕ removing a link stops it marking anyone.
+let liveFriends = null, liveFriendsErr = '';
+async function liveLoadFriends() {
+  if (!liveSignedIn()) return;
+  try { liveFriends = fbObj(await fbReq('GET', 'friends')); liveFriendsErr = ''; }
+  catch (e) { liveFriendsErr = /permission/i.test(e.message) ? 'rules' : 'error'; }
+  renderLiveFriends(); renderLiveLists();
+}
+function liveFriendUrl(key) { return liveRealUrl() + '#f=' + key; }
+function liveIsFriend(r) { return !!(r.fk && liveFriends && liveFriends[r.fk]); }
+function renderLiveFriends() {
+  const el = document.getElementById('live-friends');
+  if (!el) return;
+  const sum = document.getElementById('live-friends-sum');
+  const list = Object.entries(liveFriends || {}).filter(([, v]) => v && typeof v === 'object').sort(([, a], [, b]) => (a.at || 0) - (b.at || 0));
+  if (sum) sum.textContent = list.length ? `· ${list.length}` : '';
+  const head = liveFriendsErr === 'rules' ? 'Friends links need the new Firebase rules (paste them again)'
+    : liveFriendsErr ? 'Couldn\'t load the friends links' : liveFriends === null ? 'Loading…'
+    : list.length ? 'Requests from people who opened one of these links show 👫' : 'No friends links yet';
+  el.innerHTML = `<div class="live-venue"><span>${head}</span><span class="live-visits-btns">
+      <button class="btn btn-secondary btn-sm" onclick="liveFriendAdd()" title="Make a new link to share with friends">+ New link</button></span></div>`
+    + list.map(([k, v]) => `<div class="live-friend">
+      <span class="live-friend-l">👫 ${esc(v.label || 'Friends link')}<small>${esc(liveFriendUrl(k))}</small></span>
+      <button class="btn btn-secondary btn-sm" onclick="liveFriendCopy(${jsq(k)})">Copy</button>
+      <button class="btn btn-secondary btn-sm" onclick="liveFriendQr(${jsq(k)})">QR</button>
+      <button class="btn btn-secondary btn-sm btn-icon" onclick="liveFriendRemove(${jsq(k)})" title="Remove this link: it stops marking people as friends">✕</button></div>`).join('');
+}
+async function liveFriendAdd() {
+  const label = (prompt('A name for this link (e.g. WhatsApp group, December) — optional:') ?? null);
+  if (label === null) return;
+  const b = crypto.getRandomValues(new Uint8Array(16));
+  const key = btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  try { await fbReq('PUT', 'friends/' + key, { label: label.trim().slice(0, 60), at: Date.now() }); }
+  catch (e) { toast('Couldn\'t add the link: ' + (/permission/i.test(e.message) ? 'paste the new Firebase rules' : e.message), 4500); return; }
+  await liveLoadFriends(); toast('Friends link added');
+}
+async function liveFriendRemove(key) {
+  const v = liveFriends?.[key];
+  if (!confirm(`Remove the friends link "${v?.label || 'Friends link'}"? People who use it will no longer be marked as friends.`)) return;
+  try { await fbReq('DELETE', 'friends/' + key); }
+  catch (e) { toast('Remove failed: ' + e.message, 4500); return; }
+  await liveLoadFriends(); toast('Friends link removed');
+}
+function liveFriendCopy(key) {
+  const url = liveFriendUrl(key);
+  (navigator.clipboard?.writeText(url) || Promise.reject()).then(() => toast('Link copied'), () => prompt('Friends link:', url));
+}
+function liveFriendQr(key) {
+  const url = liveFriendUrl(key);
+  document.getElementById('fqm-title').textContent = '👫 ' + (liveFriends?.[key]?.label || 'Friends link');
+  document.getElementById('fqm-url').textContent = url;
+  const q = document.getElementById('fqm-qr'); q.textContent = 'Loading QR code…';
+  openModal('friend-qr-modal');
+  loadQrLib().then(() => { q.innerHTML = qrSvg(url); }).catch(() => { q.textContent = 'QR code unavailable — use Copy'; });
+}
 function liveCopyLink() {
   const url = liveShareUrl();
   (navigator.clipboard?.writeText(url) || Promise.reject()).then(() => toast('Link copied'), () => prompt('Audience link:', url));
@@ -7693,12 +7946,9 @@ function renderLive() {
       <button class="btn btn-secondary btn-sm live-bar-toggle" onclick="liveToggleBar()" title="Show or hide these controls">${liveBarCollapsed() ? '▸ Controls' : '▾'}</button>
       <span class="live-grp"><span class="live-grp-l">Play</span>${livePlayBar()}</span>
       <span class="live-grp"><span class="live-grp-l">Audience page</span>
-        <select class="profile-select" id="live-view-select" onchange="liveSetView(this.value)" title="What the audience page shows">
-          <option value="tags" ${liveView() === 'tags' ? 'selected' : ''}>Show: tags</option>
-          <option value="titles" ${liveView() === 'titles' ? 'selected' : ''}>Show: all titles</option>
-        </select>
         <button class="btn btn-primary btn-sm" onclick="livePublish()" ${setId || liveNoSet() ? '' : 'disabled'}>${pub ? '↻ Update' : '📣 Publish'}</button>
         ${pub ? `<button class="btn btn-${liveInfo?.end ? 'primary' : 'secondary'} btn-sm" onclick="liveSetEnd(${!liveInfo?.end})" title="${liveInfo?.end ? 'Fine serata is on: the audience page thanks people and lists tonight\'s songs. Tap to show the normal page again' : 'End of the night: the audience page says È tutto per stasera, grazie! and lists tonight\'s played songs to heart and comment on (requests and Now playing hidden). Nothing is cleared'}">🌙 Fine serata${liveInfo?.end ? ': on' : ''}</button>` : ''}
+        ${pub ? `<label class="tune-toggle" title="Requests open by themselves on ● Start and close on ■ Stop and 🌙 Fine serata; this switch overrides that, e.g. for a break"><input type="checkbox" ${open ? 'checked' : ''} onchange="liveSetOpen(this.checked)"> Requests open</label>` : ''}
         ${pub ? `<button class="btn btn-secondary btn-sm" onclick="liveUnpublish()">Unpublish</button>` : ''}
         <span class="live-status" id="live-status"></span></span>
       <span class="live-grp"><span class="live-grp-l">Archive</span>
@@ -7710,12 +7960,13 @@ function renderLive() {
     </div>
     <div class="live-cols">
       <section class="live-col">
+        ${liveBox('now', '● Start live <span class="live-box-sum" id="live-now-sum"></span>', '<div class="live-venue live-visits" id="live-now"></div>')}
         ${liveBox('gig', '🎤 Gig &amp; venue', `
         <div class="live-gig" title="Shown at the top of the audience page">
           <input class="fi" id="live-gig-place" placeholder="Place (e.g. Bar Centrale, Lucca)" maxlength="120" value="${esc(getLiveGig().place || '')}" oninput="liveSetGig()">
           <input class="fi" id="live-gig-when" type="datetime-local" value="${esc(getLiveGig().when || '')}" onchange="liveSetGig()">
           <span class="live-gig-img">
-            ${getLiveImg() ? `<img src="${getLiveImg()}" alt="Gig image">` : ''}
+            ${safeImg(getLiveImg()) ? `<img src="${safeImg(getLiveImg())}" alt="Gig image">` : ''}
             <label class="btn btn-secondary btn-sm">🖼 ${getLiveImg() ? 'Change image' : 'Add image'}<input type="file" accept="image/*" hidden onchange="livePickImg(this)"></label>
             ${getLiveImg() ? `<button class="btn btn-secondary btn-sm btn-icon" onclick="liveRemoveImg()" title="Remove the image">✕</button>` : ''}
           </span>
@@ -7735,7 +7986,7 @@ function renderLive() {
           </div>
         </div>` : ''}
         <div class="live-venue live-visits" id="live-visits"></div>`)}
-        ${liveBox('now', '🎶 Now playing <span class="live-box-sum" id="live-now-sum"></span>', '<div class="live-venue live-visits" id="live-now"></div>')}
+        ${liveBox('friends', '👫 Friends links <span class="live-box-sum" id="live-friends-sum"></span>', '<div id="live-friends"></div>', false)}
         ${liveBox('likes', '❤ Likes <span class="live-box-sum" id="live-likes-sum"></span>', '<div id="live-likes"></div>', false)}
       </section>
       <section class="live-col">
@@ -7755,17 +8006,22 @@ function renderLive() {
 // ── Audience page visits: gigs/<profile>/visits/<phone id> = { first, last, n } (written by request.html) ──
 const LIVE_VISITS_MS = 60000;
 let liveVisits = null, liveVisitsAt = 0, liveVisitsErr = '', liveVisitsBusy = false;
+let liveLiveVisits = null;      // gigs/<band>/liveVisits: this live's visits (● Start empties it; Phase 2 step 10)
 async function liveLoadVisits() {
   if (liveVisitsBusy || !liveSignedIn()) return;
   liveVisitsBusy = true; liveVisitsAt = Date.now();
-  try { liveVisits = (await fbReq('GET', 'visits')) || {}; liveVisitsErr = ''; }
+  try {
+    const [all, cur] = await Promise.all([fbReq('GET', 'visits'), fbReq('GET', 'liveVisits').catch(() => null)]);
+    liveVisits = all || {}; liveLiveVisits = cur || {}; liveVisitsErr = '';
+  }
   catch (e) { liveVisitsErr = /permission/i.test(e.message) ? 'rules' : 'error'; }
   liveVisitsBusy = false;
-  renderLiveVisits();
-  liveLoadLikes();                     // like counts refresh on the same schedule
+  renderLiveVisits(); renderPgVisits();
+  liveLoadLikes();                     // like counts and friends links refresh on the same schedule
+  liveLoadFriends();
 }
-function liveVisitStats() {
-  const list = Object.values(liveVisits || {}).filter(v => v && typeof v === 'object');
+function liveVisitStats(node = liveVisits) {
+  const list = Object.values(fbObj(node)).filter(v => v && typeof v === 'object');
   const day = new Date(); day.setHours(0, 0, 0, 0);
   const hour = Date.now() - 3600000;
   return {
@@ -7776,6 +8032,9 @@ function liveVisitStats() {
     last: Math.max(0, ...list.map(v => v.last || 0)),
   };
 }
+// Visits (Phase 2 step 10): the Live tab shows this live's (liveVisits, emptied by ● Start); the
+// all-time count (visits, never reset, plus phones kept from Resets made before this) is on the
+// Past gigs tab (renderPgVisits). There's no Reset any more.
 function renderLiveVisits() {
   const el = document.getElementById('live-visits');
   if (!el) return;
@@ -7783,46 +8042,58 @@ function renderLiveVisits() {
   if (liveVisitsErr === 'rules') txt = '👀 Visits aren\'t counted yet — paste the new Firebase rules (setup guide, step 3)';
   else if (liveVisits === null) txt = liveVisitsErr ? '👀 Visits: couldn\'t load' : '👀 Visits: loading…';
   else {
-    const st = liveVisitStats();
+    const st = liveVisitStats(liveLiveVisits);
     const t = st.last ? new Date(st.last).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
     txt = st.phones
-      ? `👀 Audience page: <b>${st.phones}</b> phone${st.phones === 1 ? '' : 's'} · <b>${st.visits}</b> visit${st.visits === 1 ? '' : 's'} · today ${st.today} · last hour ${st.hour} · last ${esc(t)}`
-      : '👀 Audience page: no visits yet';
-    const all = liveVisitsAllTime(), allP = livePhonesAllTime();
-    if (all !== st.visits || allP !== st.phones) txt += ` · all-time <b>${allP}</b> phone${allP === 1 ? '' : 's'} · <b>${all}</b> visit${all === 1 ? '' : 's'}`;
+      ? `👀 ${liveRec ? 'This live' : 'Last live'}: <b>${st.phones}</b> phone${st.phones === 1 ? '' : 's'} · <b>${st.visits}</b> visit${st.visits === 1 ? '' : 's'} · last hour ${st.hour} · last ${esc(t)}`
+      : `👀 ${liveRec ? 'This live: no visits yet' : 'Visits are counted per live from ● Start'}`;
+  }
+  el.innerHTML = `<span>${txt}</span><span class="live-visits-btns">
+    <button class="btn btn-secondary btn-sm btn-icon" onclick="liveLoadVisits()" title="Refresh">↻</button></span>`;
+}
+function renderPgVisits() {
+  const el = document.getElementById('pg-visits');
+  if (!el) return;
+  let txt;
+  if (liveVisitsErr === 'rules') txt = '👀 Visits aren\'t counted yet — paste the new Firebase rules';
+  else if (liveVisits === null) txt = liveVisitsErr ? '👀 Visits: couldn\'t load' : '👀 Visits: loading…';
+  else {
+    const all = liveVisitsAllTime(), allP = livePhonesAllTime(), st = liveVisitStats();
+    const t = st.last ? new Date(st.last).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
+    txt = `👀 Audience page, all-time: <b>${allP}</b> phone${allP === 1 ? '' : 's'} · <b>${all}</b> visit${all === 1 ? '' : 's'}${t ? ` · last ${esc(t)}` : ''}`;
   }
   el.innerHTML = `<span>${txt}</span><span class="live-visits-btns">
     <button class="btn btn-secondary btn-sm btn-icon" onclick="liveLoadVisits()" title="Refresh">↻</button>
-    <button class="btn btn-secondary btn-sm" onclick="liveVisitsFromBackup()" title="Bring back likes and visits from the Firebase backups into the all-time totals">↺ Backup</button>
-    <button class="btn btn-secondary btn-sm" onclick="liveResetVisits()" title="Start counting from zero (e.g. before a gig)">Reset</button></span>`;
+    <button class="btn btn-secondary btn-sm" onclick="liveVisitsFromBackup()" title="Bring back likes and visits from the Firebase backups into the all-time totals">↺ Backup</button></span>`;
 }
-// All-time visits and phones (Andrea, 2026-11-29): db.songTally.phones = {phone id: visits} kept
+// All-time visits and phones (Andrea, 2026-11-29): state tally phones = {phone id: visits} kept
 // from every Reset (summed per phone), plus the current visits; phones = kept ids ∪ current ids.
-// Minus the Clear totals baseline (songTally.base.visits/phones). An older `songTally.visits`
-// number (kept before phone ids were) counts only while there's no `phones` map.
+// Minus the Clear totals baseline (tally base visits/phones). An older kept visits number (from
+// before phone ids were kept) was moved to phones._older when the state was first made.
 function liveVisitsAllTime() {
-  const t = db.songTally || {};
+  const t = liveTally();
   const kept = t.phones ? Object.values(t.phones).reduce((a, n) => a + (+n || 0), 0) : (+t.visits || 0);
   return Math.max(0, kept + liveVisitStats().visits - (+t.base?.visits || 0));
 }
 function livePhonesAllTime() {
-  const t = db.songTally || {};
+  const t = liveTally();
   const ids = new Set([...Object.keys(t.phones || {}).filter(k => k[0] !== '_'), ...Object.keys(liveVisits || {})]);
   return Math.max(0, ids.size - (+t.base?.phones || 0));
 }
-function liveVisitsKeep(visits, mode) {   // mode 'add' (Reset) or 'max' (from a backup: never counts twice)
-  const ent = Object.entries(visits || {}).filter(([, v]) => v && typeof v === 'object');
-  if (!ent.length) return 0;
-  const t = db.songTally = db.songTally || {};
-  const ph = t.phones = t.phones || {};
-  let added = 0;
+// The kept visits per phone after adding `visits` (a read of the visits node): mode 'add' (Reset) or
+// 'max' (from a backup: never counts twice). Changes liveState's copy in place and returns the
+// multi-path entries for state/tally/phones plus how many visits were added; the caller writes them.
+function liveVisitsKeep(visits, mode) {
+  const upd = {}; let added = 0;
+  const ent = Object.entries(fbObj(visits)).filter(([, v]) => v && typeof v === 'object');
+  if (!ent.length || !liveState) return { upd, added };
+  const t = liveState.tally = liveState.tally || {};
+  const ph = t.phones = fbObj(t.phones);
   ent.forEach(([id, v]) => {
     const n = +v.n || 0, old = +ph[id] || 0, nu = mode === 'max' ? Math.max(old, n) : old + n;
-    if (nu !== old || !(id in ph)) { added += nu - old; ph[id] = nu; }
+    if (nu !== old || !(id in ph)) { added += nu - old; ph[id] = nu; upd['state/tally/phones/' + id] = nu; }
   });
-  delete t.visits;
-  save();
-  return added;
+  return { upd, added };
 }
 // ↺ Backup (Andrea, 2026-11-29): brings back what a Reset made before totals were kept wiped,
 // from the Firebase backups ⬆ Push writes to the data branch (git history keeps every version).
@@ -7848,11 +8119,14 @@ async function liveVisitsFromBackup() {
   let shas;
   try { shas = await liveBackupVersions(path, 15); } catch (e) { toast('Couldn\'t read the backups: ' + e.message, 4500); return; }
   if (!shas.length) { toast('No backups found', 3000); return; }
+  try { await liveStateEnsure(true); } catch (e) { toast('Couldn\'t read the totals: ' + liveStateErrMsg(e), 4500); return; }
   await liveLoadLikes(); await liveLoadVisits();
   let likes = null, addedV = 0;
+  const upd = {};
   for (const sha of shas) {
     let d; try { d = await liveBackupAt(path, sha); } catch { continue; }
-    addedV += liveVisitsKeep(d.nodes?.visits, 'max');   // every version, max per phone: never twice
+    const k = liveVisitsKeep(d.nodes?.visits, 'max');   // every version, max per phone: never twice
+    Object.assign(upd, k.upd); addedV += k.added;
     const l = d.nodes?.likes;
     if (!likes && l && Object.values(l).some(v => v && typeof v === 'object' && Object.keys(v).length)) likes = l;
   }
@@ -7864,24 +8138,14 @@ async function liveVisitsFromBackup() {
       const n = Object.keys(likes[k] || {}).filter(ph => !now[ph]).length;
       if (n) { counts[s.id] = n; hearts += n; }
     });
-    const t = db.songTally = db.songTally || {};
-    t.likes = t.likes || {};
-    if (hearts) t.likes.backup = counts; else delete t.likes.backup;
-    save();
+    upd['state/tally/likes/backup'] = hearts ? tallyKeys(counts) : null;
   }
+  if (Object.keys(upd).length) {
+    try { await fbReq('PATCH', '', upd); } catch (e) { toast('Restore failed: ' + e.message, 4500); await liveStateRefresh(); return; }
+  }
+  await liveStateRefresh();
   renderLiveVisits(); renderLiveLikes(); if (songsShowLikes) renderSongs();
   toast(`From the backups: ${hearts} like${hearts === 1 ? '' : 's'}, +${addedV} visits`, 4500);
-}
-async function liveResetVisits() {
-  if (!confirm('Reset the audience page visit counter to zero? The all-time total keeps counting.')) return;
-  await liveLoadVisits();
-  const kept = liveVisits || {};
-  try { await fbReq('DELETE', 'visits'); }
-  catch (e) { toast('Reset failed: ' + e.message, 4500); return; }
-  // A legacy kept number (before phone ids were kept) goes into the map under a placeholder id.
-  if (db.songTally?.visits && !db.songTally.phones) db.songTally.phones = { _older: +db.songTally.visits };
-  liveVisitsKeep(kept, 'add');
-  liveVisits = {}; liveVisitsErr = ''; renderLiveVisits(); toast('Visit counter reset');
 }
 // Keep the numbers fresh while the Live tab is on screen.
 setInterval(() => {
@@ -7907,7 +8171,8 @@ function renderRequestsTab() {
   el.innerHTML = `
     <div class="live-bar">
       <h3 class="live-req-h">Requests <span class="live-box-sum" id="live-req-count"></span></h3>
-      ${pub ? `<label class="tune-toggle"><input type="checkbox" ${open ? 'checked' : ''} onchange="liveSetOpen(this.checked)"> Requests open</label>` : ''}
+      <button class="btn btn-${liveRec ? 'secondary' : 'primary'} btn-sm" onclick="liveRecButton()" title="${liveRec ? 'End the live: save the songs as a live setlist and push; requests and Now playing close on the audience page' : 'Start the live: requests open and Now playing shows the songs you open'}">${liveRec ? '■ Stop' : '● Start'}</button>
+      ${pub ? `<span class="live-box-sum">${open ? 'Requests open' : 'Requests closed'}</span>` : ''}
       <select class="profile-select" onchange="liveSetReqSort(this.value)" title="Group requests by song (most requested first), or list each one by the time it was sent">
         ${[['top', 'Most requested'], ['person', 'By person'], ['relevant', 'Most relevant'], ['oldest', 'Oldest first'], ['newest', 'Newest first']]
           .map(([v, l]) => `<option value="${v}" ${liveReqSortMode() === v ? 'selected' : ''}>${l}</option>`).join('')}
@@ -7942,9 +8207,21 @@ function liveReqGroup(reqs, done) {
 function liveReqRelevant(reqs) {
   const sl = db.setlists.find(x => x.id === liveSetId());
   const inSet = new Set(sl ? liveSetSongs(sl).map(x => x.id) : []);
+  // Phase 2 step 12 (live-restructure.md §9, Andrea 2026-11-29): 1 friend named in the audience,
+  // 2 named in the audience, 3 friend named not in the audience / no location, 4 friend unnamed in the
+  // audience, 5 named with no location, 6 unnamed in the audience, 7 friend unnamed not in the audience
+  // / no location, 8 everyone else.
   const tier = r => {
-    const named = !!String(r.name || '').trim(), loc = liveLocState(r);
-    return named && loc === 'near' ? 0 : named && (loc === 'none' || loc === 'novenue') ? 1 : !named && loc === 'near' ? 2 : 3;
+    const named = !!String(r.name || '').trim(), loc = liveLocState(r), near = loc === 'near', friend = liveIsFriend(r);
+    const noLoc = loc === 'none' || loc === 'novenue';
+    if (friend && named && near) return 0;
+    if (named && near) return 1;
+    if (friend && named) return 2;
+    if (friend && near) return 3;
+    if (named && noLoc) return 4;
+    if (!named && near) return 5;
+    if (friend) return 6;
+    return 7;
   };
   const kind = r => r.songId ? (inSet.has(r.songId) ? 0 : 1) : 2;
   return reqs.map(r => ({ r, t: tier(r), k: kind(r) }))
@@ -7982,14 +8259,14 @@ function renderLiveLists() {
     const s = r.songId ? db.songs.find(x => x.id === r.songId) : null;
     const title = r.text ? `<span class="live-free">💬 ${esc(r.text)}</span>`
                 : s ? songTitleLink(s) : 'Unknown song';
-    const who = r.name ? `<span class="live-req-name">👤 ${esc(r.name)}</span>` : '<span class="live-req-name anon">👤 Anonymous</span>';
+    const who = (r.name ? `<span class="live-req-name">👤 ${esc(r.name)}</span>` : '<span class="live-req-name anon">👤 Anonymous</span>') + `${liveIsFriend(r) ? '<span class="live-friend-tag" title="Opened a friends link">👫</span>' : ''}`;
     const actions = r.status
       ? `<span class="live-req-state">${r.status === 'played' ? '✓ Played' : 'Dismissed'}</span>
-         <button class="btn btn-secondary btn-sm btn-icon" onclick="liveMarkReq('${esc(r.id)}', null)" title="Back to pending">↺</button>`
-      : `${r.songId ? `<button class="btn btn-primary btn-sm" onclick="liveSetPlayed('${esc(r.songId)}', true).catch(e => toast('Failed: ' + e.message))" title="Mark the song played (settles all its requests)">✓ Played</button>`
-                    : `<button class="btn btn-primary btn-sm" onclick="liveMarkReq('${esc(r.id)}', 'played')" title="Mark played (a song you played) or done">✓ Played</button>`}
-         <button class="btn btn-secondary btn-sm btn-icon" onclick="liveMarkReq('${esc(r.id)}', 'dismissed')" title="Dismiss">✕</button>`
-    const del = `<button class="btn btn-danger btn-sm btn-icon" onclick="liveDeleteReq('${esc(r.id)}')" title="Delete this request">🗑</button>`;
+         <button class="btn btn-secondary btn-sm btn-icon" onclick="liveMarkReq(${jsq(r.id)}, null)" title="Back to pending">↺</button>`
+      : `${r.songId ? `<button class="btn btn-primary btn-sm" onclick="liveSetPlayed(${jsq(r.songId)}, true).catch(e => toast('Failed: ' + e.message))" title="Mark the song played (settles all its requests)">✓ Played</button>`
+                    : `<button class="btn btn-primary btn-sm" onclick="liveMarkReq(${jsq(r.id)}, 'played')" title="Mark played (a song you played) or done">✓ Played</button>`}
+         <button class="btn btn-secondary btn-sm btn-icon" onclick="liveMarkReq(${jsq(r.id)}, 'dismissed')" title="Dismiss">✕</button>`
+    const del = `<button class="btn btn-danger btn-sm btn-icon" onclick="liveDeleteReq(${jsq(r.id)})" title="Delete this request">🗑</button>`;
     return `<div class="live-req${r.status ? ' done' : ''}${liveFresh.has(r.id) ? ' fresh' : ''}">
       <div class="live-req-main">
         <div class="live-req-title">${title}</div>
@@ -8013,16 +8290,16 @@ function renderLiveLists() {
     const actions = g.done
       ? `<span class="live-req-state">${st}</span>
          <button class="btn btn-secondary btn-sm btn-icon" onclick="liveMarkReqGroup(${gi}, null)" title="All back to pending">↺</button>`
-      : `${r0.songId ? `<button class="btn btn-primary btn-sm" onclick="liveSetPlayed('${esc(r0.songId)}', true).catch(e => toast('Failed: ' + e.message))" title="Mark the song played (settles all its requests)">✓ Played</button>`
+      : `${r0.songId ? `<button class="btn btn-primary btn-sm" onclick="liveSetPlayed(${jsq(r0.songId)}, true).catch(e => toast('Failed: ' + e.message))" title="Mark the song played (settles all its requests)">✓ Played</button>`
                      : `<button class="btn btn-primary btn-sm" onclick="liveMarkReqGroup(${gi}, 'played')" title="Mark all played or done">✓ Played</button>`}
          <button class="btn btn-secondary btn-sm btn-icon" onclick="liveMarkReqGroup(${gi}, 'dismissed')" title="Dismiss all">✕</button>`;
     const sub = g.reqs.map(r => `<div class="live-req-sub">
         <div class="live-req-main">
-          <div class="live-req-who">${r.name ? `<span class="live-req-name">👤 ${esc(r.name)}</span>` : '<span class="live-req-name anon">👤 Anonymous</span>'}${liveLocBadge(r)}</div>
+          <div class="live-req-who">${r.name ? `<span class="live-req-name">👤 ${esc(r.name)}</span>` : '<span class="live-req-name anon">👤 Anonymous</span>'}${liveIsFriend(r) ? '<span class="live-friend-tag" title="Opened a friends link">👫</span>' : ''}${liveLocBadge(r)}</div>
           ${r.msg ? `<div class="live-req-from">“${esc(r.msg)}”</div>` : ''}
           <div class="live-req-time">${time(r.at)}</div>
         </div>
-        <button class="btn btn-danger btn-sm btn-icon" onclick="liveDeleteReq('${esc(r.id)}')" title="Delete this request">🗑</button>
+        <button class="btn btn-danger btn-sm btn-icon" onclick="liveDeleteReq(${jsq(r.id)})" title="Delete this request">🗑</button>
       </div>`).join('');
     return `<div class="live-req live-req-group${g.done ? ' done' : ''}${g.reqs.some(r => liveFresh.has(r.id)) ? ' fresh' : ''}">
       <div class="live-req-top">
@@ -8041,7 +8318,7 @@ function renderLiveLists() {
     const last = g[g.length - 1];
     return `<div class="live-req live-req-group live-req-person${g.every(r => r.status) ? ' done' : ''}">
       <div class="live-req-top">
-        <div class="live-req-main"><div class="live-req-who">${name ? `<span class="live-req-name">👤 ${esc(name)}</span>` : '<span class="live-req-name anon">👤 Anonymous</span>'}
+        <div class="live-req-main"><div class="live-req-who">${name ? `<span class="live-req-name">👤 ${esc(name)}</span>` : '<span class="live-req-name anon">👤 Anonymous</span>'}${g.some(liveIsFriend) ? '<span class="live-friend-tag" title="Opened a friends link">👫</span>' : ''}
           <span class="live-count" title="Requests">×${g.length}</span>${name ? liveLocBadge(last) : ''}</div></div>
       </div>
       ${g.map(r => reqRow(r, true)).join('')}
@@ -8082,10 +8359,12 @@ function renderLiveLists() {
       <span class="live-song-title">${songTitleLink(s)}<span class="live-song-kch">${kchBadges(s)}</span></span>
       ${likes[s.id] ? `<span class="live-likes" title="Likes from the audience">❤ ${likes[s.id]}</span>` : ''}
       ${counts[s.id] ? `<span class="live-count" title="Pending requests">×${counts[s.id]}</span>` : ''}
-      ${pub ? `<button class="btn btn-secondary btn-sm btn-icon live-played-btn${isPlayed ? ' on' : ''}" onclick="liveToggleSongPlayed('${esc(s.id)}')" title="${isPlayed ? 'Played — tap to undo' : 'Mark played'}">✓</button>` : ''}
+      ${pub ? `<button class="btn btn-secondary btn-sm btn-icon live-played-btn${isPlayed ? ' on' : ''}" onclick="liveToggleSongPlayed(${jsq(s.id)})" title="${isPlayed ? 'Played — tap to undo' : 'Mark played'}">✓</button>` : ''}
     </div>`;
   };
-  songEl.innerHTML = (setSongs.map((s, i) => row(s, i + 1)).join('') || `<div class="empty" style="padding:24px 10px">${sl ? 'This setlist has no songs' : 'No setlist — the audience sees every ready song'}</div>`) +
+  let num = 0;
+  const setRows = liveSetRows(sl).map(r => r.section ? `<div class="live-sec-h">${esc(r.section)}</div>` : row(r.song, ++num)).join('');
+  songEl.innerHTML = (setSongs.length || setRows ? setRows : `<div class="empty" style="padding:24px 10px">${sl ? 'This setlist has no songs' : 'No setlist — the audience sees every ready song'}</div>`) +
     (extra.length ? `<div class="live-extra-h">Requested, liked or played${sl ? ', not in this setlist' : ''}</div>` + extra.map(s => row(s, '+')).join('') : '');
 }
 
@@ -8093,6 +8372,7 @@ function liveInit() {
   renderLive(); renderLiveBadge();
   if (liveSignedIn() && livePublished()) liveConnect();
   else if (liveSignedIn()) liveFetchInfo();
+  if (liveSignedIn()) liveStateRefresh();
 }
 
 boot();

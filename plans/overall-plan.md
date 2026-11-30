@@ -54,7 +54,7 @@ Status: agreed plan, nothing built yet (Andrea, 2026-11-29). This is the single 
    - Setlist item ids (`iid`).
 5. **The app reads and writes the new files.** The profile dropdown becomes the band list.
 
-**Phase 2: Live restructure** (on the Mac, branches)
+**Phase 2: Live restructure** (on the Mac, branches) — ✅ tested and switched to `main` on 2026-11-30
 6. ✅ *(on dev, 2026-11-30)* Script-injection fix in the app and the rules (R#1). This is also the gate before anyone else gets a token.
 7. ✅ *(on dev, 2026-11-30)* Safe Reset/Clear (R#2). Totals and rounds move to `gigs/<band>/state` (R#3, R#9).
 8. ✅ *(on dev, 2026-11-30)* Audience states with auto open/close, the open/close switch on the Live tab, Stop on the Requests tab, likes on all songs.
