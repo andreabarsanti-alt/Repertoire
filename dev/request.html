@@ -287,6 +287,19 @@ const DB_BASE = (() => {
   if (/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(raw)) return raw;
   return null;
 })();
+// 👫 Friends link (Phase 2 step 12): #f=<key> marks this phone as a friend of the band. The key is
+// kept on the phone and taken out of the address bar (so the page's own URL never spreads it); every
+// request then carries fk = key. The rules accept fk only while the band still has that link; a
+// removed one is dropped on the first refused send (see sendRequest).
+const FK_KEY = 'rq_fk_' + GIG;
+(() => {
+  const m = /(?:^#|&)f=([A-Za-z0-9_-]{16,40})(?:&|$)/.exec(location.hash);
+  if (!m) return;
+  try { localStorage.setItem(FK_KEY, m[1]); } catch {}
+  const rest = location.hash.replace(/(^#|&)f=[A-Za-z0-9_-]+/, '$1').replace(/^#&/, '#').replace(/&$/, '');
+  try { history.replaceState(null, '', location.pathname + location.search + (rest === '#' ? '' : rest)); } catch {}
+})();
+function friendKey() { try { return localStorage.getItem(FK_KEY) || ''; } catch { return ''; } }
 // Show the per-profile short link (r/<gig>/?<project>) in the address bar, so a link copied or shared from
 // here (WhatsApp, iMessage…) previews with the band name: previews read that page's static <title>/og:title
 // and don't run this page's script. Only for profiles that have an r/<gig>/ folder (BAND_NAMES).
@@ -407,7 +420,8 @@ async function poll() {
     } else {
       if (i.songsV !== songsV || !songs.length) {
         const list = await getJSON('songs');
-        songs = Array.isArray(list) ? list.filter(Boolean) : Object.values(list || {});
+        songs = (Array.isArray(list) ? list.filter(Boolean) : Object.values(list || {}))
+          .sort((a, b) => (a.o ?? 0) - (b.o ?? 0));   // a map by song key since Phase 2 (R#8); o = the band's order
         songsV = i.songsV;
       }
       info = i;
@@ -872,6 +886,8 @@ async function sendRequest() {
   if (formSongId) body.songId = formSongId; else body.text = text;
   if (name) body.name = name;
   if (msg) body.msg = msg;
+  const fk = friendKey();
+  if (fk) body.fk = fk;
   saveName(name);
   btn.disabled = true; err.textContent = '';
   const label = btn.textContent; btn.textContent = 'Invio…';
@@ -883,6 +899,9 @@ async function sendRequest() {
   let reqId = null;
   try {
     let r = await post(body);
+    // A friends link the band has removed (or rules from before friends links) refuses fk: send it
+    // without, and forget the key once that works.
+    if (!r.ok && body.fk) { delete body.fk; r = await post(body); if (r.ok) try { localStorage.removeItem(FK_KEY); } catch {} }
     // Database rules from before locations were added refuse the extra field: send it without.
     if (!r.ok && body.loc) { delete body.loc; r = await post(body); }
     // Rules from before free text could be 200 chars cap `text` at 100: send the first 100 as
