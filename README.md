@@ -66,6 +66,7 @@ A single-page web app for managing a musical repertoire — built to run on an i
 - Only the published songs' titles and tags leave the app, never chords, keys or other data, and they go to a free Firebase database, not GitHub. One-time setup (about 15 minutes): see [FIREBASE_SETUP.md](FIREBASE_SETUP.md). Until it's set up, the rest of the app works exactly as before
 
 ### Data
+- **Header** — two rows on the iPad: the title, band and buttons on top; the tabs and the three toggles (**½ step ↓**, **Keys**, **Pedal auto**) below. In **Add Song**, the UG link sits next to Harp
 - **Half-step down tuning** — a global header toggle for instruments tuned down a half step. Every song keeps its band key; the capo goes up by one when you turn it on and down by one when you turn it off. A song with no capo moves to shapes two semitones lower with capo 1 when it goes off (A shapes tuned down = Ab → G shapes, capo 1); in Keyboard Mode it takes Transpose −1 instead. Turning it on and off again leaves every song exactly as it was
 - **Keyboard Mode** — a header toggle (device-local, not saved with the data) that relabels every "Capo" as "Transpose" throughout the app, for players who don't use a capo. Fret counts over 6 are shown wrapped an octave down as the equivalent negative shift (capo 7 → Transpose -5, capo 11 → Transpose -1) — the underlying saved value is unchanged, only the display
 - All data stored in `localStorage` (persists across sessions on the same device)
