@@ -21,7 +21,7 @@ The free "Spark" plan is enough. You don't need a credit card. Its limits (100 p
 
 ## 3. Paste the security rules
 
-These rules say: anyone may *read* the published setlist and *send* a request while requests are open, but only the **admin** (you) and each **band's leads** can publish, read the requests, or change anything for that band. Since 2026-11-30 they go by account (`admins/<uid>`, `members/<band>/<uid>`), not by your email: your email appears only once, so your account can make itself the first admin (the app does that the first time you sign in with it; after that the email no longer matters). Bands' leads and mates are set in the app's **Admin** tab.
+These rules say: anyone may *read* the published setlist and *send* a request while requests are open, but only the **admin** (you) and each **band's leads** can publish, read the requests, or change anything for that band. Since 2026-11-30 they go by account (`admins/<uid>`, `members/<band>/<uid>`), not by your email: your email appears only once, so your account can make itself the first admin (the app does that the first time you sign in with it; after that the email no longer matters). Bands' leads and mates are set in the app's **Admin** tab. A band's mates may also *read* its requests (the app shows them read-only).
 
 They also only accept requests, comments, likes and visits whose ids have the expected shape, so a crafted request can't carry anything harmful, and they add `state`, where the app keeps the like and request rounds and the all-time totals, `liveVisits`, the visits of the current live, and `friends`, the friends links; likes and song requests must also name a song that's on the published page (2026-11-30; a page published by an older version of the app, with its songs as a list, is not checked). Until you paste them again, Reset likes, Reset visits, Clear requests and Clear totals stop with a message asking for the new rules; everything else keeps working.
 
@@ -184,7 +184,7 @@ They also only accept requests, comments, likes and visits whose ids have the ex
           }
         },
         "requests": {
-          ".read": "auth != null && (root.child('admins').child(auth.uid).val() === true || root.child('members').child($gig).child(auth.uid).val() === 'lead')",
+          ".read": "auth != null && (root.child('admins').child(auth.uid).val() === true || root.child('members').child($gig).child(auth.uid).exists())",
           ".write": "auth != null && (root.child('admins').child(auth.uid).val() === true || root.child('members').child($gig).child(auth.uid).val() === 'lead')",
           "$req": {
             ".read": true,
