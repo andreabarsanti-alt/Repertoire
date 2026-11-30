@@ -270,7 +270,8 @@ input:checked + .lyrics-icon { opacity: 1; }
   font-size: 0.8rem; min-height: 32px;
 }
 .inline-fi:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 2px rgba(61,158,140,.12); }
-.inline-kch-row { display: flex; gap: 4px; margin-top: 5px; }
+.inline-kch-row { display: flex; gap: 14px; margin-top: 5px; flex-wrap: wrap; }
+.crd-editor-keys { gap: 14px; align-items: flex-end; }
 .inline-sm { max-width: 62px; }
 .ie-lbl { display: flex; flex-direction: column; gap: 2px; font-size: 0.62rem; color: var(--text-dim); }
 .form-play-hint { align-self: flex-end; font-size: 0.75rem; color: var(--accent); font-family: var(--fm); padding-bottom: 8px; white-space: nowrap; }
@@ -3298,6 +3299,7 @@ let crdEditorKeyId = null; // sibling Playing key field id, derived from targetI
 let crdEditorKey   = '';   // local Key field state, synced back to crdEditorKeyId on Done
 let crdEditorOrigId = null; // sibling Original key field id ("f-crd" -> "f-orig", "ie-crd" -> "ie-orig", …)
 let crdEditorOrig  = '';   // local Original key state, synced back on Done
+let crdEditorCapo  = '';   // local Capo state, synced back to the form's …-capo on Done
 let crdEditorPreviewing = false; // false = editing the textarea, true = showing the rendered preview (toggleCrdEditorPreview)
 
 // The full-page editor doubles as a lightweight CRD viewer: a Key field plus a live rendering of
@@ -3314,6 +3316,8 @@ function openCrdEditor(targetId) {
   crdEditorOrigId = targetId.replace(/crd$/, 'orig');
   const origEl = document.getElementById(crdEditorOrigId);
   crdEditorOrig = origEl ? origEl.value.trim() : '';
+  const capoEl = document.getElementById(targetId.replace(/crd$/, 'capo'));
+  crdEditorCapo = capoEl ? capoEl.value.trim() : '';
   renderCrdEditorMeta();
   setCrdEditorPreviewing(false);
   openModal('crd-editor');
@@ -3330,6 +3334,11 @@ function closeCrdEditor() {
     keyEl.value = crdEditorKey;
     keyEl.dispatchEvent(new Event('input', { bubbles: true }));
   }
+  const capoEl = crdEditorTargetId && document.getElementById(crdEditorTargetId.replace(/crd$/, 'capo'));
+  if (capoEl) {
+    capoEl.value = crdEditorCapo;
+    capoEl.dispatchEvent(new Event('input', { bubbles: true }));
+  }
   const origEl = crdEditorOrigId && document.getElementById(crdEditorOrigId);
   if (origEl && origEl.value.trim() !== crdEditorOrig.trim()) {
     origEl.value = crdEditorOrig;
@@ -3340,14 +3349,14 @@ function closeCrdEditor() {
 }
 
 function renderCrdEditorMeta() {
-  document.getElementById('crd-editor-meta').innerHTML = `<div class="kch-wrap">
-    <span class="kch-arrow">Band key</span>
-    <input class="kch kch-edit kch-key" id="crd-editor-key-input" type="text" placeholder="Band key" title="The band key: the key this band plays the song in (the sounding key). The capo and the half-step tuning give the shapes you play" autocomplete="off"
-      value="${esc(crdEditorKey)}" oninput="crdEditorKeyEdited(this.value)">
+  document.getElementById('crd-editor-meta').innerHTML = `<div class="kch-wrap crd-editor-keys">
+    <label class="ie-lbl">Original key<input class="kch kch-edit kch-key" id="crd-editor-orig-input" type="text" placeholder="A" title="The key the song was originally recorded in. The text here is in this key" autocomplete="off"
+      value="${esc(crdEditorOrig)}" oninput="crdEditorOrig = this.value; crdEditorKeyEdited(crdEditorKey)"></label>
+    <label class="ie-lbl">Band key<input class="kch kch-edit kch-key" id="crd-editor-key-input" type="text" placeholder="G" title="The band key: the key this band plays the song in (the sounding key). The capo and the half-step tuning give the shapes you play" autocomplete="off"
+      value="${esc(crdEditorKey)}" oninput="crdEditorKeyEdited(this.value)"></label>
+    <label class="ie-lbl">${capoWord()}<input class="kch kch-edit kch-key" id="crd-editor-capo-input" type="text" placeholder="0" autocomplete="off"
+      value="${esc(crdEditorCapo)}" oninput="crdEditorCapo = this.value; crdEditorKeyEdited(crdEditorKey)"></label>
     <span class="kch-arrow" id="crd-editor-play">${esc(crdEditorPlayText())}</span>
-    <span class="kch-arrow">Original key</span>
-    <input class="kch kch-edit kch-key" id="crd-editor-orig-input" type="text" placeholder="Original key" title="The key the song was originally recorded in. The chord sheet is saved in this key and shown in your playing key, so changing it never moves the chords you see" autocomplete="off"
-      value="${esc(crdEditorOrig)}" oninput="crdEditorOrig = this.value; crdEditorKeyEdited(crdEditorKey)">
   </div>`;
 }
 
@@ -3361,9 +3370,7 @@ function setCrdEditorPreviewing(on) {
   const btn = document.getElementById('crd-editor-preview-btn');
   if (on) {
     // The text is in the original key; the preview shows it in the playing key (band key + capo).
-    const pre = crdEditorTargetId ? crdEditorTargetId.replace(/crd$/, '') : '';
-    const capoEl = pre && document.getElementById(pre + 'capo');
-    const play = playKeyFor({ key: crdEditorKey, capo: capoEl ? capoEl.value : '' }, db.tuneUp);
+    const play = playKeyFor({ key: crdEditorKey, capo: crdEditorCapo }, db.tuneUp);
     const from = crdEditorSheetKey();
     const d = keyShift(from, play) || 0;
     pv.innerHTML = withSpelling(play, () => renderCrdHTML(ta.value, d));
@@ -3383,8 +3390,8 @@ function crdEditorSheetKey() {
   return crdEditorTargetId ? formSheetKey(crdEditorTargetId.replace(/crd$/, '')) : '';
 }
 function crdEditorPlayText() {
-  const k = crdEditorSheetKey();
-  return k ? `· text in ${k}` : '';
+  const k = crdEditorSheetKey(), p = playHintText(crdEditorKey, crdEditorCapo);
+  return [k ? `text in ${k}` : '', p].filter(Boolean).join(' · ');
 }
 function crdEditorKeyEdited(value) {
   crdEditorKey = value;
@@ -5649,7 +5656,7 @@ async function doPull(cfg) {
 // ─────────────────────────────────────────
 // App build stamp (Italian time), shown at the bottom of the header ⋯ menu so a reload can be
 // checked against the latest deploy. Bump it in every commit that changes the app.
-const APP_BUILD = '2026-11-30 01:35';
+const APP_BUILD = '2026-11-30 01:45';
 document.getElementById('app-build').textContent = 'Build ' + APP_BUILD;
 
 const UG_TYPES = ['ukulele-chords','bass-tabs','drum-tabs','power-tab','chords','tabs','tab','official','pro'];
