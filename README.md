@@ -38,7 +38,7 @@ A single-page web app for managing a musical repertoire — built to run on an i
 - Add songs, remove songs, reorder by drag-and-drop or ↑↓ buttons
 - **# Go to position** — the # button next to ↑↓ asks for a position number (the box starts empty, the current position is shown above it) and moves the song straight there
 - **+ Add all songs** or **+ Add artist** (pick an artist or tag) in the Add Songs window, to fill a big setlist in one go. Songs already in the setlist are skipped, and ticking "Hide Not ready songs" leaves not-readts out too
-- **✎ Edit right from the row** — same full edit form as the Songs tab (Title, Key, Capo, Harp, Artists, UG link, CRD), just without leaving the setlist
+- **✎ Edit right from the row** — same full edit form as the Songs tab (Title, Key, Capo, Harp, Artists, CRD), just without leaving the setlist
 - **Alternate songs** — give any song slot a backup; swap which one is live with one tap
 - **Sections** — collapsible chapter headings within a setlist (e.g. "Set 1", "Encore"); add songs directly under a section, collapse it to a single row, expand/collapse all with one tap. Adding a section always starts it empty — songs already after your selection stay right where they were, they don't get swallowed into the new section
 - **Play mode** (▶ Play in the **Live** tab, for the setlist picked there; it works without any Firebase setup) — scroll-snap drum-roll view (like iOS date picker): current song centered and large, others dimmed; each section of the setlist (even an empty one) shows as its own row with its name, and ↑/↓, the arrow keys and the pedal skip over it; auto-advances when returning from Ultimate Guitar
@@ -66,6 +66,7 @@ A single-page web app for managing a musical repertoire — built to run on an i
 - Only the published songs' titles and tags leave the app, never chords, keys or other data, and they go to a free Firebase database, not GitHub. One-time setup (about 15 minutes): see [FIREBASE_SETUP.md](FIREBASE_SETUP.md). Until it's set up, the rest of the app works exactly as before
 
 ### Data
+- **UG links** — no UG column or UG link field any more (Andrea, 2026-12-01): a song's UG link comes only from **📋 Paste UG** (and a link pasted into a chord box), and is kept with the song
 - **Header** — two rows on the iPad: the title, band and buttons on top; the tabs (Past gigs is now just **Gigs**, every tab on one line) and the three toggles (**½ step ↓**, **Keys**, **Pedal auto**) below. In **Add Song**, the UG link sits next to Harp
 - **Half-step down tuning** — a global header toggle for instruments tuned down a half step. Every song keeps its band key; the capo goes up by one when you turn it on and down by one when you turn it off. A song with no capo moves to shapes two semitones lower with capo 1 when it goes off (A shapes tuned down = Ab → G shapes, capo 1); in Keyboard Mode it takes Transpose −1 instead. Turning it on and off again leaves every song exactly as it was
 - **Keyboard Mode** — a header toggle (device-local, not saved with the data) that relabels every "Capo" as "Transpose" throughout the app, for players who don't use a capo. Fret counts over 6 are shown wrapped an octave down as the equivalent negative shift (capo 7 → Transpose -5, capo 11 → Transpose -1) — the underlying saved value is unchanged, only the display
