@@ -987,6 +987,7 @@ select.fi { cursor: pointer; }
 .acc-row { display: flex; gap: 6px; flex-wrap: wrap; }
 .acc-row .fi { flex: 1; min-width: 140px; }
 .acc-band { padding: 3px 0; }
+.acc-warn { border: 1px solid #e0a85c; color: #e0a85c; border-radius: 8px; padding: 8px 10px; margin-bottom: 8px; font-size: .85rem; }
 .hidden-row { display: flex; align-items: center; gap: 8px; padding: 7px 0; border-top: 1px solid var(--border); }
 .hidden-row span { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .hidden-row small { color: var(--text-dim); font-size: .72rem; }
@@ -2526,7 +2527,7 @@ async function myBandsRefresh(quiet) {
     }));
     const v = { login: cfg.login, at: Date.now(), admin: isAdmin(), bands };
     localStorage.setItem(MY_BANDS_KEY, JSON.stringify(v));
-    renderProfileSelect(); renderAccount();
+    renderProfileSelect(); renderAccount(); renderLiveTabs(); identityCheck();
     return v;
   } catch (e) { if (!quiet) toast('Couldn\'t read your bands: ' + e.message, 4000); return null; }
 }
@@ -2543,7 +2544,11 @@ function renderAccount() {
   const gh = getGithubConfig(), fb = getFbConfig();
   const bands = myBandList();
   const roleWord = r => r === 'lead' ? 'Lead' : r === 'mate' ? 'Mate' : '—';
-  el.innerHTML = `
+  const clash = identityClash();
+  el.innerHTML = (clash ? `<div class="acc-warn">⚠ <b>These sign-ins look like two different people.</b> ${esc(clash)}<br>Until they match, the app uses the lower role.
+      <div class="acc-row" style="margin-top:6px"><button class="btn btn-secondary btn-sm" onclick="closeModal('account-modal');liveSignOut()">Sign out of Firebase</button>
+      <button class="btn btn-secondary btn-sm" onclick="closeModal('account-modal');openGithubConfigModal('none')">Change token</button>
+      ${fbLogin && fbLogin !== gh?.login ? `<button class="btn btn-secondary btn-sm" onclick="identityLink()">Link to ${esc(gh?.login || '')}</button>` : ''}</div></div>` : '') + `
     <div class="acc-sec"><div class="acc-h">GitHub <span class="adm-dim">(songs and setlists, private repo ${esc(DATA_OWNER)}/${esc(DATA_REPO)})</span></div>
       ${gh?.token ? `<div>Signed in as <b>${esc(gh.login || '…')}</b> <button class="btn btn-secondary btn-sm" onclick="closeModal('account-modal');openGithubConfigModal('none')">Change token</button></div>`
                   : `<div>No token yet. <button class="btn btn-primary btn-sm" onclick="closeModal('account-modal');openGithubConfigModal('none')">Add your token</button></div>`}</div>
@@ -5968,7 +5973,9 @@ async function doPush(cfg) {
     // Only the band's leads (and the admin) write songs.json and the band file (Phase 3 step 16);
     // everyone writes their own file, on their own branch. A mate's song and setlist edits stay on
     // the device (proposals come later).
-    const lead = band.json?.members?.[dataLogin(cfg)] === 'lead' || isAdmin();
+    // A Firebase sign-in that's a mate (or not in the band) caps it too: the lower role wins.
+    const fbCaps = liveSignedIn() && fbIsAdmin === false && fbRole !== null && fbRole !== 'lead';
+    const lead = (band.json?.members?.[dataLogin(cfg)] === 'lead' || isAdmin()) && !fbCaps;
     const out = decomposeDb(db, cat.json, band.json, user.json, dataLogin(cfg));
     // rev only moves when something else in the file changed.
     const files = [[SONGS_FILE, out.cat, cat, cfg, true], [BAND_FILE, out.band, band, cfg, true], [userPath, out.user, user, ucfg, false]];
@@ -6113,7 +6120,7 @@ async function doPull(cfg) {
 // ─────────────────────────────────────────
 // App build stamp (Italian time), shown at the bottom of the header ⋯ menu so a reload can be
 // checked against the latest deploy. Bump it in every commit that changes the app.
-const APP_BUILD = '2026-12-01 00:10';
+const APP_BUILD = '2026-12-01 00:40';
 document.getElementById('app-build').textContent = 'Build ' + APP_BUILD;
 
 const UG_TYPES = ['ukulele-chords','bass-tabs','drum-tabs','power-tab','chords','tabs','tab','official','pro'];
@@ -6623,17 +6630,54 @@ async function fbToken() {
 // rules were set up with), members/<band>/<uid> = 'lead'|'mate' (the Live nodes of gigs/<band> are
 // written by admins and that band's leads), people/<uid> = {email, login, at}: each app writes its
 // own on sign-in (liveWhoAmI), so the Admin tab can pick people — the browser can't look accounts up.
-let fbUid = null, fbIsAdmin = null, fbRole = null;   // fbRole: this account's role in this band (members/<LIVE_GIG>/<uid>)
+let fbUid = null, fbIsAdmin = null, fbRole = null, fbLogin = null;   // fbLogin: the GitHub login this Firebase account is linked to (people/<uid>/login, set once)   // fbRole: this account's role in this band (members/<LIVE_GIG>/<uid>)
 // Live, Requests and Past gigs are for the admin and the band's leads. null = not known yet (still
 // checking), false = signed in but not a lead. Signed out of Firebase there's nothing to gate.
 function liveCanRun() {
   if (!liveSignedIn()) return true;
-  if (fbIsAdmin === true || fbRole === 'lead') return true;
+  if (fbIsAdmin === true) return true;
+  if (fbRole === 'lead' && ghCapsLead() !== true) return true;
   return fbIsAdmin === null ? null : false;
+}
+// The two sign-ins must be the same person (Andrea, 2026-11-30): GitHub decides your bands and
+// pushes, Firebase decides Live. When they disagree the app acts on the lower role of the two.
+// ghRole(): the token's role in the open band from the band files ('' = not a member, null = unknown).
+function ghRole() {
+  const l = getGithubConfig()?.login, v = myBands();
+  if (!l || !v || v.login !== l) return null;
+  return v.bands.find(b => b.id === PROFILE)?.role || '';
+}
+// true when GitHub says this device's token is NOT a lead here (so a Firebase lead is capped).
+function ghCapsLead() { const r = ghRole(); return r !== null && r !== 'lead' && !(getGithubConfig()?.login && ADMIN_LOGINS.includes(getGithubConfig().login)); }
+// '' when the sign-ins agree; otherwise a sentence saying how they differ.
+function identityClash() {
+  if (!liveSignedIn()) return '';
+  const l = getGithubConfig()?.login; if (!l) return '';
+  if (fbLogin && fbLogin !== l) return `This Firebase account belongs to GitHub user ${fbLogin}, but the token here is ${l}'s.`;
+  if (fbIsAdmin !== false || fbRole === null) return '';
+  const g = ghRole(); if (g === null) return '';
+  const word = r => r === 'lead' ? 'a lead' : r === 'mate' ? 'a mate' : 'not a member';
+  if ((g || '') !== (fbRole || '')) return `GitHub (${l}) says you're ${word(g)} in this band, Firebase says ${word(fbRole)}.`;
+  return '';
+}
+let identityWarned = '';
+function identityCheck() {
+  const c = identityClash();
+  if (c && c !== identityWarned) toast('⚠ Your GitHub and Firebase sign-ins don\'t match — see ⋯ → 👤 Account', 5000);
+  identityWarned = c;
+}
+async function identityLink() {
+  const l = getGithubConfig()?.login, uid = fbMyUid(); if (!l || !uid) return;
+  if (!confirm(`Link this Firebase account (${getFbConfig()?.email || ''}) to GitHub user ${l}?`)) return;
+  try {
+    await fbRoot('PUT', 'people/' + uid, { email: String(getFbConfig()?.email || '').toLowerCase().slice(0, 120), login: l, at: { '.sv': 'timestamp' } });
+    fbLogin = l; toast('Linked'); identityWarned = '';
+  } catch (e) { toast('Couldn\'t link: ' + e.message, 4000); }
+  renderAccount(); renderLiveTabs();
 }
 // A mate sees the Requests tab read-only (Andrea, 2026-11-30); Live and Past gigs are hidden from
 // anyone who isn't a lead (or the admin).
-function liveIsMate() { return liveSignedIn() && fbIsAdmin === false && fbRole === 'mate'; }
+function liveIsMate() { return liveSignedIn() && fbIsAdmin === false && (fbRole === 'mate' || (fbRole === 'lead' && ghCapsLead() && ghRole() === 'mate')); }
 function renderLiveTabs() {
   const lead = liveCanRun() !== false, member = lead || liveIsMate();
   const show = (tab, on) => { const b = document.querySelector(`.tab-btn[data-tab="${tab}"]`); if (b) b.style.display = on ? '' : 'none'; return on; };
@@ -6657,7 +6701,7 @@ function liveForgetAccount() {
   liveReqs = {}; liveSeen = null; liveFresh.clear(); liveInfo = null; liveBoardLast = null; liveNowLast = null; liveEtaLast = null;
   liveLikes = null; liveVisits = null; liveLiveVisits = null; liveFriends = null; liveState = null;
   livePg = null; livePgLikes = null; livePgNotes = null; livePgGeneral = null; livePgAt = 0; liveVisitsAt = 0;
-  adminData = null; fbIsAdmin = null; fbRole = null;
+  adminData = null; fbIsAdmin = null; fbRole = null; fbLogin = null;
   renderLiveBadge();
 }
 function fbMyUid() { return fbUid || getFbConfig()?.uid || null; }
@@ -6681,8 +6725,12 @@ async function liveWhoAmI() {
       try { await fbRoot('PUT', 'admins/' + uid, true); fbIsAdmin = true; } catch { fbIsAdmin = false; }
     } else fbIsAdmin = !!(admins && admins[uid] === true);
     fbRole = await fbRoot('GET', `members/${LIVE_GIG}/${uid}`).catch(() => null) || false;
+    // people/<uid>/login links the account to a GitHub login the first time; later sign-ins keep
+    // it, so a token from someone else on this device shows up as a mismatch instead of relinking.
+    const prev = await fbRoot('GET', 'people/' + uid).catch(() => null);
     const me = { email: String(getFbConfig()?.email || '').toLowerCase().slice(0, 120), at: { '.sv': 'timestamp' } };
-    const login = getGithubConfig()?.login; if (login) me.login = login;
+    const login = prev?.login || getGithubConfig()?.login; if (login) me.login = login;
+    fbLogin = login || null;
     await fbRoot('PUT', 'people/' + uid, me).catch(() => {});
   } catch {}
   if (fbIsAdmin === null) fbIsAdmin = false;
@@ -6690,7 +6738,7 @@ async function liveWhoAmI() {
   // Now the role is known: leads connect, mates connect to read the requests, others see nothing.
   if (liveIsMate()) { liveFetchInfo(); liveConnect(); }          // the page's state and the requests, to read
   else if (liveCanRun()) { if (livePublished()) liveConnect(); else liveFetchInfo(); }
-  renderLive(); renderRequestsTab();
+  renderLive(); renderRequestsTab(); renderAccount(); identityCheck();
   if (document.getElementById('tab-pastgigs')?.classList.contains('active')) renderPgTab();
 }
 
