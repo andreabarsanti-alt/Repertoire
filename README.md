@@ -66,6 +66,7 @@ A single-page web app for managing a musical repertoire — built to run on an i
 - Only the published songs' titles and tags leave the app, never chords, keys or other data, and they go to a free Firebase database, not GitHub. One-time setup (about 15 minutes): see [FIREBASE_SETUP.md](FIREBASE_SETUP.md). Until it's set up, the rest of the app works exactly as before
 
 ### Data
+- **Compact Songs toolbar and Add Song** — the likes/requests switch is a **❤ 🙋** button next to the filter boxes; in Add Song the **? Not ready**, **🎤 Lyrics** and **👤 Mine** checkboxes sit next to Harp (their explanations are in the tooltips)
 - **UG links** — no UG column or UG link field any more (Andrea, 2026-12-01): a song's UG link comes only from **📋 Paste UG** (and a link pasted into a chord box), and is kept with the song
 - **Header** — two rows on the iPad: the title, band and buttons on top; the tabs (Past gigs is now just **Gigs**, every tab on one line) and the three toggles (**½ step ↓**, **Keys**, **Pedal auto**) below. In **Add Song**, the UG link sits next to Harp
 - **Half-step down tuning** — a global header toggle for instruments tuned down a half step. Every song keeps its band key; the capo goes up by one when you turn it on and down by one when you turn it off. A song with no capo moves to shapes two semitones lower with capo 1 when it goes off (A shapes tuned down = Ab → G shapes, capo 1); in Keyboard Mode it takes Transpose −1 instead. Turning it on and off again leaves every song exactly as it was
