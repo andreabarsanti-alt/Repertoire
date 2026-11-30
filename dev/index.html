@@ -5702,7 +5702,7 @@ async function doPull(cfg) {
 // ─────────────────────────────────────────
 // App build stamp (Italian time), shown at the bottom of the header ⋯ menu so a reload can be
 // checked against the latest deploy. Bump it in every commit that changes the app.
-const APP_BUILD = '2026-11-30 16:50';
+const APP_BUILD = '2026-11-30 17:20';
 document.getElementById('app-build').textContent = 'Build ' + APP_BUILD;
 
 const UG_TYPES = ['ukulele-chords','bass-tabs','drum-tabs','power-tab','chords','tabs','tab','official','pro'];
@@ -7124,9 +7124,10 @@ function getLiveNow() {
 function saveLiveNow(v) { localStorage.setItem(LIVE_NOW_KEY, JSON.stringify({ open: v.open, hist: v.hist, log: v.log || [] })); }
 function liveNowSongs() {
   const v = getLiveNow(), song = id => db.songs.find(s => s.id === id) || null;
-  // At most three songs in all (Andrea): the open one plus the two before it, or the last three.
-  const list = v.hist.map(song).filter(Boolean).slice(0, 3);
-  return v.open && list.length && list[0].id === v.hist[0] ? { cur: list[0], prevs: list.slice(1) } : { cur: null, prevs: list };
+  // The open one plus the three before it ("Prima", then two under "Prima ancora" — Andrea,
+  // 2026-11-30), or the last three once it's closed.
+  const list = v.hist.map(song).filter(Boolean).slice(0, 4);
+  return v.open && list.length && list[0].id === v.hist[0] ? { cur: list[0], prevs: list.slice(1) } : { cur: null, prevs: list.slice(0, 3) };
 }
 // What goes to info/now: null when stopped or empty, so the audience card disappears.
 function liveNowPayload() {
@@ -7149,7 +7150,7 @@ async function liveNowPush() {
 }
 function liveNowOpen(id) {
   const v = getLiveNow();
-  v.hist = [id, ...v.hist.filter(x => x !== id)].slice(0, 3);
+  v.hist = [id, ...v.hist.filter(x => x !== id)].slice(0, 4);
   v.open = true;
   if (v.log[v.log.length - 1]?.id !== id) v.log.push({ id, at: Date.now() });   // not a re-open of the same song
   saveLiveNow(v); liveNowPush(); liveSyncEta();

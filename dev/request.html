@@ -157,6 +157,7 @@ textarea.fi { resize: vertical; min-height: 70px; }
 .mine-st.soon { color: #ffd479; border-color: rgba(255,212,121,.6); }
 .now-row { display: flex; align-items: center; gap: 10px; padding: 4px 0; }
 .now-row + .now-row { border-top: 1px solid var(--border); margin-top: 4px; padding-top: 8px; }
+.now-row.cont { border-top: none; margin-top: 0; padding-top: 2px; }   /* the second "Prima ancora" song */
 .now-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .now-text small { font-size: 0.7rem; text-transform: uppercase; letter-spacing: .08em; color: var(--text-dim); }
 .now-text b { font-size: 1.1rem; overflow-wrap: anywhere; }
@@ -549,13 +550,15 @@ function heartBtn(id) {
 function renderNow() {
   const box = document.getElementById('now');
   const n = info?.now, cur = n?.cur;
-  // Up to two earlier songs with the current one, or the last three when nothing is open.
+  // Up to three earlier songs with the current one, or the last three when nothing is open.
   const prevs = (Array.isArray(n?.prevs) ? n.prevs : Object.values(n?.prevs || {})).filter(Boolean);
   if (!prevs.length && n?.prev) prevs.push(n.prev);
   if (!cur && !prevs.length) { box.classList.add('hidden'); box.innerHTML = ''; return; }
-  const row = (s, label, cls) => `<div class="now-row ${cls}"><span class="now-text"><small>${label}</small><b>${cls === 'cur' ? '<span class="now-eq">🎶</span>' : ''}${esc(s.t)}</b></span>${s.id ? heartBtn(s.id) : ''}</div>`;
+  const row = (s, label, cls) => `<div class="now-row ${cls}${label ? '' : ' cont'}"><span class="now-text">${label ? `<small>${label}</small>` : ''}<b>${cls === 'cur' ? '<span class="now-eq">🎶</span>' : ''}${esc(s.t)}</b></span>${s.id ? heartBtn(s.id) : ''}</div>`;
+  // Ora suoniamo, Prima, then two songs under one "Prima ancora" (Andrea, 2026-11-30); once nothing is
+  // open: Abbiamo appena suonato, then two under "Prima ancora". Every row has its heart.
   box.innerHTML = (cur ? row(cur, 'Ora suoniamo', 'cur') : '')
-    + prevs.slice(0, cur ? 2 : 3).map((s, i) => row(s, i ? 'Prima ancora' : cur ? 'Prima' : 'Abbiamo appena suonato', 'prev')).join('');
+    + prevs.slice(0, 3).map((s, i) => row(s, i === 0 ? (cur ? 'Prima' : 'Abbiamo appena suonato') : i === 1 ? 'Prima ancora' : '', 'prev')).join('');
   box.classList.remove('hidden');
 }
 
