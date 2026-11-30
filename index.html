@@ -1073,6 +1073,9 @@ select.fi { cursor: pointer; }
   .live-cols { grid-template-columns: 1fr; }
   .live-bar-right { margin-left: 0; }
 }
+  .f-checks { display: flex; flex-wrap: wrap; gap: 4px 9px; align-items: flex-end; align-self: end; padding-bottom: 8px; }
+  .f-checks label { display: flex; align-items: center; gap: 4px; cursor: pointer; font-size: 0.78rem; white-space: nowrap; }
+  .f-checks input { margin: 0; }
   .cat-hits { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
   .cat-hits:empty { display: none; }
   .cat-hits-h { font-size: 12px; color: var(--text-dim); }
@@ -1168,10 +1171,10 @@ select.fi { cursor: pointer; }
         <option value="band">Band only</option>
         <option value="mine">👤 Mine only</option>
       </select>
+      <button class="btn btn-secondary btn-sm" id="songs-likes-btn" onclick="toggleSongsLikes()" title="Show or hide every song's audience likes and requests, added up over all past gigs and tonight">❤ 🙋</button>
     </div>
     <button class="btn btn-secondary btn-sm" id="songs-prop-btn" onclick="openProposalsModal()" style="display:none" title="Song proposals from bandmates (leads review them here)">📥 Proposals</button>
     <button class="btn btn-secondary btn-sm" id="songs-hidden-btn" onclick="openHiddenModal()" style="display:none" title="Songs this band hid with ✕ — bring them back">🙈 Hidden</button>
-    <button class="btn btn-secondary btn-sm" id="songs-likes-btn" onclick="toggleSongsLikes()" title="Show or hide every song's audience likes, added up over all past gigs and tonight">❤ Likes · 🙋 Requests</button>
     <button class="btn btn-secondary btn-sm" id="songs-tally-clear" style="display:none" onclick="clearSongTotals()" title="Set every song's ❤ and 🙋 totals, and the all-time visits, back to zero">Clear totals</button>
     <input class="search-box" id="songs-search" type="search" placeholder="Search…" oninput="renderSongs()">
   </div>
@@ -1380,18 +1383,12 @@ select.fi { cursor: pointer; }
       <div class="fg"><label id="lbl-f-capo">Capo</label><input class="fi" id="f-capo" type="text" placeholder="2" oninput="formPlayHint('f-')"></div>
       <div class="fg"><label>Harp</label><input class="fi" id="f-harp" type="text" placeholder="C"></div>
       <input type="hidden" id="f-uglink">
+      <div class="fg f-checks" style="grid-column: span 2">
+        <label title="Not ready to play yet: kept out of the audience page; filter by it in the Songs tab"><input type="checkbox" id="f-tryout"> <span class="tryout-icon">?</span> Not ready</label>
+        <label title="The chord reader hides the chords (the sheet itself is kept)"><input type="checkbox" id="f-lyrics"> <span class="lyrics-icon">🎤</span> Lyrics</label>
+        <label title="In My songs: only you see it; propose it to the band later"><input type="checkbox" id="f-mine"> 👤 Mine</label>
+      </div>
       <div class="fg form-play-hint" id="f-play" style="grid-column: 1 / -1"></div>
-    </div>
-    <div class="fg">
-      <label style="display:flex;align-items:center;gap:6px;cursor:pointer">
-        <input type="checkbox" id="f-tryout"> <span class="tryout-icon">?</span> Not ready <span style="color:var(--text-dim);font-weight:400">— not ready to play yet: kept out of the audience page; filter by it in the Songs tab</span>
-      </label>
-      <label style="display:flex;align-items:center;gap:6px;cursor:pointer;margin-top:6px">
-        <input type="checkbox" id="f-lyrics"> <span class="lyrics-icon">🎤</span> Lyrics only <span style="color:var(--text-dim);font-weight:400">— the chord reader hides the chords (the sheet itself is kept)</span>
-      </label>
-      <label style="display:flex;align-items:center;gap:6px;cursor:pointer;margin-top:6px">
-        <input type="checkbox" id="f-mine"> 👤 Only for me <span style="color:var(--text-dim);font-weight:400">— in My songs: only you see it; propose it to the band later</span>
-      </label>
     </div>
     <div class="fg">
       <label style="display:flex;align-items:center;justify-content:space-between;gap:10px">Chord Sheet (CRD) <span style="display:inline-flex;gap:6px"><button type="button" class="crd-expand-btn" onclick="pasteCrdInto('f-crd')" title="Paste chords copied from the UG app (or anywhere)">📋 Paste</button><button type="button" class="crd-expand-btn" onclick="openCrdEditor('f-crd')" title="Open full-page editor">⤢ Full editor</button></span></label>
@@ -7163,7 +7160,7 @@ async function doPull(cfg) {
 // ─────────────────────────────────────────
 // App build stamp (Italian time), shown at the bottom of the header ⋯ menu so a reload can be
 // checked against the latest deploy. Bump it in every commit that changes the app.
-const APP_BUILD = '2026-12-01 09:30';
+const APP_BUILD = '2026-12-01 09:45';
 document.getElementById('app-build').textContent = 'Build ' + APP_BUILD;
 
 const UG_TYPES = ['ukulele-chords','bass-tabs','drum-tabs','power-tab','chords','tabs','tab','official','pro'];
