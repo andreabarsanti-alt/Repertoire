@@ -773,11 +773,11 @@ textarea.fi { resize: vertical; font-family: var(--fm); line-height: 1.5; }
 .play-current .kch-wrap { margin-top: 8px; justify-content: center; }
 .play-current .kch { font-size: 1.0rem; padding: 6px 14px; background: rgba(61,158,140,.2); border-color: rgba(61,158,140,.4); color: #6ed4c0; }
 .play-title-row { display: flex; align-items: center; gap: 20px; }
-/* Section tag: a plain dim label was too easy to miss scanning the queue -- accent color and
-   real weight so a song's section context reads at a glance instead of on close inspection. */
-.play-section-tag { color: #6ed4c0; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; }
-.play-current .play-section-badge {
-  display: inline-block; margin-bottom: 12px; padding: 5px 16px; border-radius: 20px;
+/* A section is a row of its own (same fixed height, never current), dimmed less than songs so its
+   name reads at a glance even with no songs under it. */
+.play-section-row { opacity: .7; cursor: default; }
+.play-section-name {
+  display: inline-block; padding: 5px 16px; border-radius: 20px;
   background: rgba(61,158,140,.18); border: 1px solid rgba(61,158,140,.5);
   color: #6ed4c0; font-size: 1rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase;
 }
@@ -964,6 +964,8 @@ select.fi { cursor: pointer; }
 .live-count { font-family: var(--fm); font-size: 0.72rem; padding: 1px 7px; border-radius: 999px; background: rgba(196,90,90,.2); color: #ff9a9a; border: 1px solid rgba(196,90,90,.45); }
 .live-played-btn { min-width: 36px; }
 .live-likes { font-family: var(--fm); font-size: 0.72rem; padding: 1px 7px; border-radius: 999px; background: rgba(221,42,123,.16); color: #ff8fc0; border: 1px solid rgba(221,42,123,.4); white-space: nowrap; }
+.live-sec-h { font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: var(--accent); margin: 14px 0 4px; padding-bottom: 3px; border-bottom: 1px solid var(--border); }
+.live-sec-h:first-child { margin-top: 2px; }
 .live-extra-h { font-size: 0.68rem; text-transform: uppercase; letter-spacing: .09em; color: var(--text-dim); margin: 16px 0 4px; }
 .live-played-btn.on { background: var(--success); color: #fff; border-color: var(--success); }
 .live-gig { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-bottom: 12px; }
@@ -5069,7 +5071,8 @@ const PLAY_ITEM_H = 120;
 
 function openPlay(setId) {
   const sl = db.setlists.find(s => s.id === setId); if (!sl) return;
-  playSetId = setId; playIdx = 0; playOpenedUG = false;
+  playSetId = setId; playOpenedUG = false;
+  playIdx = Math.max(0, playSongRow(getPlayEntries(), 0, 1));
   document.getElementById('play-set-title').textContent = sl.name;
   document.getElementById('play-view').classList.remove('hidden');
   requestAnimationFrame(() => renderPlayList('instant'));
@@ -5080,30 +5083,36 @@ function closePlay() {
   playSetId = null; playOpenedUG = false;
 }
 
-// Play mode's flat per-slot list -- like resolvePlayableSongs (every song, section or not,
-// collapsed or not, in setlist order), but richer: each entry also carries the section it's
-// nested under (if any) and its *inactive* alternate (if the slot has one), plus the item's
-// real index in sl.items so a swap can be applied back to the actual setlist. Everywhere else
-// that only needs the song list itself still goes through resolvePlayableSongs via
-// getPlaySongs() below.
+// Play mode's rows (Phase 2 step 9, Andrea 2026-11-29): every section header — empty ones too —
+// is a row of its own (same fixed height, not playable, its name always visible), followed by
+// every song slot in setlist order (collapsed or not). A song row carries its *inactive*
+// alternate (if the slot has one), its song number and its real index in sl.items, so a swap can
+// be applied back to the actual setlist. playIdx is a row index and always rests on a song row:
+// arrows, the pedal and the snap step over section rows. getPlaySongs() is just the songs.
 function getPlayEntries() {
   const sl = db.setlists.find(s => s.id === playSetId);
   const items = sl?.items || [];
-  let sectionName = null;
-  const entries = [];
+  const rows = [];
+  let num = 0;
   items.forEach((it, itemIdx) => {
-    if (it.type === 'section') { sectionName = it.name || 'Section'; return; }
-    if (it.type === 'section-end') { sectionName = null; return; }
+    if (it.type === 'section') { rows.push({ kind: 'section', name: it.name || 'Section', itemIdx }); return; }
+    if (it.type !== 'song') return;
     const song = resolveItemSong(it); if (!song) return;
     const altId = it.altSongId ? (it.useAlt ? it.songId : it.altSongId) : null;
     const altSong = altId ? db.songs.find(s => s.id === altId) : null;
-    entries.push({ song, sectionName, altSong, itemIdx });
+    rows.push({ kind: 'song', song, altSong, itemIdx, num: ++num });
   });
-  return entries;
+  return rows;
 }
 
 function getPlaySongs() {
-  return getPlayEntries().map(e => e.song);
+  return getPlayEntries().filter(e => e.kind === 'song').map(e => e.song);
+}
+// The song row nearest to row i, looking in direction dir first (then the other way); -1 if none.
+function playSongRow(rows, i, dir) {
+  for (let j = i; j >= 0 && j < rows.length; j += dir) if (rows[j].kind === 'song') return j;
+  for (let j = i; j >= 0 && j < rows.length; j -= dir) if (rows[j].kind === 'song') return j;
+  return -1;
 }
 
 // Swap a slot's active/alternate song right from Play mode, same effect as the setlist row's
@@ -5118,14 +5127,20 @@ function togglePlayAlt(itemIdx) {
 }
 
 function stepPlay(dir) {
-  const len = getPlaySongs().length;
-  playIdx = Math.max(0, Math.min(len - 1, playIdx + dir));
+  const rows = getPlayEntries();
+  for (let j = playIdx + dir; j >= 0 && j < rows.length; j += dir)
+    if (rows[j].kind === 'song') { playIdx = j; break; }
   renderPlayList(true);
 }
 
 function renderPlayList(autoScroll = true) {
-  const entries = getPlayEntries(); if (!entries.length) return;
-  document.getElementById('play-progress').textContent = `${playIdx + 1} / ${entries.length}`;
+  const entries = getPlayEntries();
+  const total = entries.filter(e => e.kind === 'song').length;
+  if (!total) return;
+  if (entries[playIdx]?.kind !== 'song') playIdx = playSongRow(entries, Math.min(playIdx, entries.length - 1), 1);
+  const cur0 = entries[playIdx];
+  document.getElementById('play-progress').textContent = `${cur0.num} / ${total}`;
+  const firstSong = playSongRow(entries, 0, 1), lastSong = playSongRow(entries, entries.length - 1, -1);
 
   const list = document.getElementById('play-list');
   // Padding so first and last items can scroll to center
@@ -5133,35 +5148,31 @@ function renderPlayList(autoScroll = true) {
   list.style.paddingTop    = pad + 'px';
   list.style.paddingBottom = pad + 'px';
 
-  list.innerHTML = entries.map(({ song: s, sectionName, altSong, itemIdx }, i) => {
+  list.innerHTML = entries.map((e, i) => {
+    if (e.kind === 'section')
+      return `<div class="play-song play-section-row" data-idx="${i}" onclick="handlePlayClick(event,${i})"><span class="play-section-name">${esc(e.name)}</span></div>`;
+    const { song: s, altSong, itemIdx, num } = e;
     const cur    = i === playIdx;
     const badges = cur ? kchBadges(s) : '';
-    const sectionTag = sectionName ? `<span class="play-section-tag">[${esc(sectionName)}]</span> ` : '';
-    // The section tag and alt line only ever attach to the *current* row -- every .play-song
-    // has a fixed height for the scroll-snap math (PLAY_ITEM_H) to work, so a non-current row
-    // can only grow via its single text line (the tag prepended inline, same line, same
-    // height), never a whole extra line, the way the current row's badges already don't
-    // either until it becomes current.
+    // Every .play-song has a fixed height for the scroll-snap math (PLAY_ITEM_H); only the
+    // current row shows its badges and alt line (they may run past the box, as before).
     const title  = cur
       ? songTitleLink(s, { crdStop: true, ugOnclick: 'playOpenedUG=true' })
       : esc(s.title);
     const titleEl = cur
       ? `<div class="play-title-row">
-          <button class="play-nav-btn" onclick="event.stopPropagation();stepPlay(-1)" title="Previous" ${i===0?'disabled':''}>↑</button>
+          <button class="play-nav-btn" onclick="event.stopPropagation();stepPlay(-1)" title="Previous" ${i===firstSong?'disabled':''}>↑</button>
           <div class="play-title-text">${title}</div>
-          <button class="play-nav-btn" onclick="event.stopPropagation();stepPlay(1)" title="Next" ${i===entries.length-1?'disabled':''}>↓</button>
+          <button class="play-nav-btn" onclick="event.stopPropagation();stepPlay(1)" title="Next" ${i===lastSong?'disabled':''}>↓</button>
         </div>`
-      : `<div class="play-title-text">${sectionTag}${title}</div>`;
-    // Current row only: a standalone badge (not squeezed into the small play-num line) and a
-    // full tap-sized pill for the alt -- the whole pill is clickable (togglePlayAlt), not just
-    // a small icon, so it's a real button at a glance and a real touch target mid-performance.
-    const sectionBadge = (cur && sectionName) ? `<div class="play-section-badge">${esc(sectionName)}</div>` : '';
+      : `<div class="play-title-text">${title}</div>`;
+    // Current row only: a full tap-sized pill for the alt -- the whole pill is clickable
+    // (togglePlayAlt), so it's a real touch target mid-performance.
     const altHtml = (cur && altSong) ? `<div class="play-alt" onclick="event.stopPropagation();togglePlayAlt(${itemIdx})" title="Swap to ${esc(altSong.title)}">
         <span class="play-alt-icon">⇄</span> alt: ${esc(altSong.title)}
       </div>` : '';
     return `<div class="play-song${cur ? ' play-current' : ''}" data-idx="${i}" onclick="handlePlayClick(event,${i})">
-      ${sectionBadge}
-      ${cur ? `<div class="play-num">${i + 1}.</div>` : ''}
+      ${cur ? `<div class="play-num">${num}.</div>` : ''}
       ${titleEl}
       ${altHtml}
       ${cur && badges ? `<div class="kch-wrap">${badges}</div>` : ''}
@@ -5175,13 +5186,14 @@ function renderPlayList(autoScroll = true) {
   }
 }
 
-// Detect centered song after scroll snaps
+// Detect centered song after scroll snaps (a section row snaps on to the nearest song row,
+// in the direction of the scroll)
 (function() {
   const list = document.getElementById('play-list');
 
   function snapIdx() {
     if (!playSetId) return -1;
-    const max = getPlaySongs().length - 1;
+    const max = getPlayEntries().length - 1;
     if (max < 0) return -1;
     return Math.max(0, Math.min(max, Math.round(list.scrollTop / PLAY_ITEM_H)));
   }
@@ -5190,17 +5202,23 @@ function renderPlayList(autoScroll = true) {
   function onScrollLive() {
     if (!playSetId) return;
     const idx = snapIdx(); if (idx < 0 || idx === playIdx) return;
+    const rows = getPlayEntries();
+    if (rows[idx]?.kind !== 'song') return;
     playIdx = idx;
     list.querySelectorAll('.play-song').forEach((el, i) => el.classList.toggle('play-current', i === idx));
-    const len = getPlaySongs().length;
-    if (len) document.getElementById('play-progress').textContent = `${idx + 1} / ${len}`;
+    const total = rows.filter(e => e.kind === 'song').length;
+    if (total) document.getElementById('play-progress').textContent = `${rows[idx].num} / ${total}`;
   }
 
   // After snap settles: full re-render to restore nav buttons, link, badges
   function onSnap() {
     if (!playSetId) return;
     const idx = snapIdx(); if (idx < 0) return;
-    playIdx = idx; renderPlayList(false);
+    const rows = getPlayEntries();
+    if (rows[idx]?.kind === 'song') { playIdx = idx; renderPlayList(false); return; }
+    const j = playSongRow(rows, idx, idx >= playIdx ? 1 : -1);
+    if (j < 0) return;
+    playIdx = j; renderPlayList(true);
   }
 
   list.addEventListener('scroll', onScrollLive);
@@ -5211,7 +5229,9 @@ function renderPlayList(autoScroll = true) {
 
 function handlePlayClick(e, idx) {
   if (e.target.tagName === 'A') return;
-  if (idx !== playIdx) { playIdx = idx; renderPlayList(true); }
+  const rows = getPlayEntries();
+  if (rows[idx]?.kind !== 'song') idx = playSongRow(rows, idx, 1);   // a section: its first song
+  if (idx >= 0 && idx !== playIdx) { playIdx = idx; renderPlayList(true); }
 }
 
 document.addEventListener('visibilitychange', () => {
@@ -5669,7 +5689,7 @@ async function doPull(cfg) {
 // ─────────────────────────────────────────
 // App build stamp (Italian time), shown at the bottom of the header ⋯ menu so a reload can be
 // checked against the latest deploy. Bump it in every commit that changes the app.
-const APP_BUILD = '2026-11-30 12:40';
+const APP_BUILD = '2026-11-30 13:20';
 document.getElementById('app-build').textContent = 'Build ' + APP_BUILD;
 
 const UG_TYPES = ['ukulele-chords','bass-tabs','drum-tabs','power-tab','chords','tabs','tab','official','pro'];
@@ -6348,6 +6368,18 @@ function liveChooseSet(id) { localStorage.setItem(LIVE_SET_KEY, id); renderLive(
 function liveAudienceSongs(sl) {
   const out = liveSetSongs(sl), seen = new Set(out.map(s => s.id));
   db.songs.forEach(s => { if (!s.tryOut && !seen.has(s.id)) { seen.add(s.id); out.push(s); } });
+  return out;
+}
+// The Live tab's setlist column as rows (Phase 2 step 9): section headers — empty ones too — and
+// each song once (a repeat is skipped, as in liveSetSongs), in setlist order.
+function liveSetRows(sl) {
+  const seen = new Set(), out = [];
+  (sl?.items || []).forEach(it => {
+    if (it.type === 'section') { out.push({ section: it.name || 'Section' }); return; }
+    if (it.type !== 'song') return;
+    const s = resolveItemSong(it);
+    if (s && !seen.has(s.id)) { seen.add(s.id); out.push({ song: s }); }
+  });
   return out;
 }
 function liveSetSongs(sl) {
@@ -7814,6 +7846,7 @@ function renderLive() {
     </div>
     <div class="live-cols">
       <section class="live-col">
+        ${liveBox('now', '● Start live <span class="live-box-sum" id="live-now-sum"></span>', '<div class="live-venue live-visits" id="live-now"></div>')}
         ${liveBox('gig', '🎤 Gig &amp; venue', `
         <div class="live-gig" title="Shown at the top of the audience page">
           <input class="fi" id="live-gig-place" placeholder="Place (e.g. Bar Centrale, Lucca)" maxlength="120" value="${esc(getLiveGig().place || '')}" oninput="liveSetGig()">
@@ -7839,7 +7872,6 @@ function renderLive() {
           </div>
         </div>` : ''}
         <div class="live-venue live-visits" id="live-visits"></div>`)}
-        ${liveBox('now', '🎶 Now playing <span class="live-box-sum" id="live-now-sum"></span>', '<div class="live-venue live-visits" id="live-now"></div>')}
         ${liveBox('likes', '❤ Likes <span class="live-box-sum" id="live-likes-sum"></span>', '<div id="live-likes"></div>', false)}
       </section>
       <section class="live-col">
@@ -8200,7 +8232,9 @@ function renderLiveLists() {
       ${pub ? `<button class="btn btn-secondary btn-sm btn-icon live-played-btn${isPlayed ? ' on' : ''}" onclick="liveToggleSongPlayed(${jsq(s.id)})" title="${isPlayed ? 'Played — tap to undo' : 'Mark played'}">✓</button>` : ''}
     </div>`;
   };
-  songEl.innerHTML = (setSongs.map((s, i) => row(s, i + 1)).join('') || `<div class="empty" style="padding:24px 10px">${sl ? 'This setlist has no songs' : 'No setlist — the audience sees every ready song'}</div>`) +
+  let num = 0;
+  const setRows = liveSetRows(sl).map(r => r.section ? `<div class="live-sec-h">${esc(r.section)}</div>` : row(r.song, ++num)).join('');
+  songEl.innerHTML = (setSongs.length || setRows ? setRows : `<div class="empty" style="padding:24px 10px">${sl ? 'This setlist has no songs' : 'No setlist — the audience sees every ready song'}</div>`) +
     (extra.length ? `<div class="live-extra-h">Requested, liked or played${sl ? ', not in this setlist' : ''}</div>` + extra.map(s => row(s, '+')).join('') : '');
 }
 
