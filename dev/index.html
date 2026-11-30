@@ -1382,7 +1382,6 @@ select.fi { cursor: pointer; }
       <div class="fg"><label title="The band key: the key this band plays the song in (the sounding key). The capo and the half-step tuning give the shapes you play">Band key</label><input class="fi" id="f-key" type="text" placeholder="G" oninput="formPlayHint('f-')"></div>
       <div class="fg"><label id="lbl-f-capo">Capo</label><input class="fi" id="f-capo" type="text" placeholder="2" oninput="formPlayHint('f-')"></div>
       <div class="fg"><label>Harp</label><input class="fi" id="f-harp" type="text" placeholder="C"></div>
-      <input type="hidden" id="f-uglink">
       <div class="fg f-checks" style="grid-column: span 2">
         <label title="Not ready to play yet: kept out of the audience page; filter by it in the Songs tab"><input type="checkbox" id="f-tryout"> <span class="tryout-icon">?</span> Not ready</label>
         <label title="The chord reader hides the chords (the sheet itself is kept)"><input type="checkbox" id="f-lyrics"> <span class="lyrics-icon">🎤</span> Lyrics</label>
@@ -1585,7 +1584,6 @@ select.fi { cursor: pointer; }
           <div id="crd-meta"></div>
         </div>
         <div class="crd-reader-actions">
-          <a class="btn btn-secondary btn-sm" id="crd-ug-link" href="#" target="_blank" title="Open link">↗</a>
           <button class="btn btn-secondary btn-sm btn-icon" onclick="crdEditSong()" title="Edit song">✎</button>
         </div>
       </div>
@@ -1954,10 +1952,7 @@ async function boot() {
       // Also migrate legacy artist field into tags
       let dirty = false;
       db.songs.forEach(s => {
-        if (s.ugLink) {
-          const fixed = normalizeUG(s.ugLink);
-          if (fixed !== s.ugLink) { s.ugLink = fixed; dirty = true; }
-        }
+        if ('ugLink' in s) { delete s.ugLink; dirty = true; }   // UG links aren't kept any more (Andrea, 2026-12-01)
         if (s.artist) {
           const existing = (s.tags || '').split(',').map(t => t.trim()).filter(Boolean);
           if (!existing.includes(s.artist)) {
@@ -2310,9 +2305,6 @@ function songTitleLink(s, { cls = '', plainTag = '', wrap = '', crdStop = false,
     const stop = crdStop ? 'event.stopPropagation();' : '';
     return `<a class="${cls ? cls + ' ' : ''}crd-open" href="javascript:void(0)" onclick="${stop}openCrdReader(${jsq(s.id)})">${inner}</a>`;
   }
-  if (s.ugLink) {
-    return `<a${cls ? ` class="${cls}"` : ''} href="${safeHref(s.ugLink)}" target="_blank"${ugOnclick ? ` onclick="${ugOnclick}"` : ''}>${inner}</a>`;
-  }
   return plainTag ? `<${plainTag}${cls ? ` class="${cls}"` : ''}>${inner}</${plainTag}>` : inner;
 }
 
@@ -2544,7 +2536,7 @@ function songEditRow(s) {
         <label><input type="checkbox" id="ie-lyrics" ${s.lyricsOnly ? 'checked' : ''}> <span class="lyrics-icon">🎤</span> Lyrics only</label>
       </div>
     </td>
-    <td><input class="inline-fi" id="ie-tags" value="${esc(s.tags||'')}" placeholder="Tags" ${k}><input type="hidden" id="ie-uglink" value="${esc(s.ugLink||'')}"></td>
+    <td><input class="inline-fi" id="ie-tags" value="${esc(s.tags||'')}" placeholder="Tags" ${k}></td>
     ${songsShowLikes ? '<td></td><td></td>' : ''}
     <td><div class="row-actions">
       <button class="btn btn-primary   btn-sm btn-icon" onclick="saveInlineEdit(${jsq(s.id)})" title="Save">✓</button>
@@ -2584,7 +2576,6 @@ function saveInlineEdit(id) {
   s.tags        = document.getElementById('ie-tags')?.value.trim()        || '';
   s.harp        = document.getElementById('ie-harp')?.value.trim()        || '';
   s.origKey     = document.getElementById('ie-orig')?.value.trim()        || '';
-  s.ugLink = normalizeUG(document.getElementById('ie-uglink')?.value || '');
   saveBandKeyCapo(s, document.getElementById('ie-key')?.value, document.getElementById('ie-capo')?.value,
     document.getElementById('ie-crd')?.value || '', formSheetKey('ie-'));
   s.tryOut = !!document.getElementById('ie-tryout')?.checked;
@@ -2610,7 +2601,6 @@ function resetSongForm() {
   document.getElementById('f-play').textContent = '';
   document.getElementById('f-capo').value   = '';
   document.getElementById('f-harp').value   = '';
-  document.getElementById('f-uglink').value = '';
   document.getElementById('f-crd').value    = '';
   delete document.getElementById('f-crd').dataset.key;
   document.getElementById('f-tryout').checked = false;
@@ -2702,7 +2692,7 @@ function helpTab(t) {
 }
 // A catalogue entry as a song on this device: in its original key, no capo, the sheet as played.
 function catSong(id, c, tuneUp, mine) {
-  const s = { id, title: c.title || '', tags: c.tags || '', ugLink: c.ugLink || '', origKey: c.origKey || '', key: c.origKey || '', capo: '', harp: '' };
+  const s = { id, title: c.title || '', tags: c.tags || '', origKey: c.origKey || '', key: c.origKey || '', capo: '', harp: '' };
   const play = playKeyFor(s, tuneUp);
   s.crd = (c.crdKey && play) ? crdInKey(c.crd || '', c.crdKey, play) : (c.crd || '');
   if (mine) { s.mine = true; s.ref = true; }
@@ -2720,7 +2710,6 @@ function saveSong() {
     capo:        document.getElementById('f-capo').value.trim(),
     harp:        document.getElementById('f-harp').value.trim(),
     origKey:     document.getElementById('f-orig').value.trim(),
-    ugLink: normalizeUG(document.getElementById('f-uglink').value),
     crd:    formSheetToPlay('f-'),
     tryOut: document.getElementById('f-tryout').checked,
     lyricsOnly: document.getElementById('f-lyrics').checked,
@@ -4345,9 +4334,6 @@ function renderCrdBody() {
   document.getElementById('crd-body').innerHTML = withSpelling(crdEditTKey, () => renderCrdHTML(s.crd, crdChordsEff(s), !!s.lyricsOnly));
   crdApplyFontSize();
 
-  const ugBtn = document.getElementById('crd-ug-link');
-  if (/^https?:\/\//i.test(s.ugLink || '')) { ugBtn.href = s.ugLink; ugBtn.style.display = ''; }
-  else { ugBtn.style.display = 'none'; }
 }
 
 // Lighter-weight than renderCrdBody(): called on every keystroke in the Key/Playing-key inputs,
@@ -5381,7 +5367,6 @@ function slEditRow(s, i, nested) {
       <label><input type="checkbox" id="sl-ie-lyrics" ${s.lyricsOnly ? 'checked' : ''}> <span class="lyrics-icon">🎤</span> Lyrics only</label>
     </div>
     <input class="inline-fi" id="sl-ie-tags" value="${esc(s.tags||'')}" placeholder="Tags" ${k}>
-    <input type="hidden" id="sl-ie-uglink" value="${esc(s.ugLink||'')}">
     <div>
       <label class="crd-edit-label">Chord Sheet (CRD) — if filled in, this song opens in-app instead of Ultimate Guitar <span style="display:inline-flex;gap:6px"><button type="button" class="crd-expand-btn" onclick="pasteCrdInto('sl-ie-crd')" title="Paste chords copied from the UG app (or anywhere)">📋 Paste</button><button type="button" class="crd-expand-btn" onclick="openCrdEditor('sl-ie-crd')" title="Open full-page editor">⤢ Full editor</button></span></label>
       <textarea class="inline-fi" id="sl-ie-crd" rows="8" data-key="${esc(sheetKeyFor(s))}" placeholder="Paste or type a chord/lyric sheet…">${esc(sheetTextFor(s))}</textarea>
@@ -5409,7 +5394,6 @@ function saveSlEdit(id) {
   s.tags   = document.getElementById('sl-ie-tags')?.value.trim()  || '';
   s.harp   = document.getElementById('sl-ie-harp')?.value.trim()  || '';
   s.origKey = document.getElementById('sl-ie-orig')?.value.trim() || '';
-  s.ugLink = normalizeUG(document.getElementById('sl-ie-uglink')?.value || '');
   saveBandKeyCapo(s, document.getElementById('sl-ie-key')?.value, document.getElementById('sl-ie-capo')?.value,
     document.getElementById('sl-ie-crd')?.value || '', formSheetKey('sl-ie-'));
   s.tryOut = !!document.getElementById('sl-ie-tryout')?.checked;
@@ -6647,7 +6631,7 @@ function getGithubConfig() {
 }
 
 // ── Data model v2 (bandmates plan, phase 1): the repo holds three files per band instead of one
-// repertoire_<profile>.json — songs.json (the shared catalogue: title, tags, ugLink, origKey,
+// repertoire_<profile>.json — songs.json (the shared catalogue: title, tags, origKey,
 // crd stored in crdKey), band_<profile>.json (tuneUp, per-song key/harp/tryOut, setlists, tag
 // colours, tallies, members) and user_<profile>_<login>.json (per-song capo/autoSpeed/lyricsOnly,
 // settings, own setlists). The app itself keeps working on today's flat db (one song list, chord
@@ -6655,7 +6639,7 @@ function getGithubConfig() {
 // back on ⬆ Push. Nothing else in the app reads the files.
 const V2_BAND_SONG_FIELDS = ['key', 'harp', 'tryOut', 'attrs', 'hidden'];   // hidden: the band's 🗑 (Phase 3 step 14)
 const V2_USER_SONG_FIELDS = ['capo', 'autoSpeed', 'lyricsOnly'];
-const V2_CAT_FIELDS = ['title', 'tags', 'ugLink'];
+const V2_CAT_FIELDS = ['title', 'tags'];   // ugLink dropped (Andrea, 2026-12-01): decomposeDb removes it from the catalogue
 const MINE_LINK = ['from', 'fromSha', 'fromSig'];   // a 👤 copy of a band song: its id, the data commit and its signature then
 const V2_DB_SKIP = ['songs', 'setlists', 'tuneUp', 'chordsAsPlayed', 'userSettings', 'baseSha'];   // db keys not copied as-is
 const V2_BAND_SKIP = ['songs', 'members', 'rev', 'setlists', 'tuneUp', 'name']; // band keys not copied as-is (name: set in the Admin tab)
@@ -6796,6 +6780,7 @@ function applyUserSettings(st) {
 // didn't change is kept byte for byte with its crdKey, and members/user settings come from the repo.
 function decomposeDb(d, cat, band, user, login) {
   const catOut = { rev: (cat?.rev || 0) + 1, songs: { ...(cat?.songs || {}) } };
+  for (const [id, c] of Object.entries(catOut.songs)) if (c && 'ugLink' in c) { const { ugLink, ...rest } = c; catOut.songs[id] = rest; }   // UG links aren't kept
   const bandOut = { tuneUp: !!d.tuneUp, songs: {}, members: band?.members || { [login]: 'lead' }, rev: (band?.rev || 0) + 1 };
   if (band?.name) bandOut.name = band.name;   // the band's name is the Admin tab's, never the device's
   const userOut = { songs: {}, settings: collectUserSettings(), setlists: [], tuneUp: !!d.tuneUp };
@@ -6820,6 +6805,7 @@ function decomposeDb(d, cat, band, user, login) {
     }
     const c = { ...(prev || {}) };
     V2_CAT_FIELDS.forEach(f => { c[f] = s[f] || ''; });
+    delete c.ugLink;
     c.origKey = orig; c.crd = crd; c.crdKey = crd ? crdKey : null;
     catOut.songs[s.id] = c;
     if (s.ref) continue;
@@ -7160,7 +7146,7 @@ async function doPull(cfg) {
 // ─────────────────────────────────────────
 // App build stamp (Italian time), shown at the bottom of the header ⋯ menu so a reload can be
 // checked against the latest deploy. Bump it in every commit that changes the app.
-const APP_BUILD = '2026-12-01 09:45';
+const APP_BUILD = '2026-12-01 10:00';
 document.getElementById('app-build').textContent = 'Build ' + APP_BUILD;
 
 const UG_TYPES = ['ukulele-chords','bass-tabs','drum-tabs','power-tab','chords','tabs','tab','official','pro'];
@@ -7263,7 +7249,6 @@ function quickAddUGImport() {
     capo: document.getElementById('ug-import-capo').value.trim(),
     harp: '',
     origKey: document.getElementById('ug-import-orig').value.trim(),
-    ugLink: normalizeUG(parsed.ugLink || url),
     crd: formSheetToPlay('ug-import-'),
     tryOut: document.getElementById('ug-import-tryout').checked,
     lyricsOnly: false,
@@ -7278,7 +7263,7 @@ function quickAddUGImport() {
 // The app can't fetch UG pages (no CORS, and the sign-in lives in the UG app/Safari), so chords
 // come over by copying them in the UG app and tapping 📋 Paste next to a Chord Sheet box.
 const UG_LINK_RE = /https?:\/\/\S*ultimate-guitar\.com\/\S+/i;
-const CRD_LINK_FIELD = { 'f-crd': 'f-uglink', 'ie-crd': 'ie-uglink', 'sl-ie-crd': 'sl-ie-uglink', 'ug-import-crd': 'ug-import-url' };
+
 
 // UG markup ([ch]G[/ch], [tab]…[/tab]), CRLF, non-breaking spaces, trailing spaces, runs of blank lines.
 function tidyPastedChords(t) {
@@ -7293,21 +7278,18 @@ function pasteCrdInto(id) {
   if (!navigator.clipboard?.readText) { fail(); return; }
   navigator.clipboard.readText().then(t => {
     if (!t || !t.trim()) { toast('Clipboard is empty'); return; }
-    // A UG link on its own (UG app: Share → Copy link) goes into the song's UG link field.
+    // A UG link on its own (UG app: Share → Copy link): the import dialog takes it (title, artist); a chord box doesn't.
     const link = t.length < 400 && t.match(UG_LINK_RE);
     if (link && id === 'ug-import-crd' && document.getElementById('ug-import-url').value.trim()) {
       toast('The clipboard still holds the link \u2014 copy the chords in the UG app first');
       return;
     }
-    if (link && CRD_LINK_FIELD[id]) {
-      const lf = document.getElementById(CRD_LINK_FIELD[id]);
-      if (lf) {
-        lf.value = link[0];
-        lf.dispatchEvent(new Event('input', { bubbles: true }));
-        toast('UG link pasted — now copy the chords and Paste again');
-        return;
-      }
+    if (link && id === 'ug-import-crd') {
+      const lf = document.getElementById('ug-import-url');
+      lf.value = link[0]; lf.dispatchEvent(new Event('input', { bubbles: true }));
+      toast('UG link pasted — now copy the chords and Paste again'); return;
     }
+    if (link) { toast('That\u2019s a UG link \u2014 copy the chords in the UG app, then Paste'); return; }
     if (el.value.trim() && !confirm('Replace the current chord sheet with the pasted one?')) return;
     el.value = tidyPastedChords(t);
     el.dispatchEvent(new Event('input', { bubbles: true }));
