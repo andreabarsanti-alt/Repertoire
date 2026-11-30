@@ -5702,7 +5702,7 @@ async function doPull(cfg) {
 // ─────────────────────────────────────────
 // App build stamp (Italian time), shown at the bottom of the header ⋯ menu so a reload can be
 // checked against the latest deploy. Bump it in every commit that changes the app.
-const APP_BUILD = '2026-11-30 15:30';
+const APP_BUILD = '2026-11-30 16:10';
 document.getElementById('app-build').textContent = 'Build ' + APP_BUILD;
 
 const UG_TYPES = ['ukulele-chords','bass-tabs','drum-tabs','power-tab','chords','tabs','tab','official','pro'];
@@ -6506,13 +6506,8 @@ async function livePublish() {
   if (!wasPub || liveESState !== 'live') liveConnect(); else liveFetchInfo();
 }
 // Audience page layout, picked next to Publish: tag bubbles, or every song title in random order.
-function liveView() { return localStorage.getItem(LIVE_VIEW_KEY) === 'titles' ? 'titles' : 'tags'; }
-async function liveSetView(v) {
-  localStorage.setItem(LIVE_VIEW_KEY, v === 'titles' ? 'titles' : 'tags');
-  if (!livePublished()) return;
-  try { await fbReq('PATCH', 'info', { view: liveView() }); toast(v === 'titles' ? 'Audience page now lists all song titles' : 'Audience page now shows tags'); }
-  catch (e) { toast('Update failed: ' + e.message, 4500); }
-}
+// The audience page always opens on all titles (Andrea, 2026-11-30); people can still switch to tags.
+function liveView() { return 'titles'; }
 async function liveUnpublish() {
   if (!confirm('Take the setlist off the audience page? It will say nothing is on right now. Requests already sent stay here until you clear them.')) return;
   try { await fbReq('DELETE', 'info'); await fbReq('DELETE', 'songs'); await fbReq('DELETE', 'poster').catch(() => {}); }
@@ -7947,10 +7942,6 @@ function renderLive() {
       <button class="btn btn-secondary btn-sm live-bar-toggle" onclick="liveToggleBar()" title="Show or hide these controls">${liveBarCollapsed() ? '▸ Controls' : '▾'}</button>
       <span class="live-grp"><span class="live-grp-l">Play</span>${livePlayBar()}</span>
       <span class="live-grp"><span class="live-grp-l">Audience page</span>
-        <select class="profile-select" id="live-view-select" onchange="liveSetView(this.value)" title="What the audience page shows">
-          <option value="tags" ${liveView() === 'tags' ? 'selected' : ''}>Show: tags</option>
-          <option value="titles" ${liveView() === 'titles' ? 'selected' : ''}>Show: all titles</option>
-        </select>
         <button class="btn btn-primary btn-sm" onclick="livePublish()" ${setId || liveNoSet() ? '' : 'disabled'}>${pub ? '↻ Update' : '📣 Publish'}</button>
         ${pub ? `<button class="btn btn-${liveInfo?.end ? 'primary' : 'secondary'} btn-sm" onclick="liveSetEnd(${!liveInfo?.end})" title="${liveInfo?.end ? 'Fine serata is on: the audience page thanks people and lists tonight\'s songs. Tap to show the normal page again' : 'End of the night: the audience page says È tutto per stasera, grazie! and lists tonight\'s played songs to heart and comment on (requests and Now playing hidden). Nothing is cleared'}">🌙 Fine serata${liveInfo?.end ? ': on' : ''}</button>` : ''}
         ${pub ? `<label class="tune-toggle" title="Requests open by themselves on ● Start and close on ■ Stop and 🌙 Fine serata; this switch overrides that, e.g. for a break"><input type="checkbox" ${open ? 'checked' : ''} onchange="liveSetOpen(this.checked)"> Requests open</label>` : ''}

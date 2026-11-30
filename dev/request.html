@@ -775,10 +775,10 @@ function songRow(s, mine) {
   if (isPlayed(s)) tags.push('<span class="tag played">✓ Suonata</span>');
   else if (reqCount(s)) tags.push(`<span class="tag req">Richiesta${reqCount(s) > 1 ? ' ×' + reqCount(s) : ''}</span>`);
   if (mine.includes(s.id)) tags.push('<span class="tag mine">L\'hai chiesta tu</span>');
-  // Every song can be liked while published (Phase 2; it used to be played songs only); toggleLike
-  // stops the row's own tap. With requests closed the whole row is the like toggle.
+  // While requests are closed every song has a ❤ and the whole row toggles it (Phase 2); while they're
+  // open a row is a request and has no heart (Andrea, 2026-11-30). toggleLike stops the row's own tap.
   const on = isLiked(s.id), open = info?.open === true;
-  const heart = `<span class="heart mini${on ? ' on' : ''}" role="button" tabindex="0" onclick="toggleLike(${jsq(s.id)}, event)" aria-pressed="${on}" aria-label="${on ? 'Non mi piace più' : 'Mi piace'}">${on ? '❤' : '♡'}</span>`;
+  const heart = open ? '' : `<span class="heart mini${on ? ' on' : ''}" role="button" tabindex="0" onclick="toggleLike(${jsq(s.id)}, event)" aria-pressed="${on}" aria-label="${on ? 'Non mi piace più' : 'Mi piace'}">${on ? '❤' : '♡'}</span>`;
   return `<button class="song${isPlayed(s) ? ' played' : ''}" onclick="${open ? `openForm(${jsq(s.id)})` : `toggleLike(${jsq(s.id)}, event)`}">
     <span class="song-title">${esc(s.t)}</span>${tags.join('')}${heart}
   </button>`;
@@ -800,7 +800,7 @@ function maybeReshuffle() {
 // The band's choice (info.view) is only the default: each person can switch with the toggle, and
 // their pick sticks for this browser session.
 let userView = (() => { try { return sessionStorage.getItem('rq_view_' + GIG); } catch { return null; } })();
-function currentView() { return userView || (info?.view === 'titles' ? 'titles' : 'tags'); }
+function currentView() { return userView || 'titles'; }   // always all titles first (Andrea, 2026-11-30); the switch still works
 function setUserView(v) {
   userView = v; try { sessionStorage.setItem('rq_view_' + GIG, v); } catch {}
   lastBubbleSig = null;   // bubbles were hidden, so redraw them at the right size
