@@ -2625,7 +2625,64 @@ function proposalOps(base, cur, refused) {
     V2_BAND_SONG_FIELDS.forEach(f => add(f, b0[f], s[f], cb[s.id]?.[f]));
     if (Object.keys(changes).length) ops.push({ type: 'editSong', id: s.id, title: s.title, changes });
   }
+  return [...ops, ...setlistOps(base, cur, refused)];
+}
+// ── Setlist proposals (Phase 6 step 21) ──
+const SL_FIELDS = ['name', 'type', 'date', 'liveType', 'img'];
+const SL_ITEM_FIELDS = ['type', 'songId', 'altSongId', 'useAlt', 'name'];   // collapsed is display only
+const slItem = it => { const o = {}; SL_ITEM_FIELDS.forEach(f => { const v = propNorm(it[f]); if (v !== '') o[f] = v; }); return o; };
+const slSig = sl => JSON.stringify([SL_FIELDS.map(f => propNorm(sl?.[f])), (sl?.items || []).map(it => [it.iid, slItem(it)])]);
+function setlistOps(base, cur, refused) {
+  const ops = [], bs = new Map((base.band?.setlists || []).map(sl => [sl.id, slIids(JSON.parse(JSON.stringify(sl)))]));
+  const cs = new Map((cur.band?.setlists || []).map(sl => [sl.id, slIids(JSON.parse(JSON.stringify(sl)))]));
+  const keep = op => { const k = 'set|' + JSON.stringify(op); if (!refused.has(k)) ops.push(op); };
+  const band = db.setlists.filter(sl => !sl.mine);
+  band.forEach(sl => (sl.items || []).forEach(it => { if (!it.iid) it.iid = uid(); }));
+  for (const sl of band) {
+    const b = bs.get(sl.id), c = cs.get(sl.id);
+    if (c && slSig(c) === slSig(sl)) continue;                    // the band already has it like this
+    if (!b) { if (!c) keep({ type: 'addSetlist', id: sl.id, name: sl.name, setlist: { ...JSON.parse(JSON.stringify(sl)), items: sl.items.map(it => ({ iid: it.iid, ...slItem(it) })) } }); continue; }
+    if (slSig(b) === slSig(sl)) continue;                         // unchanged here
+    const fields = {};
+    SL_FIELDS.forEach(f => { if (!propEq(b[f], sl[f]) && !propEq(c?.[f], sl[f])) fields[f] = { from: propNorm(b[f]), to: propNorm(sl[f]) }; });
+    const bi = new Map(b.items.map(it => [it.iid, it])), li = new Set(sl.items.map(it => it.iid));
+    const items = [];
+    b.items.forEach(it => { if (!li.has(it.iid)) items.push({ op: 'remove', iid: it.iid, item: slItem(it) }); });
+    // Order: the base items still here, longest run kept in place (LCS); the rest moved.
+    const A = b.items.map(it => it.iid).filter(x => li.has(x)), B = sl.items.map(it => it.iid).filter(x => bi.has(x));
+    const L = Array.from({ length: A.length + 1 }, () => new Uint16Array(B.length + 1));
+    for (let i = A.length - 1; i >= 0; i--) for (let j = B.length - 1; j >= 0; j--) L[i][j] = A[i] === B[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+    const stay = new Set(); for (let i = 0, j = 0; i < A.length && j < B.length;) { if (A[i] === B[j]) { stay.add(A[i]); i++; j++; } else if (L[i + 1][j] >= L[i][j + 1]) i++; else j++; }
+    sl.items.forEach((it, k) => {
+      const after = k ? sl.items[k - 1].iid : null;
+      if (!bi.has(it.iid)) { items.push({ op: 'insert', iid: it.iid, after, item: slItem(it) }); return; }
+      if (!stay.has(it.iid)) items.push({ op: 'move', iid: it.iid, after, item: slItem(it) });
+      const was = slItem(bi.get(it.iid)), now = slItem(it), ch = {};
+      SL_ITEM_FIELDS.forEach(f => { if (!propEq(was[f], now[f])) ch[f] = { from: propNorm(was[f]), to: propNorm(now[f]) }; });
+      if (Object.keys(ch).length) items.push({ op: 'set', iid: it.iid, item: now, changes: ch });
+    });
+    if (Object.keys(fields).length || items.length) keep({ type: 'editSetlist', id: sl.id, name: sl.name, fields, items });
+  }
+  for (const [id, b] of bs) if (!band.some(sl => sl.id === id) && cs.has(id)) keep({ type: 'deleteSetlist', id, name: b.name });
   return ops;
+}
+// Applies a setlist op to a setlist (the band file's or this device's copy). picks: {field: 'now'}
+// for setlist fields and {'<iid>.<field>': 'now'} for item fields the lead kept. Returns notes.
+function setlistApply(sl, op, picks = {}) {
+  slIids(sl);
+  const find = iid => sl.items.findIndex(it => it.iid === iid);
+  const place = (it, after) => { const k = after == null ? -1 : find(after); sl.items.splice(k < 0 && after != null ? sl.items.length : k + 1, 0, it); };
+  for (const [f, ch] of Object.entries(op.fields || {})) { if (picks[f] === 'now') continue; if (ch.to === '') delete sl[f]; else sl[f] = ch.to; }
+  for (const x of op.items || []) {
+    const k = find(x.iid);
+    if (x.op === 'remove') { if (k >= 0) sl.items.splice(k, 1); continue; }
+    if (x.op === 'insert') { if (k < 0) place({ iid: x.iid, ...x.item }, x.after); continue; }
+    if (x.op === 'move') { if (k >= 0) { const [it] = sl.items.splice(k, 1); place(it, x.after); } continue; }
+    if (x.op === 'set' && k >= 0) {
+      const it = sl.items[k];
+      for (const [f, ch] of Object.entries(x.changes || {})) { if (picks[x.iid + '.' + f] === 'now') continue; if (ch.to === '') delete it[f]; else it[f] = ch.to; }
+    }
+  }
 }
 function propDir(branch) { return `proposals/${PROFILE}`; }
 async function propList(cfg, branch, headers) {
@@ -2648,6 +2705,7 @@ async function proposalWrite(cfg, ucfg, headers, curCat, curBand) {
   mine.filter(p => p.data.status !== 'open').forEach(p => (p.data.ops || []).forEach((op, i) => {
     if ((p.data.decided?.ops || []).includes(i)) return;   // accepted ops don't block
     if (op.type === 'editSong') Object.entries(op.changes || {}).forEach(([f, ch]) => refused.add(`${op.id}|${f}|${JSON.stringify(ch.to)}`));
+    else if (/Setlist$/.test(op.type)) refused.add('set|' + JSON.stringify(op));
   }));
   const ops = proposalOps(base, { cat: curCat, band: curBand }, refused);
   if (!ops.length) {
@@ -2727,7 +2785,7 @@ function renderProposals() {
     el.innerHTML = propItems.filter(p => p.data.status !== 'withdrawn').map(p => {
       const d = p.data, st = { open: '⏳ Waiting for a lead', accepted: '✓ Accepted', partly: '◐ Partly accepted', rejected: '✕ Not accepted' }[d.status] || d.status;
       return `<div class="prop-card"><div class="prop-h">${esc(new Date(d.at).toLocaleString())} · ${st}</div>
-        ${(d.ops || []).map((op, i) => `<div class="prop-op">${op.type === 'addSong' ? '➕ ' + esc(op.song?.title || '') : '✎ ' + esc(op.title || '') + ': ' + Object.keys(op.changes || {}).map(f => PROP_FIELD[f] || f).join(', ')}${d.decided ? ((d.decided.ops || []).includes(i) ? ' <span class="prop-st ok">✓</span>' : ' <span class="prop-st cf">✕</span>') : ''}</div>`).join('')}
+        ${(d.ops || []).map((op, i) => `<div class="prop-op">${op.type === 'addSong' ? '➕ ' + esc(op.song?.title || '') : op.type === 'addSetlist' ? '➕ Setlist ' + esc(op.name || '') : op.type === 'deleteSetlist' ? '🗑 Setlist ' + esc(op.name || '') : op.type === 'editSetlist' ? '✎ Setlist ' + esc(op.name || '') : '✎ ' + esc(op.title || '') + ': ' + Object.keys(op.changes || {}).map(f => PROP_FIELD[f] || f).join(', ')}${d.decided ? ((d.decided.ops || []).includes(i) ? ' <span class="prop-st ok">✓</span>' : ' <span class="prop-st cf">✕</span>') : ''}</div>`).join('')}
         ${d.reply ? `<div style="margin-top:6px">💬 ${esc(d.reply)}${d.decided?.by ? ' — ' + esc(d.decided.by) : ''}</div>` : ''}
         ${d.status !== 'open' ? '<div class="adm-dim" style="margin-top:4px">⬇ Pull brings in what was accepted.</div>' : ''}</div>`;
     }).join('') || '<div class="empty" style="padding:20px">No proposals yet</div>';
@@ -2737,14 +2795,16 @@ function renderProposals() {
   if (!propCur) { el.innerHTML = '<div class="empty" style="padding:20px">Reading…</div>'; return; }
   el.innerHTML = list.map(p => {
     const k = propItems.indexOf(p), d = p.data;
-    return `<div class="prop-card"><div class="prop-h">${esc(d.by)} · ${esc(new Date(d.at).toLocaleString())} · ${d.ops.length} song${d.ops.length > 1 ? 's' : ''}</div>
+    return `<div class="prop-card"><div class="prop-h">${esc(d.by)} · ${esc(new Date(d.at).toLocaleString())} · ${d.ops.length} change${d.ops.length > 1 ? 's' : ''}</div>
       ${d.ops.map((op, j) => {
         const id = `pp-${k}-${j}`;
+        if (/Setlist$/.test(op.type) && !propCur) return '';
         if (op.type === 'addSong') {
           const have = !!propCur.band.songs?.[op.id], m = op.song || {};
           return `<div class="prop-op${have ? ' dis' : ''}"><label><input type="checkbox" id="${id}" ${have ? 'disabled' : 'checked'}> ➕ <b>${esc(m.title || '')}</b> <span class="adm-dim">${esc(m.tags || '')}${m.key ? ' · key ' + esc(m.key) : ''}${m.origKey ? ' · original ' + esc(m.origKey) : ''}</span></label>${have ? ' <span class="prop-st same">already in the band</span>' : ''}
             ${m.crd ? `<details><summary class="adm-dim">Chords</summary><div class="prop-diff">${esc(m.crd)}</div></details>` : ''}</div>`;
         }
+        if (/Setlist$/.test(op.type)) return propSetlistHtml(op, id);
         const gone = !propCur.band.songs?.[op.id] || !propCur.cat.songs?.[op.id];
         const rows = Object.entries(op.changes || {}).map(([f, ch]) => {
           const now = gone ? '' : propNow(op, f), same = propEq(now, ch.to), clean = propEq(now, ch.from);
@@ -2787,6 +2847,33 @@ async function proposalDecide(k, accept) {
           done.push(j); propApplyLocal(op, null);
           continue;
         }
+        if (/Setlist$/.test(op.type)) {
+          B.setlists = B.setlists || [];
+          if (op.type === 'addSetlist') {
+            if (B.setlists.some(sl => sl.id === op.id)) continue;
+            B.setlists.push(JSON.parse(JSON.stringify(op.setlist)));
+            if (!db.setlists.some(sl => sl.id === op.id)) db.setlists.push(JSON.parse(JSON.stringify(op.setlist)));
+          } else if (op.type === 'deleteSetlist') {
+            if (!B.setlists.some(sl => sl.id === op.id)) continue;
+            B.setlists = B.setlists.filter(sl => sl.id !== op.id);
+            db.setlists = db.setlists.filter(sl => sl.id !== op.id || sl.mine);
+            if (activeSetId === op.id) activeSetId = null;
+          } else {
+            const sl = B.setlists.find(x => x.id === op.id); if (!sl) continue;
+            const picks = propSetlistPicks(`pp-${k}-${j}`, op);
+            setlistApply(sl, op, picks);
+            const mineSl = db.setlists.find(x => x.id === op.id && !x.mine);
+            if (mineSl) {
+              setlistApply(mineSl, op, picks);
+              for (const key of Object.keys(picks)) {   // kept: this device takes the band's value too
+                const [iid, f] = key.includes('.') ? key.split('.') : [null, key];
+                const src = iid ? sl.items.find(it => it.iid === iid) : sl, dst = iid ? mineSl.items.find(it => it.iid === iid) : mineSl;
+                if (src && dst) { if (src[f] === undefined) delete dst[f]; else dst[f] = src[f]; }
+              }
+            }
+          }
+          done.push(j); continue;
+        }
         if (!B.songs[op.id] || !C.songs[op.id]) continue;
         const set = {};
         for (const [f, ch] of Object.entries(op.changes || {})) {
@@ -2804,8 +2891,9 @@ async function proposalDecide(k, accept) {
         done.push(j); propApplyLocal(op, set);
       }
       if (done.length) {
-        C.rev = (C.rev || 0) + 1; B.rev = (B.rev || 0) + 1;
-        await repoPutFile(cfg, SONGS_FILE, JSON.stringify(C, null, 1), cat.sha, headers);
+        const songsToo = done.some(j => !/Setlist$/.test(d.ops[j].type));
+        B.rev = (B.rev || 0) + 1;
+        if (songsToo) { C.rev = (C.rev || 0) + 1; await repoPutFile(cfg, SONGS_FILE, JSON.stringify(C, null, 1), cat.sha, headers); }
         await repoPutFile(cfg, BAND_FILE, JSON.stringify(B, null, 1), band.sha, headers);
       }
     }
@@ -2817,6 +2905,47 @@ async function proposalDecide(k, accept) {
   } catch (e) { toast('Couldn\'t decide: ' + e.message + ' — try again', 5000); }
   propBusy = false;
   propCur = null; renderProposals(); openProposalsModal();
+}
+const propItemTitle = it => it.type === 'section' ? `§ ${it.name || 'Section'}` : it.type === 'section-end' ? '(end of section)'
+  : (db.songs.find(s => s.id === ((it.useAlt && it.altSongId) ? it.altSongId : it.songId))?.title || 'missing song');
+function propSetlistHtml(op, id) {
+  const cur = (propCur.band.setlists || []).find(sl => sl.id === op.id);
+  if (op.type === 'addSetlist') {
+    const have = !!cur;
+    return `<div class="prop-op${have ? ' dis' : ''}"><label><input type="checkbox" id="${id}" ${have ? 'disabled' : 'checked'}> ➕ New setlist <b>${esc(op.name || '')}</b></label>${have ? ' <span class="prop-st same">already in the band</span>' : ''}
+      <div class="adm-dim" style="font-size:.78rem">${(op.setlist?.items || []).map(propItemTitle).map(esc).join(' · ')}</div></div>`;
+  }
+  if (op.type === 'deleteSetlist') return `<div class="prop-op${cur ? '' : ' dis'}"><label><input type="checkbox" id="${id}" ${cur ? '' : 'disabled'}> 🗑 Delete setlist <b>${esc(op.name || '')}</b></label>${cur ? ' <span class="prop-st cf">not ticked by default</span>' : ' <span class="prop-st same">already gone</span>'}</div>`;
+  if (!cur) return `<div class="prop-op dis"><label><input type="checkbox" id="${id}" disabled> ✎ Setlist <b>${esc(op.name || '')}</b></label> <span class="prop-st same">no longer in the band</span></div>`;
+  slIids(cur);
+  const has = iid => cur.items.some(it => it.iid === iid), curItem = iid => slItem(cur.items.find(it => it.iid === iid) || {});
+  const rows = Object.entries(op.fields || {}).map(([f, ch]) => {
+    const now = propNorm(cur[f]), same = propEq(now, ch.to), clean = propEq(now, ch.from);
+    const st = same ? '<span class="prop-st same">already</span>' : clean ? '<span class="prop-st ok">✓ applies</span>'
+      : `<span class="prop-st cf">⚠ changed meanwhile</span><br><select class="fi" id="${id}-f-${f}" style="font-size:.75rem;padding:2px"><option value="to">use proposed</option><option value="now">keep current</option></select>`;
+    return `<tr><td>${{ name: 'Name', type: 'Type', date: 'Date', liveType: 'Kind', img: 'Image' }[f] || esc(f)}</td><td>${f === 'img' ? (ch.to ? 'new image' : 'removed') : propShow(ch.to)}</td><td>${f === 'img' ? (now ? 'an image' : '—') : propShow(now)}</td><td>${st}</td></tr>`;
+  }).join('');
+  const lines = (op.items || []).map(x => {
+    const t = esc(propItemTitle(x.item)), after = x.after == null ? 'at the top' : 'after ' + esc(propItemTitle(curItem(x.after).type ? curItem(x.after) : (op.items.find(y => y.iid === x.after)?.item || {})));
+    if (x.op === 'remove') return `<div>− ${t} ${has(x.iid) ? '<span class="prop-st ok">✓</span>' : '<span class="prop-st same">already gone</span>'}</div>`;
+    if (x.op === 'insert') return `<div>+ ${t}, ${after} ${has(x.iid) ? '<span class="prop-st same">already there</span>' : '<span class="prop-st ok">✓</span>'}</div>`;
+    if (x.op === 'move') return `<div>↕ ${t} moved ${after} ${has(x.iid) ? '<span class="prop-st ok">✓</span>' : '<span class="prop-st same">no longer there</span>'}</div>`;
+    return Object.entries(x.changes || {}).map(([f, ch]) => {
+      const now = has(x.iid) ? propNorm(curItem(x.iid)[f]) : '', clean = propEq(now, ch.from), same = propEq(now, ch.to);
+      const what = f === 'useAlt' ? (ch.to ? 'plays the alternate' : 'plays the main song') : f === 'altSongId' ? (ch.to ? `alternate: ${esc(db.songs.find(s => s.id === ch.to)?.title || 'a song')}` : 'no alternate') : f === 'songId' ? `song: ${esc(db.songs.find(s => s.id === ch.to)?.title || 'a song')}` : `${esc(f)}: ${propShow(ch.to)}`;
+      return `<div>✎ ${t} — ${what} ${!has(x.iid) ? '<span class="prop-st same">no longer there</span>' : same ? '<span class="prop-st same">already</span>' : clean ? '<span class="prop-st ok">✓</span>'
+        : `<span class="prop-st cf">⚠ changed meanwhile</span> <select class="fi" id="${id}-i-${x.iid.replace(/[^\w-]/g, '_')}-${f}" style="font-size:.75rem;padding:2px"><option value="to">use proposed</option><option value="now">keep current</option></select>`}</div>`;
+    }).join('');
+  }).join('');
+  return `<div class="prop-op"><label><input type="checkbox" id="${id}" checked> ✎ Setlist <b>${esc(op.name || '')}</b></label>
+    ${rows ? `<table class="prop-tbl"><tr><th></th><th>Proposed</th><th>Now</th><th></th></tr>${rows}</table>` : ''}
+    <div style="font-size:.8rem;margin-top:6px">${lines}</div></div>`;
+}
+function propSetlistPicks(id, op) {
+  const picks = {};
+  Object.keys(op.fields || {}).forEach(f => { if (document.getElementById(`${id}-f-${f}`)?.value === 'now') picks[f] = 'now'; });
+  (op.items || []).forEach(x => Object.keys(x.changes || {}).forEach(f => { if (document.getElementById(`${id}-i-${x.iid.replace(/[^\w-]/g, '_')}-${f}`)?.value === 'now') picks[x.iid + '.' + f] = 'now'; }));
+  return picks;
 }
 // What a lead accepts also lands in their own copy, so their next ⬆ Push keeps it.
 function propApplyLocal(op, set) {
@@ -5434,6 +5563,8 @@ function duplicateSetlist(id) {
   if (!src) return;
   const copy = JSON.parse(JSON.stringify(src));
   copy.id   = uid();
+  if (!src.mine) delete copy.mine;
+  (copy.items || []).forEach(it => { it.iid = uid(); });
   copy.name = src.name + ' (copy)';
   db.setlists.push(copy);
   activeSetId = copy.id;
@@ -6174,6 +6305,7 @@ function composeDb(cat, band, user, mine) {
   }
   // My setlists (Phase 5): yours, in your user file, marked mine.
   d.setlists = [...(band.setlists || []), ...(user?.setlists || []).map(sl => ({ ...sl, mine: true }))];
+  d.setlists.forEach(slIids);
   d.userSettings = user?.settings || {};
   d.chordsAsPlayed = true;                 // sheets above are as played: migrateCrdPlayed leaves them
   return d;
@@ -6224,6 +6356,7 @@ function decomposeDb(d, cat, band, user, login) {
     bandOut.songs[s.id] = be;
     userOut.songs[s.id] = ue;
   }
+  (d.setlists || []).forEach(sl => (sl.items || []).forEach(it => { if (!it.iid) it.iid = uid(); }));
   bandOut.setlists = (d.setlists || []).filter(sl => !sl.mine);
   userOut.setlists = (d.setlists || []).filter(sl => sl.mine).map(({ mine, ...sl }) => sl);
   for (const [k, v] of Object.entries(d)) if (!V2_DB_SKIP.includes(k)) bandOut[k] = v;
@@ -6240,6 +6373,10 @@ function mineEntry(s, tuneUp) {
   if (s.propose) m.propose = true;
   return m;
 }
+// Setlist items carry an id (iid, Phase 6 step 21) so a proposal's edits survive reordering. Items
+// written by older builds have none: they get `<setlist id>:<index>`, the same on every device that
+// reads the same file, and keep it from the next push on (new items get a random one there).
+function slIids(sl) { (sl?.items || []).forEach((it, i) => { if (!it.iid) it.iid = sl.id + ':' + i; }); return sl; }
 function mineFileName(cfg) { return 'mine_' + dataLogin(cfg) + '.json'; }
 
 // One file from the repo: parsed JSON, or null for a 404. With a token: authenticated Contents
@@ -6403,12 +6540,11 @@ async function doPush(cfg) {
     // (Phase 6); band setlist changes still stay on the device.
     let proposed = 0;
     if (!lead) proposed = await proposalWrite(cfg, ucfg, headers, cat.json, band.json);
-    const setHeld = !lead && JSON.stringify(out.band.setlists) !== JSON.stringify(band.json?.setlists || []);
+    save();                            // setlist items may have got their ids
     const msg = [];
     if (wrote) msg.push(lead ? 'Pushed to GitHub!' : 'Your own data pushed.');
-    if (proposed) msg.push(`${proposed} song change${proposed > 1 ? 's' : ''} sent to the band's leads as a proposal.`);
-    if (setHeld) msg.push('Band setlist changes stay on this device: only the band\'s leads push them.');
-    toast(msg.join(' ') || 'Nothing to push: the repo already matches', msg.length > 1 || setHeld ? 5500 : 2600);
+    if (proposed) msg.push(`${proposed} change${proposed > 1 ? 's' : ''} (songs or setlists) sent to the band's leads as a proposal.`);
+    toast(msg.join(' ') || 'Nothing to push: the repo already matches', msg.length > 1 ? 5500 : 2600);
     if (lead || (!held)) document.getElementById('sync-banner').classList.add('hidden');
     if (lead && liveCanRun() === true) {
       await liveArchiveFlush();        // any live snapshot still waiting on this iPad (dev copy: on data-next)
@@ -6539,7 +6675,7 @@ async function doPull(cfg) {
 // ─────────────────────────────────────────
 // App build stamp (Italian time), shown at the bottom of the header ⋯ menu so a reload can be
 // checked against the latest deploy. Bump it in every commit that changes the app.
-const APP_BUILD = '2026-12-01 03:00';
+const APP_BUILD = '2026-12-01 04:00';
 document.getElementById('app-build').textContent = 'Build ' + APP_BUILD;
 
 const UG_TYPES = ['ukulele-chords','bass-tabs','drum-tabs','power-tab','chords','tabs','tab','official','pro'];
