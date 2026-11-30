@@ -23,11 +23,11 @@ The free "Spark" plan is enough. You don't need a credit card. Its limits (100 p
 
 These rules say: anyone may *read* the published setlist and *send* a request while requests are open, but only you can publish, read the requests, or change anything.
 
-They also only accept requests, comments, likes and visits whose ids have the expected shape (2026-11-30), so a crafted request can't carry anything harmful. Rules from before then keep working, but paste these again when you can.
+They also only accept requests, comments, likes and visits whose ids have the expected shape, so a crafted request can't carry anything harmful, and they add `state`, where the app keeps the like and request rounds and the all-time totals (2026-11-30). Until you paste them again, Reset likes, Reset visits, Clear requests and Clear totals stop with a message asking for the new rules; everything else keeps working.
 
 1. Still in Realtime Database, open the **Rules** tab.
 2. Delete everything in the box and paste the rules below.
-3. Replace every `YOUR_EMAIL` (there are twenty-one) with the email address you'll sign in with in step 4, **all lowercase**, keeping the single quotes, e.g. `'me@example.com'`.
+3. Replace every `YOUR_EMAIL` (there are twenty-three) with the email address you'll sign in with in step 4, **all lowercase**, keeping the single quotes, e.g. `'me@example.com'`.
 4. Click **Publish**.
 
 ```json
@@ -60,6 +60,10 @@ They also only accept requests, comments, likes and visits whose ids have the ex
             "n":     { ".validate": "newData.isNumber() && newData.val() === (data.exists() ? data.val() + 1 : 1)" },
             "$other": { ".validate": false }
           }
+        },
+        "state": {
+          ".read": "auth != null && auth.token.email === 'YOUR_EMAIL'",
+          ".write": "auth != null && auth.token.email === 'YOUR_EMAIL'"
         },
         "likes": {
           ".read": "auth != null && auth.token.email === 'YOUR_EMAIL'",

@@ -2113,6 +2113,7 @@ function toggleSongsLikes() {
 function songsLikesEnsure(ask) {
   if (!liveSignedIn()) { if (ask) toast('Sign in to Firebase in the Live tab to see the likes', 3500); return; }
   if (livePg === null && !livePgBusy && Date.now() - livePgAt > LIVE_PAST_MS) setTimeout(livePgLoad, 0);
+  if (!liveState && !liveStateP) liveStateRefresh();
   if (liveLikes === null && !songsLikesBusy) { songsLikesBusy = true; setTimeout(() => liveLoadLikes().finally(() => { songsLikesBusy = false; }), 0); }
 }
 let songsLikesBusy = false;
@@ -2147,20 +2148,15 @@ function songReqTotals() {
     Object.entries(liveReqCounts()).forEach(([id, n]) => { out[id] = (out[id] || 0) + n; });
   return songTallyApply(out, 'reqs', 'reqRound');
 }
-// ── Kept totals (Andrea, 2026-11-29): Reset likes / Clear requests would otherwise lose the counts
-// of a night never uploaded as a past gig. Just before either wipes Firebase, the round's counts go
-// into db.songTally = { likes: {<round>: {songId: n}}, reqs: {…}, base?: {likes: {songId: n}, reqs} }
-// (saved and pushed with the profile JSON). A kept round is skipped once a past gig carries the same
-// round (`likesRound`/`reqRound`), so nothing is counted twice. `base` is set by Clear totals: the
-// totals at that moment, subtracted from what the Songs tab shows from then on.
-function songTallyKeep(kind, round, counts) {
-  if (!Object.keys(counts).length) return;
-  const t = db.songTally = db.songTally || {};
-  (t[kind] = t[kind] || {})[String(round)] = { ...counts };
-  save();
-}
+// ── Kept totals (Andrea, 2026-11-29; moved to Firebase in Phase 2 step 7, review R#3/R#9): Reset
+// likes / Clear requests would otherwise lose the counts of a night never uploaded as a past gig.
+// The retired round's counts go into gigs/<band>/state/tally (see liveState) in the same write that
+// deletes them. liveTally() gives them in the old songTally shape: { likes: {<round>: {songId: n}},
+// reqs: {…}, phones: {phone id: visits}, base?: {likes: {songId: n}, reqs, visits, phones} }. A kept
+// round is skipped once a past gig carries the same round (`likesRound`/`reqRound`), so nothing is
+// counted twice. `base` is set by Clear totals: subtracted from what the Songs tab shows from then on.
 function songTallyApply(out, kind, roundField) {
-  const t = db.songTally || {};
+  const t = liveTally();
   Object.entries(t[kind] || {}).forEach(([round, counts]) => {
     if (Object.values(livePg || {}).some(g => g && String(g[roundField]) === round)) return;
     Object.entries(counts || {}).forEach(([id, n]) => { if (+n > 0 && db.songs.some(s => s.id === id)) out[id] = (out[id] || 0) + +n; });
@@ -2170,17 +2166,20 @@ function songTallyApply(out, kind, roundField) {
 }
 // The kept round a snapshot saved at `saved` (ms) belongs to, if any (latest kept round started by then).
 function songTallyRoundAt(kind, saved) {
-  const rs = Object.keys(db.songTally?.[kind] || {}).map(Number).filter(r => r <= saved);
+  const rs = Object.keys(liveTally()[kind] || {}).map(Number).filter(r => r <= saved);
   return rs.length ? Math.max(...rs) : undefined;
 }
 async function clearSongTotals() {
   if (!liveSignedIn()) { toast('Sign in to Firebase in the Live tab first, so the totals are complete', 3500); return; }
   if (!confirm('Clear every song\'s ❤ Likes and 🙋 Requests totals in the Songs tab, and the all-time audience page visits, back to zero? Past gigs, tonight\'s likes, requests and visits are not touched — only these totals start again from now.')) return;
+  try { await liveStateEnsure(true); } catch (e) { toast('Couldn\'t read the totals: ' + liveStateErrMsg(e), 4500); return; }
   await livePgLoad(); await liveLoadLikes(); await liveLoadVisits();
-  const t = db.songTally = db.songTally || {};
-  delete t.base;
-  t.base = { likes: songLikeTotals(), reqs: songReqTotals(), visits: liveVisitsAllTime(), phones: livePhonesAllTime() };
-  save(); renderSongs(); renderLiveVisits(); toast('Totals cleared');
+  const base = liveState.tally?.base;
+  if (liveState.tally) delete liveState.tally.base;    // totals without the old baseline
+  const nb = { likes: tallyKeys(songLikeTotals()), reqs: tallyKeys(songReqTotals()), visits: liveVisitsAllTime(), phones: livePhonesAllTime() };
+  if (base) liveState.tally.base = base;
+  try { await fbReq('PUT', 'state/tally/base', nb); } catch (e) { toast('Clear failed: ' + e.message, 4500); return; }
+  await liveStateRefresh(); renderSongs(); renderLiveVisits(); toast('Totals cleared');
 }
 
 function setSongsScopeFilter(f) {
@@ -5556,7 +5555,7 @@ async function doPush(cfg) {
 // data branch. One file, overwritten; git history keeps every version. Not committed when
 // nothing changed (git blob SHA compared). The repo is public: names and messages are included,
 // exact request coordinates (loc) are dropped, as in snapshots.
-const FB_BACKUP_NODES = ['info', 'songs', 'poster', 'requests', 'likes', 'visits', 'past', 'pastPoster', 'pastLikes', 'pastNotes', 'notes'];
+const FB_BACKUP_NODES = ['info', 'songs', 'poster', 'requests', 'likes', 'visits', 'state', 'past', 'pastPoster', 'pastLikes', 'pastNotes', 'notes'];
 async function fbBackupData() {
   const data = { profile: PROFILE, nodes: {} }, missing = [];
   for (const n of FB_BACKUP_NODES) {
@@ -5666,7 +5665,7 @@ async function doPull(cfg) {
 // ─────────────────────────────────────────
 // App build stamp (Italian time), shown at the bottom of the header ⋯ menu so a reload can be
 // checked against the latest deploy. Bump it in every commit that changes the app.
-const APP_BUILD = '2026-11-30 10:40';
+const APP_BUILD = '2026-11-30 11:30';
 document.getElementById('app-build').textContent = 'Build ' + APP_BUILD;
 
 const UG_TYPES = ['ukulele-chords','bass-tabs','drum-tabs','power-tab','chords','tabs','tab','official','pro'];
@@ -5905,15 +5904,77 @@ const LIVE_IMG_KEY = 'rep_live_img_' + PROFILE + DATA_NS;     // gig image (JPEG
 const LIVE_ROUND_KEY = 'rep_live_round_' + PROFILE + DATA_NS; // request round (ms), new on every Clear requests: published as info.reqRound
 const LIVE_PUB_KEY = 'rep_live_pub_' + PROFILE + DATA_NS;      // JSON list of the published song ids, while published
 const LIVE_NOW_KEY = 'rep_live_now_' + PROFILE + DATA_NS;      // { on, open, hist: [songId, …] } — Now playing on the audience page
-function liveReqRound() { try { return +localStorage.getItem(LIVE_ROUND_KEY) || 0; } catch { return 0; } }
+function liveReqRound() { if (liveState) return +liveState.reqRound || 0; try { return +localStorage.getItem(LIVE_ROUND_KEY) || 0; } catch { return 0; } }
 // song id -> how many requests it has right now (any status)
 function liveReqCounts() {
   const out = {};
   liveReqList().forEach(r => { if (r.songId && db.songs.some(s => s.id === r.songId)) out[r.songId] = (out[r.songId] || 0) + 1; });
   return out;
 }
-function liveLikeRound() { try { return +localStorage.getItem(LIVE_LIKE_ROUND_KEY) || 0; } catch { return 0; } }
+function liveLikeRound() { if (liveState) return +liveState.likeRound || 0; try { return +localStorage.getItem(LIVE_LIKE_ROUND_KEY) || 0; } catch { return 0; } }
 const LIVE_LIKE_ROUND_KEY = 'rep_live_like_round_' + PROFILE + DATA_NS; // like round (ms), new on every likes reset: published as info.likeRound
+// ── gigs/<band>/state (Phase 2 step 7, review R#3/R#9): owner-only, never touched by Unpublish,
+// Refresh or Pull. { reqRound, likeRound, tally: { likes: {r<round>: {song key: n}}, reqs: {…},
+// phones: {phone id: visits}, base?: {likes: {song key: n}, reqs, visits, phones} } }. The rounds'
+// localStorage keys above are only a cache of it. Round keys get an "r" so Firebase never turns a
+// map into an array; 'backup' (↺ Backup's restored likes) stays as it is. The first load of a band
+// with no state yet moves db.songTally and the cached rounds into it, then drops db.songTally.
+let liveState = null, liveStateP = null;
+function fbObj(x) {   // Firebase returns maps with small integer keys as arrays: always give an object
+  if (Array.isArray(x)) { const o = {}; x.forEach((v, i) => { if (v != null) o[i] = v; }); return o; }
+  return x && typeof x === 'object' ? x : {};
+}
+function tallyKeys(byId) { return Object.fromEntries(Object.entries(byId || {}).filter(([, n]) => +n > 0).map(([id, n]) => [fbKey(id), +n])); }
+function liveStateErrMsg(e) { return /permission/i.test(e?.message || '') ? 'the Firebase rules need the new `state` part — paste the rules from FIREBASE_SETUP.md again' : (e?.message || 'error'); }
+function tallyRoundKey(round) { return round === 'backup' ? 'backup' : 'r' + (+round || 0); }
+function liveStateEnsure(fresh) {
+  if (liveState && !fresh) return Promise.resolve(liveState);
+  if (liveStateP) return liveStateP;
+  liveStateP = (async () => {
+    let st = await fbReq('GET', 'state');
+    if (!st || typeof st !== 'object') st = await liveStateMigrate();
+    liveState = st;
+    try {
+      if (st.reqRound) localStorage.setItem(LIVE_ROUND_KEY, String(st.reqRound));
+      if (st.likeRound) localStorage.setItem(LIVE_LIKE_ROUND_KEY, String(st.likeRound));
+    } catch {}
+    return st;
+  })().finally(() => { liveStateP = null; });
+  return liveStateP;
+}
+// Re-read the state (after a write), re-render what shows totals; errors only toast.
+async function liveStateRefresh() {
+  try { await liveStateEnsure(true); }
+  catch (e) { toast('Couldn\'t read the totals: ' + liveStateErrMsg(e), 4500); return; }
+  if (songsShowLikes) renderSongs();
+  if (document.getElementById('live-visits')) renderLiveVisits();
+}
+async function liveStateMigrate() {
+  const old = db.songTally || {};
+  const rounds = m => Object.fromEntries(Object.entries(m || {}).map(([r, c]) => [tallyRoundKey(r), tallyKeys(c)]).filter(([, c]) => Object.keys(c).length));
+  let rq = 0, lk = 0;
+  try { rq = +localStorage.getItem(LIVE_ROUND_KEY) || 0; lk = +localStorage.getItem(LIVE_LIKE_ROUND_KEY) || 0; } catch {}
+  const tally = { likes: rounds(old.likes), reqs: rounds(old.reqs) };
+  if (old.phones) tally.phones = { ...old.phones };
+  else if (+old.visits) tally.phones = { _older: +old.visits };
+  if (old.base) tally.base = { likes: tallyKeys(old.base.likes), reqs: tallyKeys(old.base.reqs), visits: +old.base.visits || 0, phones: +old.base.phones || 0 };
+  const st = { reqRound: rq || Date.now(), likeRound: lk || Date.now(), tally, migratedAt: Date.now() };
+  await fbReq('PUT', 'state', st);
+  if (db.songTally) { delete db.songTally; save(); }
+  return st;
+}
+// The kept totals in the old songTally shape (song ids, plain round numbers), from liveState.
+function liveTally() {
+  const t = liveState?.tally;
+  if (!t) return {};
+  const idOf = {}; db.songs.forEach(x => { idOf[fbKey(x.id)] = x.id; });
+  const songs = m => { const o = {}; Object.entries(fbObj(m)).forEach(([k, n]) => { if (idOf[k] && +n > 0) o[idOf[k]] = +n; }); return o; };
+  const rounds = m => { const o = {}; Object.entries(fbObj(m)).forEach(([r, c]) => { o[r[0] === 'r' ? r.slice(1) : r] = songs(c); }); return o; };
+  const out = { likes: rounds(t.likes), reqs: rounds(t.reqs) };
+  if (t.phones) out.phones = { ...fbObj(t.phones) };
+  if (t.base) out.base = { likes: songs(t.base.likes), reqs: songs(t.base.reqs), visits: +t.base.visits || 0, phones: +t.base.phones || 0 };
+  return out;
+}
 const LIVE_GIG     = PROFILE + DATA_NS;   // the dev copy uses gigs/<profile>_next, so real audience data is never touched
 const FB_SETUP_URL = 'https://github.com/andreabarsanti-alt/Repertoire/blob/main/FIREBASE_SETUP.md';
 const QR_LIB_URLS  = ['https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js',
@@ -6115,7 +6176,7 @@ async function fbReq(method, path, body) {
   const token = await fbToken();
   const opts = { method, cache: 'no-store' };
   if (body !== undefined) { opts.headers = { 'Content-Type': 'application/json' }; opts.body = JSON.stringify(body); }
-  const r = await fetch(`${cfg.dbUrl}/gigs/${encodeURIComponent(LIVE_GIG)}/${path}.json?auth=${encodeURIComponent(token)}`, opts);
+  const r = await fetch(`${cfg.dbUrl}/gigs/${encodeURIComponent(LIVE_GIG)}${path ? '/' + path : ''}.json?auth=${encodeURIComponent(token)}`, opts);
   const j = await r.json().catch(() => null);
   if (!r.ok) throw new Error((j && j.error) || `${method} ${r.status}`);
   return j;
@@ -6320,6 +6381,7 @@ async function liveDoSignIn() {
   toast('Signed in to Firebase');
   renderLive();
   if (livePublished()) liveConnect(); else liveFetchInfo();
+  liveStateRefresh();
 }
 function liveSignOut() {
   if (!confirm('Sign out of Firebase on this device? The audience page stays as it is; you will not get requests here until you sign in again.')) return;
@@ -6343,9 +6405,10 @@ async function livePublish() {
   try {
     await fbReq('PUT', 'songs', payload);
     patch = { title: prof?.name || PROFILE, view: liveView(), songsV: Date.now(), updatedAt: Date.now(), ...liveGigPatch() };
-    const round = +localStorage.getItem(LIVE_ROUND_KEY) || 0;
+    await liveStateEnsure().catch(() => {});   // the rounds live in gigs/<band>/state
+    const round = liveReqRound();
     if (round) patch.reqRound = round;
-    const likeRound = +localStorage.getItem(LIVE_LIKE_ROUND_KEY) || 0;
+    const likeRound = liveLikeRound();
     if (likeRound) patch.likeRound = likeRound;
     patch.now = liveNowPayload();
     if (!wasPub || !liveInfo) patch.open = true;
@@ -6773,18 +6836,26 @@ async function liveClearRequests() {
   if (!confirm('Clear all requests and the played list? Do this before each gig — the audience page\'s Played and Requested marks are emptied too. Likes stay (❤ Likes → Reset clears them).')) return;
   // A new request round makes audience phones forget their "L'hai chiesta tu" marks. Likes are
   // left alone (Andrea, 2026-11-26: they used to be cleared too) — ❤ Likes → Reset clears them.
-  // Keep this round's request counts for the Songs tab totals (fresh copy first).
-  try { liveReqs = (await fbReq('GET', 'requests')) || {}; } catch {}
-  const oldRound = liveReqRound(), kept = liveReqCounts();
-  const round = Date.now();
-  try {
-    await fbReq('DELETE', 'requests');
-    songTallyKeep('reqs', oldRound, kept);
-    localStorage.setItem(LIVE_ROUND_KEY, String(round));
-    if (livePublished()) await fbReq('PATCH', 'info', { played: null, requested: null, reqRound: round });
-  } catch (e) { toast('Clear failed: ' + e.message, 4500); return; }
-  liveReqs = {}; liveSeen = new Set(); liveFresh.clear(); liveBoardLast = '{}';
-  if (liveInfo) { delete liveInfo.played; delete liveInfo.requested; }
+  // R#2: work from a fresh read (abort if it fails) and delete only the requests read, so one sent
+  // meanwhile survives; R#3/R#9: the retired round's counts and the new round go into
+  // gigs/<band>/state in the same atomic write.
+  let read;
+  try { await liveStateEnsure(true); read = fbObj(await fbReq('GET', 'requests')); }
+  catch (e) { toast('Clear cancelled — couldn\'t read the requests: ' + liveStateErrMsg(e), 4500); return; }
+  const oldRound = liveReqRound(), round = Date.now(), counts = {}, upd = {};
+  Object.entries(read).forEach(([id, r]) => {
+    upd['requests/' + id] = null;
+    if (r && r.songId && db.songs.some(s => s.id === r.songId)) { const k = fbKey(r.songId); counts[k] = (counts[k] || 0) + 1; }
+  });
+  if (Object.keys(counts).length) upd['state/tally/reqs/' + tallyRoundKey(oldRound)] = counts;
+  upd['state/reqRound'] = round;
+  if (livePublished()) Object.assign(upd, { 'info/played': null, 'info/requested': null, 'info/reqRound': round });
+  try { await fbReq('PATCH', '', upd); }
+  catch (e) { toast('Clear failed: ' + e.message, 4500); return; }
+  Object.keys(read).forEach(id => { delete liveReqs[id]; liveSeen?.delete(id); liveFresh.delete(id); });
+  liveBoardLast = null; liveSyncBoard();   // requests sent meanwhile keep their Requested marks
+  if (liveInfo) { delete liveInfo.played; delete liveInfo.requested; if (livePublished()) liveInfo.reqRound = round; }
+  await liveStateRefresh();
   renderLiveBadge(); renderLive(); toast('Requests cleared');
 }
 
@@ -7058,17 +7129,26 @@ function renderLiveLikes() {
 }
 async function liveResetLikes() {
   if (!confirm('Reset all likes to zero? The hearts on the audience phones are emptied too.')) return;
-  // Keep this round's like counts for the Songs tab totals (fresh copy first).
-  await liveLoadLikes();
-  const oldRound = liveLikeRound(), kept = liveLikeCounts();
-  const round = Date.now();
-  try {
-    await fbReq('DELETE', 'likes');
-    songTallyKeep('likes', oldRound, kept);
-    localStorage.setItem(LIVE_LIKE_ROUND_KEY, String(round));
-    if (livePublished()) await fbReq('PATCH', 'info', { likeRound: round });
-  } catch (e) { toast('Reset failed: ' + e.message, 4500); return; }
-  liveLikes = {}; liveLikesErr = ''; renderLiveLikes(); renderLiveLists(); if (songsShowLikes) renderSongs(); toast('Likes reset');
+  // R#2: work from a fresh read (abort if it fails) and remove only the hearts read, so one sent
+  // meanwhile survives; R#3/R#9: the retired round's counts and the new round go into
+  // gigs/<band>/state in the same atomic write.
+  let read;
+  try { await liveStateEnsure(true); read = fbObj(await fbReq('GET', 'likes')); }
+  catch (e) { toast('Reset cancelled — couldn\'t read the likes: ' + liveStateErrMsg(e), 4500); return; }
+  const oldRound = liveLikeRound(), round = Date.now(), counts = {}, upd = {};
+  Object.entries(read).forEach(([k, v]) => {
+    const phones = Object.keys(fbObj(v));
+    if (db.songs.some(s => fbKey(s.id) === k) && phones.length) counts[k] = phones.length;
+    if (phones.length) phones.forEach(ph => { upd[`likes/${k}/${ph}`] = null; }); else upd['likes/' + k] = null;
+  });
+  if (Object.keys(counts).length) upd['state/tally/likes/' + tallyRoundKey(oldRound)] = counts;
+  upd['state/likeRound'] = round;
+  if (livePublished()) upd['info/likeRound'] = round;
+  try { await fbReq('PATCH', '', upd); }
+  catch (e) { toast('Reset failed: ' + e.message, 4500); return; }
+  if (liveInfo && livePublished()) liveInfo.likeRound = round;
+  await liveStateRefresh();
+  await liveLoadLikes(); toast('Likes reset');
 }
 
 // ── Past gigs on the audience page (Andrea, 2026-11-27) ──
@@ -7804,33 +7884,34 @@ function renderLiveVisits() {
     <button class="btn btn-secondary btn-sm" onclick="liveVisitsFromBackup()" title="Bring back likes and visits from the Firebase backups into the all-time totals">↺ Backup</button>
     <button class="btn btn-secondary btn-sm" onclick="liveResetVisits()" title="Start counting from zero (e.g. before a gig)">Reset</button></span>`;
 }
-// All-time visits and phones (Andrea, 2026-11-29): db.songTally.phones = {phone id: visits} kept
+// All-time visits and phones (Andrea, 2026-11-29): state tally phones = {phone id: visits} kept
 // from every Reset (summed per phone), plus the current visits; phones = kept ids ∪ current ids.
-// Minus the Clear totals baseline (songTally.base.visits/phones). An older `songTally.visits`
-// number (kept before phone ids were) counts only while there's no `phones` map.
+// Minus the Clear totals baseline (tally base visits/phones). An older kept visits number (from
+// before phone ids were kept) was moved to phones._older when the state was first made.
 function liveVisitsAllTime() {
-  const t = db.songTally || {};
+  const t = liveTally();
   const kept = t.phones ? Object.values(t.phones).reduce((a, n) => a + (+n || 0), 0) : (+t.visits || 0);
   return Math.max(0, kept + liveVisitStats().visits - (+t.base?.visits || 0));
 }
 function livePhonesAllTime() {
-  const t = db.songTally || {};
+  const t = liveTally();
   const ids = new Set([...Object.keys(t.phones || {}).filter(k => k[0] !== '_'), ...Object.keys(liveVisits || {})]);
   return Math.max(0, ids.size - (+t.base?.phones || 0));
 }
-function liveVisitsKeep(visits, mode) {   // mode 'add' (Reset) or 'max' (from a backup: never counts twice)
-  const ent = Object.entries(visits || {}).filter(([, v]) => v && typeof v === 'object');
-  if (!ent.length) return 0;
-  const t = db.songTally = db.songTally || {};
-  const ph = t.phones = t.phones || {};
-  let added = 0;
+// The kept visits per phone after adding `visits` (a read of the visits node): mode 'add' (Reset) or
+// 'max' (from a backup: never counts twice). Changes liveState's copy in place and returns the
+// multi-path entries for state/tally/phones plus how many visits were added; the caller writes them.
+function liveVisitsKeep(visits, mode) {
+  const upd = {}; let added = 0;
+  const ent = Object.entries(fbObj(visits)).filter(([, v]) => v && typeof v === 'object');
+  if (!ent.length || !liveState) return { upd, added };
+  const t = liveState.tally = liveState.tally || {};
+  const ph = t.phones = fbObj(t.phones);
   ent.forEach(([id, v]) => {
     const n = +v.n || 0, old = +ph[id] || 0, nu = mode === 'max' ? Math.max(old, n) : old + n;
-    if (nu !== old || !(id in ph)) { added += nu - old; ph[id] = nu; }
+    if (nu !== old || !(id in ph)) { added += nu - old; ph[id] = nu; upd['state/tally/phones/' + id] = nu; }
   });
-  delete t.visits;
-  save();
-  return added;
+  return { upd, added };
 }
 // ↺ Backup (Andrea, 2026-11-29): brings back what a Reset made before totals were kept wiped,
 // from the Firebase backups ⬆ Push writes to the data branch (git history keeps every version).
@@ -7856,11 +7937,14 @@ async function liveVisitsFromBackup() {
   let shas;
   try { shas = await liveBackupVersions(path, 15); } catch (e) { toast('Couldn\'t read the backups: ' + e.message, 4500); return; }
   if (!shas.length) { toast('No backups found', 3000); return; }
+  try { await liveStateEnsure(true); } catch (e) { toast('Couldn\'t read the totals: ' + liveStateErrMsg(e), 4500); return; }
   await liveLoadLikes(); await liveLoadVisits();
   let likes = null, addedV = 0;
+  const upd = {};
   for (const sha of shas) {
     let d; try { d = await liveBackupAt(path, sha); } catch { continue; }
-    addedV += liveVisitsKeep(d.nodes?.visits, 'max');   // every version, max per phone: never twice
+    const k = liveVisitsKeep(d.nodes?.visits, 'max');   // every version, max per phone: never twice
+    Object.assign(upd, k.upd); addedV += k.added;
     const l = d.nodes?.likes;
     if (!likes && l && Object.values(l).some(v => v && typeof v === 'object' && Object.keys(v).length)) likes = l;
   }
@@ -7872,24 +7956,30 @@ async function liveVisitsFromBackup() {
       const n = Object.keys(likes[k] || {}).filter(ph => !now[ph]).length;
       if (n) { counts[s.id] = n; hearts += n; }
     });
-    const t = db.songTally = db.songTally || {};
-    t.likes = t.likes || {};
-    if (hearts) t.likes.backup = counts; else delete t.likes.backup;
-    save();
+    upd['state/tally/likes/backup'] = hearts ? tallyKeys(counts) : null;
   }
+  if (Object.keys(upd).length) {
+    try { await fbReq('PATCH', '', upd); } catch (e) { toast('Restore failed: ' + e.message, 4500); await liveStateRefresh(); return; }
+  }
+  await liveStateRefresh();
   renderLiveVisits(); renderLiveLikes(); if (songsShowLikes) renderSongs();
   toast(`From the backups: ${hearts} like${hearts === 1 ? '' : 's'}, +${addedV} visits`, 4500);
 }
 async function liveResetVisits() {
   if (!confirm('Reset the audience page visit counter to zero? The all-time total keeps counting.')) return;
-  await liveLoadVisits();
-  const kept = liveVisits || {};
-  try { await fbReq('DELETE', 'visits'); }
-  catch (e) { toast('Reset failed: ' + e.message, 4500); return; }
-  // A legacy kept number (before phone ids were kept) goes into the map under a placeholder id.
-  if (db.songTally?.visits && !db.songTally.phones) db.songTally.phones = { _older: +db.songTally.visits };
-  liveVisitsKeep(kept, 'add');
-  liveVisits = {}; liveVisitsErr = ''; renderLiveVisits(); toast('Visit counter reset');
+  // R#2: work from a fresh read (abort if it fails) and remove only the phones read; R#3: their
+  // visits go into state/tally/phones in the same atomic write.
+  let read;
+  try { await liveStateEnsure(true); read = fbObj(await fbReq('GET', 'visits')); }
+  catch (e) { toast('Reset cancelled — couldn\'t read the visits: ' + liveStateErrMsg(e), 4500); return; }
+  const { upd } = liveVisitsKeep(read, 'add');
+  Object.keys(read).forEach(id => { upd['visits/' + id] = null; });
+  if (Object.keys(upd).length) {
+    try { await fbReq('PATCH', '', upd); }
+    catch (e) { toast('Reset failed: ' + e.message, 4500); await liveStateRefresh(); return; }
+  }
+  await liveStateRefresh();
+  await liveLoadVisits(); toast('Visit counter reset');
 }
 // Keep the numbers fresh while the Live tab is on screen.
 setInterval(() => {
@@ -8101,6 +8191,7 @@ function liveInit() {
   renderLive(); renderLiveBadge();
   if (liveSignedIn() && livePublished()) liveConnect();
   else if (liveSignedIn()) liveFetchInfo();
+  if (liveSignedIn()) liveStateRefresh();
 }
 
 boot();
