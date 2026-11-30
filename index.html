@@ -1379,7 +1379,7 @@ select.fi { cursor: pointer; }
       <div class="fg"><label title="The band key: the key this band plays the song in (the sounding key). The capo and the half-step tuning give the shapes you play">Band key</label><input class="fi" id="f-key" type="text" placeholder="G" oninput="formPlayHint('f-')"></div>
       <div class="fg"><label id="lbl-f-capo">Capo</label><input class="fi" id="f-capo" type="text" placeholder="2" oninput="formPlayHint('f-')"></div>
       <div class="fg"><label>Harp</label><input class="fi" id="f-harp" type="text" placeholder="C"></div>
-      <div class="fg" style="grid-column: span 2"><label>Ultimate Guitar Link</label><input class="fi" id="f-uglink" type="url" placeholder="https://tabs.ultimate-guitar.com/…"></div>
+      <input type="hidden" id="f-uglink">
       <div class="fg form-play-hint" id="f-play" style="grid-column: 1 / -1"></div>
     </div>
     <div class="fg">
@@ -2333,7 +2333,6 @@ function renderSongsHeader() {
   document.getElementById('songs-thead').innerHTML = `<tr>
     <th class="${cls('title')}"  data-col="title"  onclick="sortBy('title')">Title</th>
     <th class="${cls('artist')}" data-col="artist" onclick="sortBy('artist')" title="Sort by artist (a song's first tag)">Artist · Tags</th>
-    <th class="${cls('ugLink')}" data-col="ugLink" onclick="sortBy('ugLink')">UG</th>
     ${songsShowLikes ? `<th class="${cls('likes')}" data-col="likes" onclick="sortBy('likes')" title="Audience likes: all past gigs plus tonight">❤</th>
     <th class="${cls('reqs')}" data-col="reqs" onclick="sortBy('reqs')" title="Audience requests: all past gigs plus tonight">🙋</th>` : ''}
     <th></th>
@@ -2481,7 +2480,7 @@ function renderSongs() {
 
   renderSongsHeader();
 
-  const colCount = songsShowLikes ? 6 : 4;
+  const colCount = songsShowLikes ? 5 : 3;
   const tbody = document.getElementById('songs-tbody');
   if (!rows.length) {
     const emptyMsg = q ? 'No songs match your search'
@@ -2505,9 +2504,6 @@ function renderSongs() {
 function songDisplayRow(s, likes, reqs) {
   const tagChips = (s.tags || '').split(',').map(t => t.trim()).filter(Boolean)
                  .map(t => `<span class="tag-chip">${esc(t)}</span>`).join('');
-  const ug = s.ugLink
-    ? `<a class="ug-link" href="${safeHref(s.ugLink)}" target="_blank" title="Open link">↗</a>`
-    : '<span style="color:var(--text-dim)">—</span>';
   const badges = kchBadges(s);
   const titleEl = songTitleLink(s, { cls: 'tbl-title', wrap: 'strong' });
   return `<tr style="cursor:pointer" onclick="handleRowClick(event,${jsq(s.id)})">
@@ -2516,7 +2512,6 @@ function songDisplayRow(s, likes, reqs) {
       ${badges ? `<div class="kch-wrap">${badges}</div>` : ''}
     </td>
     <td>${tagChips}</td>
-    <td>${ug}</td>
     ${songsShowLikes ? `<td>${likes ? `<span class="live-likes">❤ ${likes}</span>` : '<span style="color:var(--text-dim)">—</span>'}</td>
     <td>${reqs ? `<span class="live-likes">🙋 ${reqs}</span>` : '<span style="color:var(--text-dim)">—</span>'}</td>` : ''}
     <td><div class="row-actions">
@@ -2552,8 +2547,7 @@ function songEditRow(s) {
         <label><input type="checkbox" id="ie-lyrics" ${s.lyricsOnly ? 'checked' : ''}> <span class="lyrics-icon">🎤</span> Lyrics only</label>
       </div>
     </td>
-    <td><input class="inline-fi" id="ie-tags" value="${esc(s.tags||'')}" placeholder="Tags" ${k}></td>
-    <td><input class="inline-fi" id="ie-uglink" value="${esc(s.ugLink||'')}" placeholder="https://…" type="url" ${k}></td>
+    <td><input class="inline-fi" id="ie-tags" value="${esc(s.tags||'')}" placeholder="Tags" ${k}><input type="hidden" id="ie-uglink" value="${esc(s.ugLink||'')}"></td>
     ${songsShowLikes ? '<td></td><td></td>' : ''}
     <td><div class="row-actions">
       <button class="btn btn-primary   btn-sm btn-icon" onclick="saveInlineEdit(${jsq(s.id)})" title="Save">✓</button>
@@ -2561,7 +2555,7 @@ function songEditRow(s) {
     </div></td>
   </tr>
   <tr class="editing-row editing-row-crd">
-    <td colspan="${songsShowLikes ? 6 : 4}">
+    <td colspan="${songsShowLikes ? 5 : 3}">
       <label class="crd-edit-label">Chord Sheet (CRD) — if filled in, this song opens in-app instead of Ultimate Guitar <span style="display:inline-flex;gap:6px"><button type="button" class="crd-expand-btn" onclick="pasteCrdInto('ie-crd')" title="Paste chords copied from the UG app (or anywhere)">📋 Paste</button><button type="button" class="crd-expand-btn" onclick="openCrdEditor('ie-crd')" title="Open full-page editor">⤢ Full editor</button></span></label>
       <textarea class="inline-fi fi" id="ie-crd" rows="8" data-key="${esc(sheetKeyFor(s))}" placeholder="Paste or type a chord/lyric sheet…">${esc(sheetTextFor(s))}</textarea>
     </td>
@@ -5390,7 +5384,7 @@ function slEditRow(s, i, nested) {
       <label><input type="checkbox" id="sl-ie-lyrics" ${s.lyricsOnly ? 'checked' : ''}> <span class="lyrics-icon">🎤</span> Lyrics only</label>
     </div>
     <input class="inline-fi" id="sl-ie-tags" value="${esc(s.tags||'')}" placeholder="Tags" ${k}>
-    <input class="inline-fi" id="sl-ie-uglink" value="${esc(s.ugLink||'')}" placeholder="https://…" type="url" ${k}>
+    <input type="hidden" id="sl-ie-uglink" value="${esc(s.ugLink||'')}">
     <div>
       <label class="crd-edit-label">Chord Sheet (CRD) — if filled in, this song opens in-app instead of Ultimate Guitar <span style="display:inline-flex;gap:6px"><button type="button" class="crd-expand-btn" onclick="pasteCrdInto('sl-ie-crd')" title="Paste chords copied from the UG app (or anywhere)">📋 Paste</button><button type="button" class="crd-expand-btn" onclick="openCrdEditor('sl-ie-crd')" title="Open full-page editor">⤢ Full editor</button></span></label>
       <textarea class="inline-fi" id="sl-ie-crd" rows="8" data-key="${esc(sheetKeyFor(s))}" placeholder="Paste or type a chord/lyric sheet…">${esc(sheetTextFor(s))}</textarea>
@@ -7169,7 +7163,7 @@ async function doPull(cfg) {
 // ─────────────────────────────────────────
 // App build stamp (Italian time), shown at the bottom of the header ⋯ menu so a reload can be
 // checked against the latest deploy. Bump it in every commit that changes the app.
-const APP_BUILD = '2026-12-01 09:15';
+const APP_BUILD = '2026-12-01 09:30';
 document.getElementById('app-build').textContent = 'Build ' + APP_BUILD;
 
 const UG_TYPES = ['ukulele-chords','bass-tabs','drum-tabs','power-tab','chords','tabs','tab','official','pro'];
