@@ -4596,8 +4596,9 @@ function startLiveRec(kind) {
   // A new live starts a fresh Now playing list and history (the last one was saved on its Stop).
   const v = getLiveNow(); v.hist = []; v.log = []; v.open = false; saveLiveNow(v);
   liveNowLast = undefined; liveNowPush();
-  // A new live takes the audience page out of Fine serata and opens requests (one write either way).
-  if (liveInfo?.end) liveSetEnd(false, true); else liveAutoOpen(true);
+  // A new live takes the audience page out of Fine serata, opens requests, starts a new round of
+  // live visits.
+  (async () => { if (liveInfo?.end) await liveSetEnd(false, true); await liveRoundPatch(true); })();
   renderLiveRec();
   liveCaptureVenue(false);   // where the live started = the venue, for the audience location check
   toast(`Live started (${LIVE_KINDS[liveRec.kind]}) — open songs in the chord reader to note them down`, 3500);
@@ -4619,7 +4620,7 @@ async function stopLiveRec() {
   const kindLabel = LIVE_KINDS[liveRec.kind] || 'Gig';
   if (!ids.length) {
     if (!confirm('Stop the live? No songs were opened, so nothing will be saved.')) return;
-    liveRec = null; saveLiveRec(); liveNowStopped(); liveAutoOpen(false);
+    liveRec = null; saveLiveRec(); liveNowStopped(); liveRoundPatch(false);
     toast('Live stopped — nothing recorded');
     return;
   }
@@ -4640,7 +4641,7 @@ async function stopLiveRec() {
   activeSetId = sl.id;
   save();
   liveRec = null; saveLiveRec(); liveNowStopped();
-  await liveAutoOpen(false);          // the live is over: requests close (Fine serata, below, keeps them closed)
+  await liveRoundPatch(false);        // the live is over: requests close (Fine serata, below, keeps them closed), no more live visits
   renderSets(); renderSetDetail();
   toast(`Saved "${name}"`);
   // Offer 🌙 Fine serata: the audience page thanks people and lists tonight's songs to heart.
@@ -5579,7 +5580,7 @@ async function doPush(cfg) {
 // data branch. One file, overwritten; git history keeps every version. Not committed when
 // nothing changed (git blob SHA compared). The repo is public: names and messages are included,
 // exact request coordinates (loc) are dropped, as in snapshots.
-const FB_BACKUP_NODES = ['info', 'songs', 'poster', 'requests', 'likes', 'visits', 'state', 'past', 'pastPoster', 'pastLikes', 'pastNotes', 'notes'];
+const FB_BACKUP_NODES = ['info', 'songs', 'poster', 'requests', 'likes', 'visits', 'liveVisits', 'state', 'past', 'pastPoster', 'pastLikes', 'pastNotes', 'notes'];
 async function fbBackupData() {
   const data = { profile: PROFILE, nodes: {} }, missing = [];
   for (const n of FB_BACKUP_NODES) {
@@ -5689,7 +5690,7 @@ async function doPull(cfg) {
 // ─────────────────────────────────────────
 // App build stamp (Italian time), shown at the bottom of the header ⋯ menu so a reload can be
 // checked against the latest deploy. Bump it in every commit that changes the app.
-const APP_BUILD = '2026-11-30 13:20';
+const APP_BUILD = '2026-11-30 14:00';
 document.getElementById('app-build').textContent = 'Build ' + APP_BUILD;
 
 const UG_TYPES = ['ukulele-chords','bass-tabs','drum-tabs','power-tab','chords','tabs','tab','official','pro'];
@@ -6448,6 +6449,7 @@ async function livePublish() {
     if (likeRound) patch.likeRound = likeRound;
     patch.now = liveNowPayload();
     if (!wasPub || !liveInfo) patch.open = !!liveRec && !liveInfo?.end;   // requests open only during a live
+    patch.liveRound = liveRec ? liveRec.startedAt : null;                 // phones count live visits while set
     await fbReq('PATCH', 'info', patch);
   } catch (e) { toast('Publish failed: ' + e.message, 4500); return; }
   try { await livePushImg(); }
@@ -6476,10 +6478,19 @@ async function liveUnpublish() {
 // Audience states (Phase 2 step 8, Andrea 2026-11-29): requests follow the live — ● Start opens them,
 // ■ Stop and 🌙 Fine serata close them, Publish opens them only while a live runs. The Live tab's
 // Requests open switch (liveSetOpen) is the manual override, e.g. closing them for a break.
-async function liveAutoOpen(open) {
-  if (!liveSignedIn() || !livePublished() || !liveInfo || liveInfo.open === open) return;
-  try { await fbReq('PATCH', 'info', { open, updatedAt: Date.now() }); liveInfo.open = open; }
-  catch (e) { toast('Couldn\'t ' + (open ? 'open' : 'close') + ' requests: ' + e.message, 4000); }
+// Start/Stop's audience-page writes in one multi-path PATCH: requests open/closed, info.liveRound
+// (phones count a live visit while it's set; Phase 2 step 10) and, on Start, an empty liveVisits.
+async function liveRoundPatch(on) {
+  if (!liveSignedIn()) return;
+  const upd = {};
+  if (on) upd.liveVisits = null;
+  if (livePublished() && liveInfo) Object.assign(upd, { 'info/open': on, 'info/liveRound': on ? liveRec.startedAt : null, 'info/updatedAt': Date.now() });
+  if (!Object.keys(upd).length) return;
+  try {
+    await fbReq('PATCH', '', upd);
+    if (upd['info/open'] !== undefined) { liveInfo.open = on; if (on) liveInfo.liveRound = liveRec.startedAt; else delete liveInfo.liveRound; }
+    if (on) liveLiveVisits = {};
+  } catch (e) { toast('Couldn\'t update the audience page: ' + e.message, 4000); }
   renderLive();
 }
 async function liveSetOpen(open) {
@@ -6803,7 +6814,7 @@ function liveSnapshotData() {
   const plain = h => h.replace(/<[^>]*>/g, '').trim();
   const title = id => db.songs.find(x => x.id === id)?.title || '';
   const { cur, prevs } = liveNowSongs();
-  const st = liveVisits ? liveVisitStats() : null;
+  const st = liveVisits ? liveVisitStats(liveLiveVisits) : null;   // this live's visits (step 10)
   const likes = liveLikeCounts();
   return {
     file: `live_snapshots/${PROFILE}/${stamp}.json`,
@@ -7422,8 +7433,10 @@ function renderPgTab() {
       <button class="btn btn-primary btn-sm" onclick="livePgEditOpen(null)" title="Make a past gig from a setlist (its songs, name and image), and add likes, requests and comments from a 📸 snapshot or the live">+ New past gig</button>
       <span class="live-status">✎ on a gig edits it — setlist, name, date, or add likes, requests and comments from a snapshot or tonight</span>
     </div>
+    <div class="live-venue live-visits" id="pg-visits"></div>
     <div class="pg-list"><div style="margin:4px 0 8px;font-weight:600">🗂 On the audience page <span class="live-box-sum" id="live-pg-sum"></span></div><div id="live-pg"></div></div>`;
-  renderLivePg();
+  renderLivePg(); renderPgVisits();
+  if (Date.now() - liveVisitsAt > LIVE_VISITS_MS) liveLoadVisits();
   if (Date.now() - livePgAt > LIVE_PAST_MS) livePgLoad();
   if (livePastFiles === null && !livePastFetching) { livePastFetching = true; livePastFetchList().finally(() => { livePastFetching = false; }); }
 }
@@ -7891,17 +7904,21 @@ function renderLive() {
 // ── Audience page visits: gigs/<profile>/visits/<phone id> = { first, last, n } (written by request.html) ──
 const LIVE_VISITS_MS = 60000;
 let liveVisits = null, liveVisitsAt = 0, liveVisitsErr = '', liveVisitsBusy = false;
+let liveLiveVisits = null;      // gigs/<band>/liveVisits: this live's visits (● Start empties it; Phase 2 step 10)
 async function liveLoadVisits() {
   if (liveVisitsBusy || !liveSignedIn()) return;
   liveVisitsBusy = true; liveVisitsAt = Date.now();
-  try { liveVisits = (await fbReq('GET', 'visits')) || {}; liveVisitsErr = ''; }
+  try {
+    const [all, cur] = await Promise.all([fbReq('GET', 'visits'), fbReq('GET', 'liveVisits').catch(() => null)]);
+    liveVisits = all || {}; liveLiveVisits = cur || {}; liveVisitsErr = '';
+  }
   catch (e) { liveVisitsErr = /permission/i.test(e.message) ? 'rules' : 'error'; }
   liveVisitsBusy = false;
-  renderLiveVisits();
+  renderLiveVisits(); renderPgVisits();
   liveLoadLikes();                     // like counts refresh on the same schedule
 }
-function liveVisitStats() {
-  const list = Object.values(liveVisits || {}).filter(v => v && typeof v === 'object');
+function liveVisitStats(node = liveVisits) {
+  const list = Object.values(fbObj(node)).filter(v => v && typeof v === 'object');
   const day = new Date(); day.setHours(0, 0, 0, 0);
   const hour = Date.now() - 3600000;
   return {
@@ -7912,6 +7929,9 @@ function liveVisitStats() {
     last: Math.max(0, ...list.map(v => v.last || 0)),
   };
 }
+// Visits (Phase 2 step 10): the Live tab shows this live's (liveVisits, emptied by ● Start); the
+// all-time count (visits, never reset, plus phones kept from Resets made before this) is on the
+// Past gigs tab (renderPgVisits). There's no Reset any more.
 function renderLiveVisits() {
   const el = document.getElementById('live-visits');
   if (!el) return;
@@ -7919,18 +7939,29 @@ function renderLiveVisits() {
   if (liveVisitsErr === 'rules') txt = '👀 Visits aren\'t counted yet — paste the new Firebase rules (setup guide, step 3)';
   else if (liveVisits === null) txt = liveVisitsErr ? '👀 Visits: couldn\'t load' : '👀 Visits: loading…';
   else {
-    const st = liveVisitStats();
+    const st = liveVisitStats(liveLiveVisits);
     const t = st.last ? new Date(st.last).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
     txt = st.phones
-      ? `👀 Audience page: <b>${st.phones}</b> phone${st.phones === 1 ? '' : 's'} · <b>${st.visits}</b> visit${st.visits === 1 ? '' : 's'} · today ${st.today} · last hour ${st.hour} · last ${esc(t)}`
-      : '👀 Audience page: no visits yet';
-    const all = liveVisitsAllTime(), allP = livePhonesAllTime();
-    if (all !== st.visits || allP !== st.phones) txt += ` · all-time <b>${allP}</b> phone${allP === 1 ? '' : 's'} · <b>${all}</b> visit${all === 1 ? '' : 's'}`;
+      ? `👀 ${liveRec ? 'This live' : 'Last live'}: <b>${st.phones}</b> phone${st.phones === 1 ? '' : 's'} · <b>${st.visits}</b> visit${st.visits === 1 ? '' : 's'} · last hour ${st.hour} · last ${esc(t)}`
+      : `👀 ${liveRec ? 'This live: no visits yet' : 'Visits are counted per live from ● Start'}`;
+  }
+  el.innerHTML = `<span>${txt}</span><span class="live-visits-btns">
+    <button class="btn btn-secondary btn-sm btn-icon" onclick="liveLoadVisits()" title="Refresh">↻</button></span>`;
+}
+function renderPgVisits() {
+  const el = document.getElementById('pg-visits');
+  if (!el) return;
+  let txt;
+  if (liveVisitsErr === 'rules') txt = '👀 Visits aren\'t counted yet — paste the new Firebase rules';
+  else if (liveVisits === null) txt = liveVisitsErr ? '👀 Visits: couldn\'t load' : '👀 Visits: loading…';
+  else {
+    const all = liveVisitsAllTime(), allP = livePhonesAllTime(), st = liveVisitStats();
+    const t = st.last ? new Date(st.last).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
+    txt = `👀 Audience page, all-time: <b>${allP}</b> phone${allP === 1 ? '' : 's'} · <b>${all}</b> visit${all === 1 ? '' : 's'}${t ? ` · last ${esc(t)}` : ''}`;
   }
   el.innerHTML = `<span>${txt}</span><span class="live-visits-btns">
     <button class="btn btn-secondary btn-sm btn-icon" onclick="liveLoadVisits()" title="Refresh">↻</button>
-    <button class="btn btn-secondary btn-sm" onclick="liveVisitsFromBackup()" title="Bring back likes and visits from the Firebase backups into the all-time totals">↺ Backup</button>
-    <button class="btn btn-secondary btn-sm" onclick="liveResetVisits()" title="Start counting from zero (e.g. before a gig)">Reset</button></span>`;
+    <button class="btn btn-secondary btn-sm" onclick="liveVisitsFromBackup()" title="Bring back likes and visits from the Firebase backups into the all-time totals">↺ Backup</button></span>`;
 }
 // All-time visits and phones (Andrea, 2026-11-29): state tally phones = {phone id: visits} kept
 // from every Reset (summed per phone), plus the current visits; phones = kept ids ∪ current ids.
@@ -8012,22 +8043,6 @@ async function liveVisitsFromBackup() {
   await liveStateRefresh();
   renderLiveVisits(); renderLiveLikes(); if (songsShowLikes) renderSongs();
   toast(`From the backups: ${hearts} like${hearts === 1 ? '' : 's'}, +${addedV} visits`, 4500);
-}
-async function liveResetVisits() {
-  if (!confirm('Reset the audience page visit counter to zero? The all-time total keeps counting.')) return;
-  // R#2: work from a fresh read (abort if it fails) and remove only the phones read; R#3: their
-  // visits go into state/tally/phones in the same atomic write.
-  let read;
-  try { await liveStateEnsure(true); read = fbObj(await fbReq('GET', 'visits')); }
-  catch (e) { toast('Reset cancelled — couldn\'t read the visits: ' + liveStateErrMsg(e), 4500); return; }
-  const { upd } = liveVisitsKeep(read, 'add');
-  Object.keys(read).forEach(id => { upd['visits/' + id] = null; });
-  if (Object.keys(upd).length) {
-    try { await fbReq('PATCH', '', upd); }
-    catch (e) { toast('Reset failed: ' + e.message, 4500); await liveStateRefresh(); return; }
-  }
-  await liveStateRefresh();
-  await liveLoadVisits(); toast('Visit counter reset');
 }
 // Keep the numbers fresh while the Live tab is on screen.
 setInterval(() => {
