@@ -404,7 +404,7 @@ async function poll() {
       // 🌙 Fine serata handed over to a past gig: make sure that gig is loaded (once forced).
       const pid = i.end?.pastId;
       if (pid && !pastList().some(x => x.id === pid) && pastForced !== pid) { pastForced = pid; loadPast(true); }
-      else if (pid || (i.open !== true && !i.end)) loadPast();
+      else if (pid) loadPast();
       loadPoster();
       checkMine();
       render();
@@ -529,27 +529,27 @@ function render() {
   setBandTitle(info.title);
   if (info.end) { renderEnd(); return; }
   document.getElementById('end').classList.add('hidden');
+  // Audience states (Phase 2, Andrea 2026-11-29): published = the songs, a ❤ on every song and
+  // comments. Requests are open only while the band's live runs (● Start opens them, 🌙 Fine serata
+  // and ■ Stop close them, the Live tab can close them for a break): closed, a song row is a like
+  // toggle and the button only sends a comment.
   const open = info.open === true;
-  // Requests closed (Andrea): no setlist — gig card, Instagram, "Scrivici qualcosa", then the past gigs.
-  if (!open) {
-    document.getElementById('main').classList.add('hidden');
-    closeSheet('list-sheet');
-    if (pastSel()) { document.getElementById('gig').classList.add('hidden'); document.getElementById('now').classList.add('hidden'); }
-    else { renderGig(); renderNow(); }
-    renderPast();
-    return;
-  }
-  renderPast();                          // hides the past gigs while requests are open
+  renderPast();                          // hides the past gigs whenever something is published
   document.getElementById('main').classList.remove('hidden');
   renderGig();
   renderNow();
-  document.getElementById('closed').classList.toggle('hidden', open);
-  document.getElementById('other-btn').disabled = !open;
+  const closedEl = document.getElementById('closed');
+  closedEl.classList.toggle('hidden', open);
+  closedEl.textContent = info.now ? 'Le richieste sono chiuse in questo momento' : 'Le richieste si aprono quando iniziamo a suonare';
+  const other = document.getElementById('other-btn');
+  other.disabled = false;
+  other.textContent = open ? '✎ Chiedi un’altra canzone o scrivici qualcosa' : '✎ Scrivici qualcosa';
+  document.querySelector('#main > .or-pick').textContent = open ? 'o scegli tra' : 'o metti un ❤ alle canzoni che ti piacciono';
   const titles = currentView() === 'titles';
   document.getElementById('vswitch').setAttribute('aria-checked', String(titles));
   const icos = document.querySelectorAll('.vt-ico');
   icos[0].classList.toggle('on', !titles); icos[1].classList.toggle('on', titles);
-  document.getElementById('subtitle').textContent = !open ? 'Dai un\'occhiata a cosa suoniamo stasera'
+  document.getElementById('subtitle').textContent = !open ? 'Metti un ❤ alle canzoni che ti piacciono'
     : titles ? 'Scegli una canzone, oppure cercala' : 'Scegli un artista o un genere, oppure cerca una canzone';
   renderSearch();                        // sets which container is visible first, so bubbles can measure
   if (titles) renderTitles(); else renderBubbles();
@@ -704,10 +704,11 @@ function songRow(s, mine) {
   if (isPlayed(s)) tags.push('<span class="tag played">✓ Suonata</span>');
   else if (reqCount(s)) tags.push(`<span class="tag req">Richiesta${reqCount(s) > 1 ? ' ×' + reqCount(s) : ''}</span>`);
   if (mine.includes(s.id)) tags.push('<span class="tag mine">L\'hai chiesta tu</span>');
-  // Played songs can be liked from the lists too (Andrea); toggleLike stops the row's own tap.
-  const heart = isPlayed(s) ? (() => { const on = isLiked(s.id);
-    return `<span class="heart mini${on ? ' on' : ''}" role="button" tabindex="0" onclick="toggleLike(${jsq(s.id)}, event)" aria-pressed="${on}" aria-label="${on ? 'Non mi piace più' : 'Mi piace'}">${on ? '❤' : '♡'}</span>`; })() : '';
-  return `<button class="song${isPlayed(s) ? ' played' : ''}" onclick="openForm(${jsq(s.id)})">
+  // Every song can be liked while published (Phase 2; it used to be played songs only); toggleLike
+  // stops the row's own tap. With requests closed the whole row is the like toggle.
+  const on = isLiked(s.id), open = info?.open === true;
+  const heart = `<span class="heart mini${on ? ' on' : ''}" role="button" tabindex="0" onclick="toggleLike(${jsq(s.id)}, event)" aria-pressed="${on}" aria-label="${on ? 'Non mi piace più' : 'Mi piace'}">${on ? '❤' : '♡'}</span>`;
+  return `<button class="song${isPlayed(s) ? ' played' : ''}" onclick="${open ? `openForm(${jsq(s.id)})` : `toggleLike(${jsq(s.id)}, event)`}">
     <span class="song-title">${esc(s.t)}</span>${tags.join('')}${heart}
   </button>`;
 }
@@ -925,22 +926,19 @@ function renderPast() {
   const box = document.getElementById('past');
   const list = pastList();
   const off = !info || !!endHandedOver();          // nothing published, or Fine serata handed over to a past gig
-  const closed = !off && info.open !== true;      // published, requests closed
-  if (!off && !closed) { box.classList.add('hidden'); box.innerHTML = ''; return; }
+  if (!off) { box.classList.add('hidden'); box.innerHTML = ''; return; }
   document.getElementById('state-msg').classList.add('hidden');
-  if (off) document.getElementById('main').classList.add('hidden');
+  document.getElementById('main').classList.add('hidden');
   box.classList.remove('hidden');
-  if (!closed && list.length) {
+  if (list.length) {
     const band = list[0].band || '';
     setBandTitle(band);
   }
   const sel = pastSel(), g = sel && list.find(x => x.id === sel);
   if (!g) {
-    document.getElementById('subtitle').textContent = closed ? 'Le richieste si aprono quando iniziamo a suonare' : 'Le nostre ultime serate';
-    box.innerHTML = (closed
-      ? `<button class="btn btn-secondary btn-wide" id="note-btn" onclick="openForm(null)">✎ Scrivici qualcosa</button>`
-      : `<div class="off"><div class="big">🌙</div><h2>Nessuna serata in corso</h2><p>Le richieste si aprono quando suoniamo.${list.length ? ' Intanto guarda cosa abbiamo suonato!' : ''}</p></div>
-        <button class="btn btn-secondary btn-wide" id="general-note-btn" onclick="openPastForm(null)">✎ Scrivici qualcosa</button>`)
+    document.getElementById('subtitle').textContent = 'Le nostre ultime serate';
+    box.innerHTML = `<div class="off"><div class="big">🌙</div><h2>Nessuna serata in corso</h2><p>Le richieste si aprono quando suoniamo.${list.length ? ' Intanto guarda cosa abbiamo suonato!' : ''}</p></div>
+        <button class="btn btn-secondary btn-wide" id="general-note-btn" onclick="openPastForm(null)">✎ Scrivici qualcosa</button>`
       + (list.length ? `
       <div class="sec-h">Serate passate</div>
       ${list.map(x => `<button class="pg" onclick="location.hash=${jsq('serata=' + encodeURIComponent(x.id))}">${pastThumb(x)}
