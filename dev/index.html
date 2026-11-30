@@ -2419,7 +2419,8 @@ function songDisplayRow(s, likes, reqs) {
         <input type="checkbox" ${s.lyricsOnly ? 'checked' : ''} onchange="toggleSongLyricsOnly(${jsq(s.id)})"> <span class="lyrics-icon">🎤</span>
       </label>
       ${s.mine ? (iAmLead() ? `<button class="btn btn-secondary btn-sm" onclick="event.stopPropagation();mineToBand(${jsq(s.id)})" title="Add this song of yours to the band (with your next ⬆ Push)">➜ Band</button>`
-                            : `<button class="btn btn-secondary btn-sm" onclick="event.stopPropagation();mineProposeToggle(${jsq(s.id)})" title="${s.propose ? 'Withdraw the proposal' : 'Propose this song to the band (sent with your next ⬆ Push)'}">${s.propose ? '↩ Withdraw' : '📤 Propose'}</button>`) : ''}
+                            : `<button class="btn btn-secondary btn-sm" onclick="event.stopPropagation();mineProposeToggle(${jsq(s.id)})" title="${s.propose ? 'Withdraw the proposal' : 'Propose this song to the band (sent with your next ⬆ Push)'}">${s.propose ? '↩ Withdraw' : '📤 Propose'}</button>`)
+               : `<button class="btn btn-secondary btn-sm btn-icon" onclick="event.stopPropagation();songCopyToMine(${jsq(s.id)})" title="Copy to 👤 My songs: your own version, only you see it (the band's stays as it is)">👤+</button>`}
       <button class="btn btn-secondary btn-sm btn-icon" onclick="startInlineEdit(${jsq(s.id)})" title="Edit">✎</button>
       <button class="btn btn-danger btn-sm btn-icon"    onclick="deleteSong(${jsq(s.id)})"      title="${s.mine ? 'Delete this song of yours' : 'Hide from this band (🙈 Hidden songs brings it back)'}">✕</button>
     </div></td>
@@ -2619,6 +2620,19 @@ function mineToBand(id) {
   if (!confirm(`Add "${s.title}" to the band? Everyone in the band sees it after your next ⬆ Push.`)) return;
   delete s.mine; delete s.propose;
   save(); renderAll(); toast('In the band now — ⬆ Push to share it');
+}
+// A band song copied into 👤 My songs (anyone, mates too): a new id, the same key, chords and
+// settings; the band's song is untouched. Saved with the next ⬆ Push (mine_<login>.json).
+function songCopyToMine(id) {
+  const s = db.songs.find(x => x.id === id); if (!s || s.mine) return;
+  const twin = db.songs.find(x => x.mine && !x.hidden && (x.title || '').trim().toLowerCase() === (s.title || '').trim().toLowerCase());
+  if (!confirm(`Copy "${s.title}" to 👤 My songs?${twin ? ' You already have one with this title.' : ''} The band's song stays as it is; your copy is only yours.`)) return;
+  songMineCopy(s);
+  save(); renderAll(); toast('In 👤 My songs — ⬆ Push to keep it', 3500);
+}
+function songMineCopy(s) {
+  const { hidden, propose, ...rest } = JSON.parse(JSON.stringify(s));
+  const c = { ...rest, id: uid(), mine: true }; db.songs.push(c); return c;
 }
 function mineProposeToggle(id) {
   const s = db.songs.find(x => x.id === id); if (!s?.mine) return;
@@ -6830,7 +6844,7 @@ async function doPull(cfg) {
 // ─────────────────────────────────────────
 // App build stamp (Italian time), shown at the bottom of the header ⋯ menu so a reload can be
 // checked against the latest deploy. Bump it in every commit that changes the app.
-const APP_BUILD = '2026-12-01 06:00';
+const APP_BUILD = '2026-12-01 06:15';
 document.getElementById('app-build').textContent = 'Build ' + APP_BUILD;
 
 const UG_TYPES = ['ukulele-chords','bass-tabs','drum-tabs','power-tab','chords','tabs','tab','official','pro'];

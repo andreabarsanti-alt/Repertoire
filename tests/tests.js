@@ -49,6 +49,17 @@ const TESTS = {
     eq(d2.songs.filter(s => s.id === 'm9').length, 1, 'accepted: one copy');
     eq(!!d2.songs.find(s => s.id === 'm9').mine, false, 'now a band song');
   },
+  'band song copied to My songs'(app, eq) {
+    const f = fixture();
+    app.db = app.composeDb(clone(f.cat), clone(f.band), clone(f.user), null);
+    app.songMineCopy(app.db.songs.find(s => s.id === 'a1'));
+    const cp = app.db.songs.find(s => s.mine);
+    eq(!!cp && cp.id !== 'a1' && cp.key === 'G', true, 'a mine copy, same key');
+    const out = app.decomposeDb(app.db, clone(f.cat), clone(f.band), clone(f.user), 'me');
+    eq(JSON.stringify(out.band.songs.a1), JSON.stringify(f.band.songs.a1), 'band song untouched');
+    eq(out.mine.songs[cp.id].title, f.cat.songs.a1.title, 'in the mine file');
+    eq(app.proposalOps({ cat: clone(f.cat), band: clone(f.band) }, { cat: clone(f.cat), band: clone(f.band) }, new Set()).length, 0, 'not proposed');
+  },
   'My setlists go to the user file'(app, eq) {
     const f = fixture(), u = clone(f.user); u.setlists = [{ id: 'my1', name: 'Mine', type: 'generic', items: [] }];
     const d = app.composeDb(clone(f.cat), clone(f.band), u, null);
