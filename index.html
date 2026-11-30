@@ -122,8 +122,9 @@ nav { display: flex; gap: 3px; flex: 1; }
   padding: 8px 18px; border: none; border-radius: 20px;
   cursor: pointer; font-size: 0.82rem; font-weight: 500;
   background: transparent; color: var(--text-dim);
-  transition: all .2s; letter-spacing: .02em;
+  transition: all .2s; letter-spacing: .02em; white-space: nowrap;
 }
+@media (min-width: 601px) and (max-width: 1000px) { .tab-btn { padding: 8px 13px; } nav { flex-wrap: nowrap; } }
 .tab-btn.active { background: var(--accent); color: #e8f8f5; font-weight: 600; }
 .tab-btn:not(.active):hover { background: var(--surface2); color: var(--text); }
 .hdr-actions { display: flex; gap: 6px; align-items: center; margin-left: auto; flex-wrap: wrap; justify-content: flex-end; }
@@ -158,7 +159,14 @@ nav { display: flex; gap: 3px; flex: 1; }
    (iPad portrait) they wrap together; there they also go after the buttons, so the buttons
    keep the first row instead of Push being stranded alone. */
 .hdr-toggles { display: flex; gap: 10px; align-items: center; }
-@media (min-width: 601px) and (max-width: 1000px) { .hdr-toggles { order: 1; } }
+/* Two rows (Andrea, 2026-12-01): title, band and the buttons on the first; the tabs and the three
+   toggles (short labels; the full ones in the phone ⋯ panel) on the second. */
+.t-long { display: none; }
+@media (min-width: 601px) {
+  header h1 { order: 0; } #profile-select { order: 1; } .hdr-actions { order: 2; }
+  header::after { content: ''; order: 3; flex-basis: 100%; height: 0; }
+  nav { order: 4; } .hdr-toggles { order: 5; margin-left: auto; }
+}
 
 /* ── BUTTONS ─────────────────────────────── */
 .btn {
@@ -203,6 +211,20 @@ nav { display: flex; gap: 3px; flex: 1; }
 .kch.harp { background: rgba(109,168,84,.18); border-color: rgba(109,168,84,.4); color: #8fd474; }
 .kch.tryout { background: rgba(224,168,74,.18); border-color: rgba(224,168,74,.4); color: #e0c060; }
 .kch.lyrics { background: rgba(140,160,220,.16); border-color: rgba(140,160,220,.4); color: #aab8e8; }
+.kch.mine { background: rgba(61,158,140,.16); border-color: rgba(61,158,140,.45); color: #7fd0bf; }
+.kch.prop { background: rgba(224,168,92,.14); border-color: rgba(224,168,92,.45); color: #e0a85c; }
+.prop-card { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; margin-bottom: 12px; }
+.prop-h { font-weight: 700; margin-bottom: 6px; }
+.prop-op { border-top: 1px solid var(--border); padding: 8px 0; }
+.prop-op.dis { opacity: .5; }
+.prop-tbl { width: 100%; border-collapse: collapse; font-size: .8rem; margin-top: 6px; }
+.prop-tbl td, .prop-tbl th { padding: 4px 6px; border-top: 1px solid var(--border); vertical-align: top; text-align: left; word-break: break-word; }
+.prop-st { font-size: .72rem; white-space: nowrap; }
+.prop-st.ok { color: #7fd0bf; } .prop-st.cf { color: #e0a85c; } .prop-st.same { color: var(--text-dim); }
+.prop-diff { font-family: ui-monospace, Menlo, monospace; font-size: .72rem; white-space: pre; overflow-x: auto; max-height: 40vh; background: rgba(0,0,0,.2); padding: 6px; border-radius: 6px; }
+.prop-diff .del { color: #ff8f8f; background: rgba(255,80,80,.12); display: block; }
+.prop-diff .add { color: #8fe0a8; background: rgba(80,200,120,.12); display: block; }
+.prop-diff .ctx { color: var(--text-dim); display: block; }
 
 /* Editable Key / Playing-key badges in the CRD reader header, and the read-only Capo badge
    derived from them */
@@ -278,6 +300,7 @@ input:checked + .lyrics-icon { opacity: 1; }
 .crd-editor-keys { gap: 14px; align-items: flex-end; }
 .inline-sm { max-width: 62px; }
 .ie-lbl { display: flex; flex-direction: column; gap: 2px; font-size: 0.62rem; color: var(--text-dim); flex-shrink: 0; white-space: nowrap; }
+.form-play-hint:empty { display: none; }
 .form-play-hint { align-self: flex-end; font-size: 0.75rem; color: var(--accent); font-family: var(--fm); padding-bottom: 8px; white-space: nowrap; }
 .sort-ind::after { content: ' ↕'; opacity: .3; }
 .sort-asc::after  { content: ' ↑'; color: var(--accent); opacity: 1; }
@@ -314,7 +337,11 @@ input:checked + .lyrics-icon { opacity: 1; }
     width: 100%; justify-content: flex-start;
   }
   .hdr-more.open .tune-toggle { padding: 6px 2px; font-size: 0.85rem; }
-  .hdr-more.open .hdr-more-file, .hdr-more.open .hdr-toggles { display: contents; }
+  .hdr-more.open .hdr-more-file { display: contents; }
+  .hdr-toggles { display: none; }
+  header:has(.hdr-more.open) .hdr-toggles { display: flex; flex-direction: column; align-items: stretch; gap: 10px; width: 100%; order: 10; }
+  header:has(.hdr-more.open) .hdr-toggles .tune-toggle { width: 100%; justify-content: flex-start; padding: 6px 2px; font-size: 0.85rem; }
+  .t-long { display: inline; } .t-short { display: none; }
   nav { order: 8; width: 100%; justify-content: center; }
   .profile-select { flex: 1; min-width: 0; }
 
@@ -987,6 +1014,13 @@ select.fi { cursor: pointer; }
 .acc-row { display: flex; gap: 6px; flex-wrap: wrap; }
 .acc-row .fi { flex: 1; min-width: 140px; }
 .acc-band { padding: 3px 0; }
+#follow-btn.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+#follow-btn.err { border-color: #e0a85c; color: #e0a85c; }
+.fol-opt { display: flex; gap: 10px; align-items: flex-start; padding: 8px 0; border-top: 1px solid var(--border); cursor: pointer; }
+.fol-opt:first-child { border-top: none; }
+.fol-opt small { display: block; color: var(--text-dim); font-size: .75rem; }
+.fol-opt.dis { opacity: .45; cursor: default; }
+.fol-status { margin-top: 10px; font-size: .8rem; color: var(--text-dim); }
 .acc-warn { border: 1px solid #e0a85c; color: #e0a85c; border-radius: 8px; padding: 8px 10px; margin-bottom: 8px; font-size: .85rem; }
 .hidden-row { display: flex; align-items: center; gap: 8px; padding: 7px 0; border-top: 1px solid var(--border); }
 .hidden-row span { flex: 1; min-width: 0; display: flex; flex-direction: column; }
@@ -1039,6 +1073,21 @@ select.fi { cursor: pointer; }
   .live-cols { grid-template-columns: 1fr; }
   .live-bar-right { margin-left: 0; }
 }
+  .f-checks { display: flex; flex-wrap: wrap; gap: 4px 9px; align-items: flex-end; align-self: end; padding-bottom: 8px; }
+  .f-checks label { display: flex; align-items: center; gap: 4px; cursor: pointer; font-size: 0.78rem; white-space: nowrap; }
+  .f-checks input { margin: 0; }
+  .cat-hits { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
+  .cat-hits:empty { display: none; }
+  .cat-hits-h { font-size: 12px; color: var(--text-dim); }
+  .cat-hit { text-align: left; background: var(--surface2, rgba(127,127,127,.1)); border: 1px solid var(--border, rgba(127,127,127,.3)); border-radius: 6px; padding: 6px 8px; color: inherit; cursor: pointer; font: inherit; }
+  .cat-hit:hover { border-color: var(--accent); }
+  .cat-row { display: flex; gap: 10px; align-items: center; justify-content: space-between; padding: 7px 0; border-bottom: 1px solid var(--border); }
+  .cat-row-t { min-width: 0; } .cat-row-b { display: flex; gap: 6px; flex-shrink: 0; }
+  .help-tabs { display: flex; gap: 4px; margin-bottom: 8px; }
+  .help-sec h3 { font-size: 0.9rem; margin: 14px 0 6px; color: var(--accent); }
+  .help-sec ul, .help-sec ol { margin: 0; padding-left: 20px; font-size: 0.84rem; line-height: 1.5; }
+  .help-sec li { margin-bottom: 4px; }
+  .help-sec.hidden { display: none; }
 </style>
 </head>
 <body>
@@ -1054,25 +1103,27 @@ select.fi { cursor: pointer; }
     <button class="tab-btn" data-tab="sets">Setlists</button>
     <button class="tab-btn" data-tab="live" title="Gig, audience page, now playing, likes">Live</button>
     <button class="tab-btn" data-tab="requests" title="Audience song requests">Requests<span class="tab-badge hidden" id="live-badge"></span></button>
-    <button class="tab-btn" data-tab="pastgigs" title="Past gigs on the audience page: upload, likes, comments">Past gigs</button>
+    <button class="tab-btn" data-tab="pastgigs" title="Past gigs on the audience page: upload, likes, comments">Gigs</button>
     <button class="tab-btn" data-tab="admin" id="admin-tab-btn" style="display:none" title="Bands, leads and members, deleting songs for good (admins only)">Admin</button>
   </nav>
+    <div class="hdr-toggles">
+    <label class="tune-toggle" title="Increases (or restores) every song's Capo by 1 fret — e.g. for an instrument tuned down a half step">
+      <input type="checkbox" id="global-tune-toggle" onchange="toggleGlobalTune()"> <span class="t-long">Half-step down tuning</span><span class="t-short">½ step ↓</span>
+    </label>
+    <label class="tune-toggle" title="Shows Capo as Transpose instead, for keyboard players — wraps fret counts over 6 down an octave (capo 7 → Transpose -5). Display only, doesn't change any saved data">
+      <input type="checkbox" id="keyboard-mode-toggle" onchange="toggleKeyboardMode()"> <span class="t-long">Keyboard Mode</span><span class="t-short">Keys</span>
+    </label>
+    <label class="tune-toggle" title="For a foot pedal that sends Up/Down keys. Off: the pedal scrolls the chord sheet. On: the chord reader auto-scrolls; a tap plays/pauses, a double press on Down/Up speeds up/slows down, holding a side scrolls">
+      <input type="checkbox" id="pedal-auto-toggle" onchange="togglePedalAutoMode()"> <span class="t-long">Pedal Auto-scroll</span><span class="t-short">Pedal auto</span>
+    </label>
+    </div>
   <div class="hdr-actions">
+    <button class="btn btn-secondary btn-sm" id="follow-btn" style="display:none" onclick="openFollowModal()" title="Follow lead: the lead's app opens songs on the bandmates' devices">📡</button>
     <div class="hdr-more" id="hdr-more">
-      <div class="hdr-toggles">
-      <label class="tune-toggle" title="Increases (or restores) every song's Capo by 1 fret — e.g. for an instrument tuned down a half step">
-        <input type="checkbox" id="global-tune-toggle" onchange="toggleGlobalTune()"> Half-step down tuning
-      </label>
-      <label class="tune-toggle" title="Shows Capo as Transpose instead, for keyboard players — wraps fret counts over 6 down an octave (capo 7 → Transpose -5). Display only, doesn't change any saved data">
-        <input type="checkbox" id="keyboard-mode-toggle" onchange="toggleKeyboardMode()"> Keyboard Mode
-      </label>
-      <label class="tune-toggle" title="For a foot pedal that sends Up/Down keys. Off: the pedal scrolls the chord sheet. On: the chord reader auto-scrolls; a tap plays/pauses, a double press on Down/Up speeds up/slows down, holding a side scrolls">
-        <input type="checkbox" id="pedal-auto-toggle" onchange="togglePedalAutoMode()"> Pedal Auto-scroll
-      </label>
-      </div>
       <button class="btn btn-secondary btn-sm" onclick="pasteUGLink()" id="btn-paste-ug" title="New song from Ultimate Guitar: copy the song's link in the UG app (Share → Copy link), then tap this">📋 Paste UG</button>
       <div class="hdr-more-file">
         <button class="btn btn-secondary btn-sm" onclick="openAccountModal()" title="Your GitHub and Firebase sign-ins, your bands and roles">👤 Account</button>
+        <button class="btn btn-secondary btn-sm" onclick="openModal('help-modal')" title="Setting up GitHub and Firebase (leads) and using the app (everyone)">❓ Help</button>
         <button class="btn btn-secondary btn-sm" onclick="exportJSON()">Export</button>
         <label class="btn btn-secondary btn-sm" style="cursor:pointer">
           Import <input type="file" accept=".json,application/json" style="display:none" onchange="importJSON(event)">
@@ -1102,6 +1153,7 @@ select.fi { cursor: pointer; }
 <div id="tab-songs" class="tab active">
   <div class="toolbar">
     <button class="btn btn-primary" onclick="openSongModal()">+ Add Song</button>
+    <button class="btn btn-secondary btn-sm" onclick="openCatModal()" title="Songs other bands play, or no band: add one here or to 👤 My songs">📚 Other songs</button>
     <button class="btn btn-secondary btn-sm" onclick="openPrintModal('songs')" title="Print song list">⎙ Print</button>
     <div id="songs-filters">
       <select class="profile-select" id="songs-crd-select" onchange="setSongsCrdFilter(this.value)" title="Filter by chord sheet">
@@ -1114,9 +1166,15 @@ select.fi { cursor: pointer; }
         <option value="repertoire">In repertoire</option>
         <option value="tryout">❓ Not ready</option>
       </select>
+      <select class="profile-select" id="songs-owner-select" onchange="setSongsOwnerFilter(this.value)" title="Band songs or 👤 My songs (only you see those)" style="display:none">
+        <option value="all">Band + mine</option>
+        <option value="band">Band only</option>
+        <option value="mine">👤 Mine only</option>
+      </select>
+      <button class="btn btn-secondary btn-sm" id="songs-likes-btn" onclick="toggleSongsLikes()" title="Show or hide every song's audience likes and requests, added up over all past gigs and tonight">❤ 🙋</button>
     </div>
+    <button class="btn btn-secondary btn-sm" id="songs-prop-btn" onclick="openProposalsModal()" style="display:none" title="Song proposals from bandmates (leads review them here)">📥 Proposals</button>
     <button class="btn btn-secondary btn-sm" id="songs-hidden-btn" onclick="openHiddenModal()" style="display:none" title="Songs this band hid with ✕ — bring them back">🙈 Hidden</button>
-    <button class="btn btn-secondary btn-sm" id="songs-likes-btn" onclick="toggleSongsLikes()" title="Show or hide every song's audience likes, added up over all past gigs and tonight">❤ Likes · 🙋 Requests</button>
     <button class="btn btn-secondary btn-sm" id="songs-tally-clear" style="display:none" onclick="clearSongTotals()" title="Set every song's ❤ and 🙋 totals, and the all-time visits, back to zero">Clear totals</button>
     <input class="search-box" id="songs-search" type="search" placeholder="Search…" oninput="renderSongs()">
   </div>
@@ -1156,11 +1214,110 @@ select.fi { cursor: pointer; }
 <div id="tab-requests" class="tab">
   <div id="requests-root"></div>
 </div>
+<div class="overlay hidden" id="tome-modal">
+  <div class="modal" style="max-width:440px">
+    <h2>👤 <span id="tome-title"></span></h2>
+    <div style="font-size:0.84rem;line-height:1.5;margin-bottom:6px"><b>Move to me</b>: the same song becomes yours (your key and capo); it's hidden from the band, and changes to it still reach every band once a lead accepts them.<br><b>Copy to me</b>: a separate new song in 👤 My songs, yours to change freely; the band keeps its own.</div>
+    <div id="tome-note" style="font-size:0.8rem;color:var(--text-dim)"></div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="closeModal('tome-modal')">Cancel</button>
+      <button class="btn btn-secondary" onclick="songToMineGo(false)">⧉ Copy to me</button>
+      <button class="btn btn-primary" onclick="songToMineGo(true)">➜ Move to me</button>
+    </div>
+  </div>
+</div>
+
+<div class="overlay hidden" id="cat-modal">
+  <div class="modal" style="max-width:640px">
+    <h2>📚 Other songs</h2>
+    <div style="font-size:0.8rem;color:var(--text-dim);margin-bottom:10px">Songs in the catalogue that this band doesn't have: other bands' songs and songs no band plays. Adding one reuses it, with its chords — no typing it again.</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+      <input class="fi" id="cat-q" type="search" placeholder="Search title or artist" oninput="renderCatModal()" style="flex:1;min-width:160px">
+      <select class="profile-select" id="cat-where" onchange="renderCatModal()"></select>
+    </div>
+    <div id="cat-body" style="max-height:55vh;overflow-y:auto"></div>
+    <div class="modal-footer"><button class="btn btn-secondary" onclick="closeModal('cat-modal')">Close</button></div>
+  </div>
+</div>
+
+<div class="overlay hidden" id="help-modal">
+  <div class="modal help-modal" style="max-width:640px">
+    <h2>❓ Help</h2>
+    <div class="help-tabs"><button class="tab-btn active" data-h="mate" onclick="helpTab('mate')">Using the app</button><button class="tab-btn" data-h="lead" onclick="helpTab('lead')">Setup (leads)</button></div>
+    <div id="help-mate" class="help-sec">
+      <h3>Getting started (once per device)</h3>
+      <ol>
+        <li><b>GitHub token</b>: on github.com → Settings → Developer settings → Fine-grained tokens → Generate. Resource owner <code>repertoire-bands</code>, repositories <code>Repertoire-data</code> and <code>Repertoire-personal</code>, permission <b>Contents: Read and write</b>. Paste it under <b>⬆ Push</b>.</li>
+        <li><b>Live sign-in</b>: Live tab → sign in with the email and password your lead gave you.</li>
+        <li>Pick your band in the dropdown next to the title. <b>⋯ → 👤 Account</b> shows who you are and your role.</li>
+      </ol>
+      <h3>Every day</h3>
+      <ul>
+        <li><b>⬇ Pull</b> gets the band's latest songs and setlists. <b>⬆ Push</b> saves your own things: capos, speeds, settings, 👤 songs and setlists.</li>
+        <li><b>Your capo, tuning and speed are yours</b>: changing them never changes the band.</li>
+        <li><b>👤 My songs</b>: tick <i>Only for me</i> when adding a song, tap <b>⋯</b> on a band song's row to <b>move</b> it to you (the same song, hidden from the band) or <b>copy</b> it (a separate song), or add one from <b>📚 Other songs</b>. Only you see them. A change to a band or catalogue song reaches every band that plays it once a lead accepts it.</li>
+        <li><b>Changing the band's songs or setlists</b>: just edit them and ⬆ Push — as a mate your changes go to the leads as a <b>proposal</b>. <b>📤 Propose</b> on a 👤 song sends it too. <b>📤 My proposals</b> shows what the leads decided.</li>
+        <li><b>📡 Follow</b>: the header's 📡 → Follow, and songs open on your device when the lead opens them.</li>
+        <li>Filters: <i>Band + mine / Band only / 👤 Mine only</i> in the Songs toolbar.</li>
+      </ul>
+    </div>
+    <div id="help-lead" class="help-sec hidden">
+      <h3>GitHub (the songs and setlists)</h3>
+      <ul>
+        <li>Organization <code>repertoire-bands</code> (free plan). Repos: <code>Repertoire-data</code> (catalogue and band files) and <code>Repertoire-personal</code> (everyone's own data and proposals, a branch per person).</li>
+        <li>Teams: <b>leads</b> write both repos, <b>mates</b> write only <code>Repertoire-personal</code>; everyone reads <code>Repertoire-data</code>. So GitHub itself stops mates from changing the band files.</li>
+        <li><b>Adding someone</b>: they make a free GitHub account; invite them on the org's People page into <i>leads</i> or <i>mates</i>; they make the token (see Using the app). If the org asks to approve tokens: org Settings → Personal access tokens.</li>
+        <li>Everyone uses <b>their own</b> GitHub account: their data goes on their own branch and their proposals carry their name.</li>
+      </ul>
+      <h3>Firebase (Live, Requests, Follow lead)</h3>
+      <ul>
+        <li>Firebase console → Authentication → <b>Add user</b> (email + password) for each person, then they sign in once in the Live tab.</li>
+        <li>The database rules (in <code>FIREBASE_SETUP.md</code>) let leads run the gig and mates read it; you paste them in the console when they change.</li>
+      </ul>
+      <h3>The band (Admin tab, admins only)</h3>
+      <ul>
+        <li><b>+ New band</b>, rename, and per band <b>+ Add</b> a person as <b>Lead</b> or <b>Mate</b>: it updates GitHub and Firebase at once, no push.</li>
+        <li>The lower role wins: a lead signed in to Live as a mate acts as a mate.</li>
+      </ul>
+      <h3>Reviewing proposals</h3>
+      <ul>
+        <li><b>📥 Proposals (N)</b> in the Songs toolbar. Each change shows proposed vs now; where the band changed it meanwhile you pick (chords can <i>combine both</i>). Accept the ticked ones or reject, with a reply.</li>
+      </ul>
+    </div>
+    <div class="modal-footer"><button class="btn btn-secondary" onclick="closeModal('help-modal')">Close</button></div>
+  </div>
+</div>
+
 <div class="overlay hidden" id="account-modal">
   <div class="modal" style="max-width:560px">
     <h2>👤 Account</h2>
     <div id="account-body"></div>
     <div class="modal-footer"><button class="btn btn-secondary" onclick="closeModal('account-modal')">Close</button></div>
+  </div>
+</div>
+<div class="overlay hidden" id="slmove-modal">
+  <div class="modal" style="max-width:460px">
+    <h2>⧉ Copy / move setlist</h2>
+    <div id="slmove-body"></div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="closeModal('slmove-modal')">Cancel</button>
+      <button class="btn btn-secondary" id="slmove-move" onclick="slMoveGo(true)">Move</button>
+      <button class="btn btn-primary" onclick="slMoveGo(false)">Copy</button>
+    </div>
+  </div>
+</div>
+<div class="overlay hidden" id="prop-modal">
+  <div class="modal" style="max-width:820px">
+    <h2 id="prop-title">📥 Proposals</h2>
+    <div id="prop-body" style="max-height:70vh;overflow:auto"></div>
+    <div class="modal-footer"><button class="btn btn-secondary" onclick="closeModal('prop-modal')">Close</button></div>
+  </div>
+</div>
+<div class="overlay hidden" id="follow-modal">
+  <div class="modal" style="max-width:480px">
+    <h2>📡 Follow lead</h2>
+    <div id="follow-body"></div>
+    <div class="modal-footer"><button class="btn btn-secondary" onclick="closeModal('follow-modal')">Close</button></div>
   </div>
 </div>
 <div class="overlay hidden" id="hidden-modal">
@@ -1217,23 +1374,20 @@ select.fi { cursor: pointer; }
       <button class="btn btn-secondary" onclick="closeModal('song-modal')">Cancel</button>
       <button class="btn btn-primary"   onclick="saveSong()">Save</button>
     </div>
-    <div class="fg"><label>Title *</label><input class="fi" id="f-title" type="text" placeholder="Song title"></div>
+    <div class="fg"><label>Title *</label><input class="fi" id="f-title" type="text" placeholder="Song title" oninput="catHitsRender()" autocomplete="off">
+      <div id="f-cat-hits" class="cat-hits"></div></div>
     <div class="fg"><label>Tags (comma separated)</label><input class="fi" id="f-tags" type="text" placeholder="Neil Young, rock, acoustic"></div>
     <div class="fg-row">
       <div class="fg"><label title="The key the song was originally recorded in. The chord sheet is saved in this key">Original key</label><input class="fi" id="f-orig" type="text" placeholder="A" onchange="formOrigChanged('f-')"></div>
       <div class="fg"><label title="The band key: the key this band plays the song in (the sounding key). The capo and the half-step tuning give the shapes you play">Band key</label><input class="fi" id="f-key" type="text" placeholder="G" oninput="formPlayHint('f-')"></div>
       <div class="fg"><label id="lbl-f-capo">Capo</label><input class="fi" id="f-capo" type="text" placeholder="2" oninput="formPlayHint('f-')"></div>
       <div class="fg"><label>Harp</label><input class="fi" id="f-harp" type="text" placeholder="C"></div>
-      <div class="fg form-play-hint" id="f-play"></div>
-    </div>
-    <div class="fg"><label>Ultimate Guitar Link</label><input class="fi" id="f-uglink" type="url" placeholder="https://tabs.ultimate-guitar.com/…"></div>
-    <div class="fg">
-      <label style="display:flex;align-items:center;gap:6px;cursor:pointer">
-        <input type="checkbox" id="f-tryout"> <span class="tryout-icon">?</span> Not ready <span style="color:var(--text-dim);font-weight:400">— not ready to play yet: kept out of the audience page; filter by it in the Songs tab</span>
-      </label>
-      <label style="display:flex;align-items:center;gap:6px;cursor:pointer;margin-top:6px">
-        <input type="checkbox" id="f-lyrics"> <span class="lyrics-icon">🎤</span> Lyrics only <span style="color:var(--text-dim);font-weight:400">— the chord reader hides the chords (the sheet itself is kept)</span>
-      </label>
+      <div class="fg f-checks" style="grid-column: span 2">
+        <label title="Not ready to play yet: kept out of the audience page; filter by it in the Songs tab"><input type="checkbox" id="f-tryout"> <span class="tryout-icon">?</span> Not ready</label>
+        <label title="The chord reader hides the chords (the sheet itself is kept)"><input type="checkbox" id="f-lyrics"> <span class="lyrics-icon">🎤</span> Lyrics</label>
+        <label title="In My songs: only you see it; propose it to the band later"><input type="checkbox" id="f-mine"> 👤 Mine</label>
+      </div>
+      <div class="fg form-play-hint" id="f-play" style="grid-column: 1 / -1"></div>
     </div>
     <div class="fg">
       <label style="display:flex;align-items:center;justify-content:space-between;gap:10px">Chord Sheet (CRD) <span style="display:inline-flex;gap:6px"><button type="button" class="crd-expand-btn" onclick="pasteCrdInto('f-crd')" title="Paste chords copied from the UG app (or anywhere)">📋 Paste</button><button type="button" class="crd-expand-btn" onclick="openCrdEditor('f-crd')" title="Open full-page editor">⤢ Full editor</button></span></label>
@@ -1250,6 +1404,9 @@ select.fi { cursor: pointer; }
     <div class="fg">
       <label style="display:flex;align-items:center;gap:6px;cursor:pointer">
         <input type="checkbox" id="f-set-live" onchange="toggleSetLiveField()"> Live (gig, rehearsal or soundcheck — has a date)
+      </label>
+      <label style="display:flex;align-items:center;gap:6px;cursor:pointer;margin-top:6px">
+        <input type="checkbox" id="f-set-mine"> 👤 My setlist <span style="color:var(--text-dim);font-weight:400">— only you see it; can use My songs</span>
       </label>
     </div>
     <div class="fg" id="f-set-kind-row" style="display:none">
@@ -1269,7 +1426,7 @@ select.fi { cursor: pointer; }
       <div class="set-img-field" id="f-set-img-field"></div>
     </div>
     <div class="modal-footer">
-      <button class="btn btn-secondary" id="f-set-dup" onclick="closeModal('setlist-modal');duplicateSetlist(editSetId)" title="Make a copy of this setlist (unsaved changes here aren't copied)" style="margin-right:auto">⧉ Duplicate</button>
+      <button class="btn btn-secondary" id="f-set-dup" onclick="closeModal('setlist-modal');openSlMove(editSetId)" title="Copy or move this setlist: this band, My setlists or another band of yours (unsaved changes here aren't copied)" style="margin-right:auto">⧉ Copy / move…</button>
       <button class="btn btn-secondary" onclick="closeModal('setlist-modal')">Cancel</button>
       <button class="btn btn-primary"   onclick="saveSetlist()">Save</button>
     </div>
@@ -1427,7 +1584,6 @@ select.fi { cursor: pointer; }
           <div id="crd-meta"></div>
         </div>
         <div class="crd-reader-actions">
-          <a class="btn btn-secondary btn-sm" id="crd-ug-link" href="#" target="_blank" title="Open link">↗</a>
           <button class="btn btn-secondary btn-sm btn-icon" onclick="crdEditSong()" title="Edit song">✎</button>
         </div>
       </div>
@@ -1510,6 +1666,9 @@ select.fi { cursor: pointer; }
     <div class="fg">
       <label style="display:flex;align-items:center;gap:6px;cursor:pointer">
         <input type="checkbox" id="ug-import-tryout"> <span class="tryout-icon">?</span> Not ready
+      </label>
+      <label style="display:flex;align-items:center;gap:6px;cursor:pointer;margin-top:6px">
+        <input type="checkbox" id="ug-import-mine"> 👤 Only for me
       </label>
     </div>
     <div class="fg">
@@ -1612,6 +1771,10 @@ const BAND_FILE   = 'band_' + PROFILE + '.json';
 // Andrea 2026-11-30): every read and write needs a token that can reach it, and there is no
 // anonymous path any more. The app repo (this one) only holds the app.
 const DATA_OWNER = 'repertoire-bands', DATA_REPO = 'Repertoire-data';
+// Each person's own files (user_*, mine_*, proposals/) live in a second repo, one branch per person:
+// mates get write access there and only read access to DATA_REPO, so GitHub itself keeps them off
+// the band files (teams leads / mates in the org).
+const PERSONAL_REPO = 'Repertoire-personal';
 
 // ─────────────────────────────────────────
 // PROFILE REGISTRY (add/delete via the header dropdown's "Edit profiles…")
@@ -1728,7 +1891,10 @@ let db = { songs:[], setlists:[], tagMeta:{}, tuneUp:false, chordsAsPlayed:true 
 // it relabels every "Capo N" as "Transpose ±N", wrapping fret counts over 6 down an octave
 // (capo 7 → Transpose -5 … capo 11 → Transpose -1) so keyboard players see the shift they'd
 // actually play rather than a guitarist's fret count. See capoWord()/capoText().
-let keyboardMode = localStorage.getItem('rep_keyboard_mode') === '1';
+// Keyboard Mode follows the band (Phase 5, Andrea plays keyboard in Loose Ends, guitar in Two of Us):
+// one key per band and copy; the old device-wide key is the fallback until set.
+const KB_MODE_KEY = 'rep_keyboard_mode_' + PROFILE + DATA_NS;
+let keyboardMode = (localStorage.getItem(KB_MODE_KEY) ?? localStorage.getItem('rep_keyboard_mode')) === '1';
 // Pedal auto-scroll mode — a per-browser setting like Keyboard Mode. Off: arrow/page keys scroll the
 // chord sheet as always. On: a short tap of Up/Down (or PageUp/PageDown) plays/pauses auto-scroll,
 // a double press on Down/Up changes the speed, a hold scrolls. See the Auto-scroll section by the CRD reader.
@@ -1747,6 +1913,7 @@ let songsCrdFilter   = 'all'; // 'all' | 'with' | 'without' — Songs tab toolba
 // show/hide — it never changes or clears any like.
 const SONGS_LIKES_KEY = 'rep_songs_likes';
 let songsShowLikes = (() => { try { return localStorage.getItem(SONGS_LIKES_KEY) === '1'; } catch { return false; } })();
+let songsOwnerFilter = 'all'; // 'all' | 'band' | 'mine' — 👤 My songs (s.mine) or the band's
 let songsScopeFilter = 'all'; // 'all' | 'repertoire' | 'tryout' — 'repertoire' means NOT tryOut; combines with songsCrdFilter (AND)
 let slCrdFilter = 'all'; // 'all' | 'with' | 'without' — Setlist detail toolbar filter on whether the resolved song has crd; view-only, never touches sl.items
 let slDrag = null; // active setlist pointer-drag, see initDrag()
@@ -1785,10 +1952,7 @@ async function boot() {
       // Also migrate legacy artist field into tags
       let dirty = false;
       db.songs.forEach(s => {
-        if (s.ugLink) {
-          const fixed = normalizeUG(s.ugLink);
-          if (fixed !== s.ugLink) { s.ugLink = fixed; dirty = true; }
-        }
+        if ('ugLink' in s) { delete s.ugLink; dirty = true; }   // UG links aren't kept any more (Andrea, 2026-12-01)
         if (s.artist) {
           const existing = (s.tags || '').split(',').map(t => t.trim()).filter(Boolean);
           if (!existing.includes(s.artist)) {
@@ -1806,18 +1970,23 @@ async function boot() {
       }
       if (migrateAll()) dirty = true;
       if (dirty) save();
-    } catch {}
+    } catch (e) {
+      // Unreadable local data (review R#13): keep a copy instead of letting the next save overwrite it.
+      try { localStorage.setItem(STORAGE_KEY + '_unreadable', saved); } catch {}
+      setTimeout(() => toast('This device\'s saved data couldn\'t be read (a copy was kept) — 🔄 Refresh loads the band\'s data', 6000), 800);
+    }
     checkRepoSync();
   } else {
     try {
       const d = await fetchRepoData();
-      if (d && Array.isArray(d.songs)) { db = d; migrateAll(); save(); }
+      if (d && Array.isArray(d.songs)) { db = d; migrateAll(); save(); applyUserSettings(d.userSettings); }
     } catch (e) { setTimeout(() => toast(e.message, 5000), 500); }   // e.g. no token yet: the data repo is private
   }
   if (!db.tagMeta) db.tagMeta = {};
   renderProfileSelect();
   { const g = getGithubConfig(), v = myBands();   // your bands: re-read hourly, or when the login changed
-    if (g?.token && (!v || Date.now() - v.at > 3600000 || (g.login && v.login !== g.login))) myBandsRefresh(true); }
+    if (g?.token && (!v || Date.now() - v.at > 3600000 || (g.login && v.login !== g.login))) myBandsRefresh(true);
+    if (g?.token) setTimeout(() => proposalsRefresh(true), 1500); }
   renderAll();
   // The dev copy (DATA_NS set, served at dev/) runs the Live tab on its own gig node and keys
   // (LIVE_GIG = <profile>_next, every rep_live_* key + DATA_NS), so it never touches the real one.
@@ -1921,7 +2090,7 @@ function toggleHdrMore() {
 // Import label's own click could hide its file input before the picker reports back).
 document.addEventListener('click', e => {
   const more = document.getElementById('hdr-more');
-  if (!more.classList.contains('open') || e.target.closest('#hdr-more, #hdr-more-toggle')) return;
+  if (!more.classList.contains('open') || e.target.closest('#hdr-more, #hdr-more-toggle, .hdr-toggles')) return;
   more.classList.remove('open');
   syncHeaderHeight();
 });
@@ -2033,7 +2202,7 @@ async function forceRefresh() {
     if (!Array.isArray(d.songs)) throw new Error('Invalid data');
     if (!d.tagMeta) d.tagMeta = db.tagMeta || {};
     db = d; migrateAll();
-    save();
+    save(); applyUserSettings(d.userSettings);
     // Data's refreshed in localStorage — now hard-reload the page itself (cache-busted URL, so
     // the browser can't serve a stale index.html out of its cache) so the app code (HTML/CSS/JS
     // are all inline in this one file) gets refreshed too, not just the JSON. boot() picks the
@@ -2113,6 +2282,10 @@ function kchBadges(s) {
   if (s.harp) parts.push(`<span class="kch harp">Harp ${esc(s.harp)}</span>`);
   if (s.tryOut) parts.push(`<span class="kch tryout">❓ Not ready</span>`);
   if (s.lyricsOnly) parts.push(`<span class="kch lyrics">🎤 Lyrics only</span>`);
+  if (s.mine) parts.push(`<span class="kch mine" title="My songs: only you see it">👤 Mine</span>`);
+  if (s.propose) parts.push(`<span class="kch prop" title="Proposed to the band with your next ⬆ Push">📤 Proposed</span>`);
+  { const src = mineSource(s);
+    if (src && s.fromSig && followSig(src) !== s.fromSig && followSig(src) !== followSig(s)) parts.push(`<span class="kch prop" title="The band's song changed since you copied it">🔄 Band changed</span>`); }
   return parts.join('');
 }
 
@@ -2132,9 +2305,6 @@ function songTitleLink(s, { cls = '', plainTag = '', wrap = '', crdStop = false,
     const stop = crdStop ? 'event.stopPropagation();' : '';
     return `<a class="${cls ? cls + ' ' : ''}crd-open" href="javascript:void(0)" onclick="${stop}openCrdReader(${jsq(s.id)})">${inner}</a>`;
   }
-  if (s.ugLink) {
-    return `<a${cls ? ` class="${cls}"` : ''} href="${safeHref(s.ugLink)}" target="_blank"${ugOnclick ? ` onclick="${ugOnclick}"` : ''}>${inner}</a>`;
-  }
   return plainTag ? `<${plainTag}${cls ? ` class="${cls}"` : ''}>${inner}</${plainTag}>` : inner;
 }
 
@@ -2152,7 +2322,6 @@ function renderSongsHeader() {
   document.getElementById('songs-thead').innerHTML = `<tr>
     <th class="${cls('title')}"  data-col="title"  onclick="sortBy('title')">Title</th>
     <th class="${cls('artist')}" data-col="artist" onclick="sortBy('artist')" title="Sort by artist (a song's first tag)">Artist · Tags</th>
-    <th class="${cls('ugLink')}" data-col="ugLink" onclick="sortBy('ugLink')">UG</th>
     ${songsShowLikes ? `<th class="${cls('likes')}" data-col="likes" onclick="sortBy('likes')" title="Audience likes: all past gigs plus tonight">❤</th>
     <th class="${cls('reqs')}" data-col="reqs" onclick="sortBy('reqs')" title="Audience requests: all past gigs plus tonight">🙋</th>` : ''}
     <th></th>
@@ -2248,6 +2417,11 @@ async function clearSongTotals() {
   await liveStateRefresh(); renderSongs(); renderLiveVisits(); toast('Totals cleared');
 }
 
+function setSongsOwnerFilter(f) {
+  songsOwnerFilter = f;
+  renderSongs();
+}
+
 function setSongsScopeFilter(f) {
   songsScopeFilter = f;
   renderSongs();
@@ -2267,8 +2441,11 @@ function renderSongs() {
       (s.tags  || '').toLowerCase().includes(q) ||
       (s.key   || '').toLowerCase().includes(q)) &&
     (songsCrdFilter === 'all' || (songsCrdFilter === 'with') === !!s.crd) &&
-    (songsScopeFilter === 'all' || (songsScopeFilter === 'tryout' ? !!s.tryOut : !s.tryOut))
+    (songsScopeFilter === 'all' || (songsScopeFilter === 'tryout' ? !!s.tryOut : !s.tryOut)) &&
+    (songsOwnerFilter === 'all' || (songsOwnerFilter === 'mine') === !!s.mine)
   );
+  { const os = document.getElementById('songs-owner-select');   // only once you have 👤 songs
+    if (os) { if (!db.songs.some(s => s.mine && !s.hidden) && songsOwnerFilter === 'all') os.style.display = 'none'; else { os.style.display = ''; os.value = songsOwnerFilter; } } }
 
   const likeTot = songsShowLikes ? songLikeTotals() : {};
   const reqTot = songsShowLikes ? songReqTotals() : {};
@@ -2292,10 +2469,11 @@ function renderSongs() {
 
   renderSongsHeader();
 
-  const colCount = songsShowLikes ? 6 : 4;
+  const colCount = songsShowLikes ? 5 : 3;
   const tbody = document.getElementById('songs-tbody');
   if (!rows.length) {
     const emptyMsg = q ? 'No songs match your search'
+      : songsOwnerFilter === 'mine' ? 'No 👤 songs of yours here'
       : songsScopeFilter === 'tryout' ? 'No songs checked ❓ Not ready yet'
       : songsScopeFilter === 'repertoire' && songsCrdFilter === 'with' ? 'No repertoire songs with chords yet'
       : songsScopeFilter === 'repertoire' && songsCrdFilter === 'without' ? 'No repertoire songs without chords'
@@ -2315,9 +2493,6 @@ function renderSongs() {
 function songDisplayRow(s, likes, reqs) {
   const tagChips = (s.tags || '').split(',').map(t => t.trim()).filter(Boolean)
                  .map(t => `<span class="tag-chip">${esc(t)}</span>`).join('');
-  const ug = s.ugLink
-    ? `<a class="ug-link" href="${safeHref(s.ugLink)}" target="_blank" title="Open link">↗</a>`
-    : '<span style="color:var(--text-dim)">—</span>';
   const badges = kchBadges(s);
   const titleEl = songTitleLink(s, { cls: 'tbl-title', wrap: 'strong' });
   return `<tr style="cursor:pointer" onclick="handleRowClick(event,${jsq(s.id)})">
@@ -2326,7 +2501,6 @@ function songDisplayRow(s, likes, reqs) {
       ${badges ? `<div class="kch-wrap">${badges}</div>` : ''}
     </td>
     <td>${tagChips}</td>
-    <td>${ug}</td>
     ${songsShowLikes ? `<td>${likes ? `<span class="live-likes">❤ ${likes}</span>` : '<span style="color:var(--text-dim)">—</span>'}</td>
     <td>${reqs ? `<span class="live-likes">🙋 ${reqs}</span>` : '<span style="color:var(--text-dim)">—</span>'}</td>` : ''}
     <td><div class="row-actions">
@@ -2336,8 +2510,11 @@ function songDisplayRow(s, likes, reqs) {
       <label class="row-tryout" title="🎤 Lyrics only" onclick="event.stopPropagation()">
         <input type="checkbox" ${s.lyricsOnly ? 'checked' : ''} onchange="toggleSongLyricsOnly(${jsq(s.id)})"> <span class="lyrics-icon">🎤</span>
       </label>
+      ${s.mine ? (iAmLead() ? `<button class="btn btn-secondary btn-sm" onclick="event.stopPropagation();mineToBand(${jsq(s.id)})" title="${mineSource(s) ? 'Put your version into the band\'s song (with your next ⬆ Push)' : 'Add this song of yours to the band (with your next ⬆ Push)'}">➜ Band</button>`
+                            : `<button class="btn btn-secondary btn-sm" onclick="event.stopPropagation();mineProposeToggle(${jsq(s.id)})" title="${s.propose ? 'Withdraw the proposal' : mineSource(s) ? 'Propose your changes to the band\'s song (sent with your next ⬆ Push)' : 'Propose this song to the band (sent with your next ⬆ Push)'}">${s.propose ? '↩ Withdraw' : '📤 Propose'}</button>`)
+               : `<button class="btn btn-secondary btn-sm btn-icon" onclick="event.stopPropagation();songCopyToMine(${jsq(s.id)})" title="Move to 👤 My songs (the same song), or copy it">⋯</button>`}
       <button class="btn btn-secondary btn-sm btn-icon" onclick="startInlineEdit(${jsq(s.id)})" title="Edit">✎</button>
-      <button class="btn btn-danger btn-sm btn-icon"    onclick="deleteSong(${jsq(s.id)})"      title="Hide from this band (🙈 Hidden songs brings it back)">✕</button>
+      <button class="btn btn-danger btn-sm btn-icon"    onclick="deleteSong(${jsq(s.id)})"      title="${s.mine ? 'Delete this song of yours' : 'Hide from this band (🙈 Hidden songs brings it back)'}">✕</button>
     </div></td>
   </tr>`;
 }
@@ -2360,7 +2537,6 @@ function songEditRow(s) {
       </div>
     </td>
     <td><input class="inline-fi" id="ie-tags" value="${esc(s.tags||'')}" placeholder="Tags" ${k}></td>
-    <td><input class="inline-fi" id="ie-uglink" value="${esc(s.ugLink||'')}" placeholder="https://…" type="url" ${k}></td>
     ${songsShowLikes ? '<td></td><td></td>' : ''}
     <td><div class="row-actions">
       <button class="btn btn-primary   btn-sm btn-icon" onclick="saveInlineEdit(${jsq(s.id)})" title="Save">✓</button>
@@ -2368,7 +2544,7 @@ function songEditRow(s) {
     </div></td>
   </tr>
   <tr class="editing-row editing-row-crd">
-    <td colspan="${songsShowLikes ? 6 : 4}">
+    <td colspan="${songsShowLikes ? 5 : 3}">
       <label class="crd-edit-label">Chord Sheet (CRD) — if filled in, this song opens in-app instead of Ultimate Guitar <span style="display:inline-flex;gap:6px"><button type="button" class="crd-expand-btn" onclick="pasteCrdInto('ie-crd')" title="Paste chords copied from the UG app (or anywhere)">📋 Paste</button><button type="button" class="crd-expand-btn" onclick="openCrdEditor('ie-crd')" title="Open full-page editor">⤢ Full editor</button></span></label>
       <textarea class="inline-fi fi" id="ie-crd" rows="8" data-key="${esc(sheetKeyFor(s))}" placeholder="Paste or type a chord/lyric sheet…">${esc(sheetTextFor(s))}</textarea>
     </td>
@@ -2400,7 +2576,6 @@ function saveInlineEdit(id) {
   s.tags        = document.getElementById('ie-tags')?.value.trim()        || '';
   s.harp        = document.getElementById('ie-harp')?.value.trim()        || '';
   s.origKey     = document.getElementById('ie-orig')?.value.trim()        || '';
-  s.ugLink = normalizeUG(document.getElementById('ie-uglink')?.value || '');
   saveBandKeyCapo(s, document.getElementById('ie-key')?.value, document.getElementById('ie-capo')?.value,
     document.getElementById('ie-crd')?.value || '', formSheetKey('ie-'));
   s.tryOut = !!document.getElementById('ie-tryout')?.checked;
@@ -2426,16 +2601,102 @@ function resetSongForm() {
   document.getElementById('f-play').textContent = '';
   document.getElementById('f-capo').value   = '';
   document.getElementById('f-harp').value   = '';
-  document.getElementById('f-uglink').value = '';
   document.getElementById('f-crd').value    = '';
   delete document.getElementById('f-crd').dataset.key;
   document.getElementById('f-tryout').checked = false;
   document.getElementById('f-lyrics').checked = false;
+  document.getElementById('f-mine').checked = !iAmLead();   // a mate's new song starts in My songs
 }
 function openSongModal() {
   resetSongForm();
   openModal('song-modal');
   document.getElementById('f-title').focus();
+  catLoad();
+}
+// ── Add from the catalogue (Phase 7): Add Song searches songs.json as you type the title, so a song
+// another band (or nobody) plays is reused — same id — instead of typed in again. A lead's pick joins
+// the band, anyone's 👤 Only for me pick goes to My songs; a mate's band pick is proposed on ⬆ Push.
+let catCache = null;   // {at, songs}
+async function catLoad() {
+  const cfg = getGithubConfig();
+  if (!cfg?.token || (catCache && Date.now() - catCache.at < 300000)) return catHitsRender();
+  try { const c = await repoGetFile(cfg, SONGS_FILE); catCache = { at: Date.now(), songs: c?.songs || {} }; } catch {}
+  catHitsRender();
+}
+function catHitsRender() {
+  const box = document.getElementById('f-cat-hits'); if (!box) return;
+  const q = (document.getElementById('f-title').value || '').trim().toLowerCase();
+  if (!catCache || q.length < 2) { box.innerHTML = ''; return; }
+  const have = new Map(db.songs.map(x => [x.id, x]));
+  const hits = Object.entries(catCache.songs).filter(([id, c]) => (c.title || '').toLowerCase().includes(q) && !(have.has(id) && !have.get(id).hidden))
+    .sort((a, b) => (a[1].title || '').localeCompare(b[1].title || '')).slice(0, 6);
+  box.innerHTML = hits.length ? `<div class="cat-hits-h">Already in the catalogue — use it instead of typing it again:</div>` + hits.map(([id, c]) =>
+    `<button type="button" class="cat-hit" onclick="catPick(${jsq(id)})"><b>${esc(c.title || '')}</b>${c.tags ? ` <span class="adm-dim">${esc(c.tags)}</span>` : ''}${have.get(id)?.hidden ? ' <span class="adm-dim">· 🙈 hidden here: bring back</span>' : ''}${c.crd ? ' 🎸' : ''}</button>`).join('') : '';
+}
+function catPick(id, as) {
+  const c = catCache?.songs?.[id]; if (!c) return;
+  const hid = db.songs.find(x => x.id === id && x.hidden);
+  if (hid) { delete hid.hidden; save(); renderAll(); closeModal('song-modal'); renderCatModal(); toast(`"${hid.title}" is back${iAmLead() ? '' : ' — ⬆ Push proposes it'}`); return; }
+  if (db.songs.some(x => x.id === id)) return;
+  const mine = as ? as === 'mine' : document.getElementById('f-mine').checked;
+  const s = catSong(id, c, db.tuneUp, mine);
+  db.songs.push(s); save(); renderAll(); closeModal('song-modal'); renderCatModal();
+  toast(mine ? `"${s.title}" is in 👤 My songs` : iAmLead() ? `"${s.title}" added to the band — ⬆ Push to share it` : `"${s.title}" added — ⬆ Push proposes it to the band`, 3500);
+}
+// 📚 Other songs: the catalogue songs this band doesn't show, with the other bands that play each.
+let catBands = null;   // {at, list: [{id, name, songs: Set}]}
+async function openCatModal() {
+  openModal('cat-modal'); document.getElementById('cat-q').value = '';
+  document.getElementById('cat-body').innerHTML = '<div class="adm-dim">Loading…</div>';
+  const cfg = getGithubConfig();
+  if (!cfg?.token) { document.getElementById('cat-body').innerHTML = `<div class="adm-dim">${esc(NO_TOKEN)}</div>`; return; }
+  await catLoad();
+  if (!catBands || Date.now() - catBands.at > 300000) {
+    try {
+      const h = { 'Authorization': `token ${cfg.token}`, 'Accept': 'application/vnd.github.v3+json' };
+      const r = await fetch(`https://api.github.com/repos/${DATA_OWNER}/${DATA_REPO}/contents/?ref=${encodeURIComponent(DATA_BRANCH)}&_=${Date.now()}`, { headers: h, cache: 'no-store' });
+      const ids = r.ok ? (await r.json()).map(f => /^band_(.+)\.json$/.exec(f.name)?.[1]).filter(Boolean) : [];
+      const files = await Promise.all(ids.map(id => repoGetFile(cfg, `band_${id}.json`).catch(() => null)));
+      catBands = { at: Date.now(), list: ids.map((id, i) => ({ id, name: files[i]?.name || id, songs: new Set(Object.entries(files[i]?.songs || {}).filter(([, b]) => !b.hidden).map(([k]) => k)) })) };
+    } catch { catBands = { at: Date.now(), list: [] }; }
+  }
+  const sel = document.getElementById('cat-where');
+  sel.innerHTML = `<option value="">Every other song</option><option value="-">No band plays it</option>` +
+    catBands.list.filter(b => b.id !== PROFILE).map(b => `<option value="${esc(b.id)}">In ${esc(b.name)}</option>`).join('');
+  renderCatModal();
+}
+function renderCatModal() {
+  const box = document.getElementById('cat-body');
+  if (!box || document.getElementById('cat-modal').classList.contains('hidden') || !catCache) return;
+  const q = (document.getElementById('cat-q').value || '').trim().toLowerCase(), where = document.getElementById('cat-where').value;
+  const have = new Map(db.songs.map(x => [x.id, x])), others = (catBands?.list || []).filter(b => b.id !== PROFILE);
+  const rows = Object.entries(catCache.songs).filter(([id, c]) => {
+    if (have.has(id) && !have.get(id).hidden) return false;
+    if (q && !((c.title || '') + ' ' + (c.tags || '')).toLowerCase().includes(q)) return false;
+    const inB = others.filter(b => b.songs.has(id));
+    return !where || (where === '-' ? !inB.length : inB.some(b => b.id === where));
+  }).sort((a, b) => (a[1].title || '').localeCompare(b[1].title || ''));
+  const lead = iAmLead();
+  box.innerHTML = rows.length ? rows.slice(0, 200).map(([id, c]) => {
+    const inB = others.filter(b => b.songs.has(id)).map(b => b.name), hid = have.get(id)?.hidden;
+    return `<div class="cat-row"><div class="cat-row-t"><b>${esc(c.title || '')}</b>${c.crd ? ' 🎸' : ''}<div class="adm-dim">${esc(c.tags || '')}${c.tags ? ' · ' : ''}${hid ? '🙈 hidden in this band' : inB.length ? 'in ' + esc(inB.join(', ')) : 'no band'}</div></div>
+      <div class="cat-row-b">${hid ? `<button class="btn btn-secondary btn-sm" onclick="catPick(${jsq(id)},'band')">${lead ? 'Bring back' : '📤 Propose bringing back'}</button>`
+        : `<button class="btn btn-secondary btn-sm" onclick="catPick(${jsq(id)},'band')" title="${lead ? 'Add it to this band (⬆ Push to share)' : 'Propose it to this band (sent with your next ⬆ Push)'}">${lead ? '+ Band' : '📤 Propose'}</button>
+           <button class="btn btn-secondary btn-sm" onclick="catPick(${jsq(id)},'mine')" title="Add it to 👤 My songs: only you see it">👤 Mine</button>`}</div></div>`;
+  }).join('') + (rows.length > 200 ? `<div class="adm-dim">…and ${rows.length - 200} more: search to narrow</div>` : '') : '<div class="adm-dim">No songs here</div>';
+}
+function helpTab(t) {
+  document.querySelectorAll('#help-modal .help-tabs .tab-btn').forEach(b => b.classList.toggle('active', b.dataset.h === t));
+  document.getElementById('help-mate').classList.toggle('hidden', t !== 'mate');
+  document.getElementById('help-lead').classList.toggle('hidden', t !== 'lead');
+}
+// A catalogue entry as a song on this device: in its original key, no capo, the sheet as played.
+function catSong(id, c, tuneUp, mine) {
+  const s = { id, title: c.title || '', tags: c.tags || '', origKey: c.origKey || '', key: c.origKey || '', capo: '', harp: '' };
+  const play = playKeyFor(s, tuneUp);
+  s.crd = (c.crdKey && play) ? crdInKey(c.crd || '', c.crdKey, play) : (c.crd || '');
+  if (mine) { s.mine = true; s.ref = true; }
+  return s;
 }
 
 function saveSong() {
@@ -2449,10 +2710,10 @@ function saveSong() {
     capo:        document.getElementById('f-capo').value.trim(),
     harp:        document.getElementById('f-harp').value.trim(),
     origKey:     document.getElementById('f-orig').value.trim(),
-    ugLink: normalizeUG(document.getElementById('f-uglink').value),
     crd:    formSheetToPlay('f-'),
     tryOut: document.getElementById('f-tryout').checked,
     lyricsOnly: document.getElementById('f-lyrics').checked,
+    ...(document.getElementById('f-mine').checked ? { mine: true } : {}),
   });
   save(); renderAll(); closeModal('song-modal');
   toast('Song added');
@@ -2479,6 +2740,19 @@ function toggleSongLyricsOnly(id) {
 // Deleting a song for good is the admin's (Admin tab).
 function deleteSong(id) {
   const s = db.songs.find(x => x.id === id); if (!s) return;
+  if (s.ref) {   // a 👤 catalogue song: out of My songs only (the catalogue and other bands keep it)
+    if (!confirm(`Remove "${s.title}" from My songs? The song itself stays in the catalogue${s.bandHidden ? ' and hidden in this band' : ''}.`)) return;
+    if (s.bandHidden) {
+      if (s.bandEntry) V2_BAND_SONG_FIELDS.forEach(f => { if (s.bandEntry[f] === undefined) delete s[f]; else s[f] = s.bandEntry[f]; });
+      ['mine', 'ref', 'bandHidden', 'bandEntry', 'propose'].forEach(f => delete s[f]); s.hidden = true;
+    } else db.songs = db.songs.filter(x => x.id !== id);
+    save(); renderAll(); toast('Removed from My songs'); return;
+  }
+  if (s.mine) {   // a 👤 song is only yours: deleted for good (from My songs, with your next ⬆ Push)
+    if (!confirm(`Delete "${s.title}" from My songs? Only you have it, so it's gone for good after your next ⬆ Push.`)) return;
+    db.songs = db.songs.filter(x => x.id !== id);
+    save(); renderAll(); toast('Song deleted'); return;
+  }
   if (!confirm(`Hide "${s.title}" from this band? It stays in the catalogue (and in other bands), setlists that use it show it greyed, and you can bring it back from 🙈 Hidden songs.`)) return;
   s.hidden = true;
   save(); renderAll(); toast('Song hidden — 🙈 Hidden songs brings it back');
@@ -2489,6 +2763,7 @@ function renderHiddenBtn() {
   const b = document.getElementById('songs-hidden-btn'); if (!b) return;
   const n = db.songs.filter(s => s.hidden).length;
   b.textContent = `🙈 Hidden (${n})`; b.style.display = n ? '' : 'none';
+  renderProposalsBtn();
 }
 function openHiddenModal() {
   const list = db.songs.filter(s => s.hidden).sort((a, b) => (a.title || '').localeCompare(b.title || ''));
@@ -2501,6 +2776,630 @@ function restoreHiddenSong(id) {
   const s = db.songs.find(x => x.id === id); if (!s) return;
   delete s.hidden;
   save(); renderAll(); openHiddenModal(); toast(`"${s.title}" is back`);
+}
+
+// ─────────────────────────────────────────
+// MY SONGS and PROPOSALS (Phase 5 step 19b + Phase 6 step 20, Andrea 2026-12-01).
+// A 👤 song (s.mine) is yours only: it lives in mine_<login>.json on your own branch. A mate's
+// changes to band songs, and 👤 songs marked Propose to band (s.propose), go to the band's leads as
+// a proposal: proposals/<band>/<id>.json on the mate's branch = {v, by, at, band, baseSha, status,
+// ops, reply?, decided?}. baseSha is the data commit the mate's copy was read from (db.baseSha), so
+// each field change carries its base value: {type:'editSong', id, title, changes: {field: {from,
+// to, key?}}} (crd: the sheet in the catalogue's key `key`) or {type:'addSong', id, song}. One open
+// proposal per mate and band, rewritten on each push. A lead reviews them (📥 Proposals): a field
+// whose current value is still `from` applies cleanly; one the band changed meanwhile is a conflict
+// and the lead picks a side. Accepting writes songs.json and the band file (sha-checked) and the
+// status back to the proposal; the mate's next ⬇ Pull brings it in.
+// ─────────────────────────────────────────
+function iAmLead() {
+  if (liveSignedIn() && fbIsAdmin === false && fbRole !== null && fbRole !== 'lead') return false;   // the lower role wins
+  if (isAdmin()) return true;
+  const list = myBandList();
+  return list ? myBandRole() === 'lead' : true;   // not known yet: as before (the app's own owner)
+}
+function mineToBand(id) {
+  const s = db.songs.find(x => x.id === id); if (!s?.mine) return;
+  if (s.ref) {
+    if (!confirm(`Put "${s.title}" ${s.bandHidden ? 'back ' : ''}in the band? Everyone in the band sees it after your next ⬆ Push.`)) return;
+    if (s.bandEntry) V2_BAND_SONG_FIELDS.forEach(f => { if (f === 'hidden') return; if (s.bandEntry[f] === undefined) delete s[f]; else s[f] = s.bandEntry[f]; });
+    ['mine', 'ref', 'bandHidden', 'bandEntry', 'propose'].forEach(f => delete s[f]);
+    save(); renderAll(); toast('In the band now — ⬆ Push to share it'); return;
+  }
+  const src = mineSource(s);
+  if (src) {
+    if (!confirm(`Replace the band's "${src.title}" with your version? Everyone gets it after your next ⬆ Push; your 👤 copy goes.`)) return;
+    mineCopyToBand(s, src); save(); renderAll(); toast('The band\'s song has your version now — ⬆ Push to share it', 3500); return;
+  }
+  if (!confirm(`Add "${s.title}" to the band? Everyone in the band sees it after your next ⬆ Push.`)) return;
+  delete s.mine; delete s.propose;
+  save(); renderAll(); toast('In the band now — ⬆ Push to share it');
+}
+// A band song copied into 👤 My songs (anyone, mates too): a new id, the same key, chords and
+// settings; the band's song is untouched. Saved with the next ⬆ Push (mine_<login>.json).
+// ⋯ on a band song: Copy (a new song; the band keeps its own) or Move (the same song becomes yours, the band's hidden — a
+// mate's hide is proposed). Copy is a new id linked to the band's song (`from`); Move keeps the id (`s.ref`).
+let toMeId = null;
+function songCopyToMine(id) {
+  const s = db.songs.find(x => x.id === id); if (!s || s.mine) return;
+  toMeId = id;
+  const twin = db.songs.find(x => x.mine && !x.hidden && (x.title || '').trim().toLowerCase() === (s.title || '').trim().toLowerCase());
+  document.getElementById('tome-title').textContent = s.title || '';
+  document.getElementById('tome-note').textContent = (twin ? 'You already have a 👤 song with this title. ' : '') +
+    (iAmLead() ? '' : 'As a mate, hiding it from the band goes to the leads as a proposal.');
+  openModal('tome-modal');
+}
+function songToMineGo(move) {
+  const s = db.songs.find(x => x.id === toMeId); closeModal('tome-modal'); if (!s || s.mine) return;
+  if (move) songMoveToMine(s); else songMineCopy(s);
+  if (move) liveSongDeleted(s.id);
+  save(); renderAll();
+  toast(move ? `Moved to 👤 My songs, hidden from the band${iAmLead() ? '' : ' (proposed)'} — ⬆ Push to keep it` : 'Copied into 👤 My songs — ⬆ Push to keep it', 4000);
+}
+// Move: the same song (same id) becomes yours; the band's entry stays, hidden (a mate's hide is proposed).
+function songMoveToMine(s) {
+  s.bandEntry = {}; V2_BAND_SONG_FIELDS.forEach(f => { if (s[f] !== undefined) s.bandEntry[f] = s[f]; });
+  delete s.hidden; delete s.bandEntry.hidden;
+  s.mine = true; s.ref = true; s.bandHidden = true;
+  return s;
+}
+function songMineCopy(s) {
+  const { hidden, propose, ...rest } = JSON.parse(JSON.stringify(s));
+  const c = { ...rest, id: uid(), mine: true, from: s.id, fromSha: db.baseSha || null, fromSig: followSig(s) }; db.songs.push(c); return c;
+}
+// The band song a 👤 copy came from (still in this band), or null.
+function mineSource(s) { return s?.mine && s.from ? db.songs.find(x => x.id === s.from && !x.mine && !x.hidden) || null : null; }
+// A lead's ➜ Band on a copy: the band's song takes the copy's version (fields, sheet, key, capo), the copy goes.
+function mineCopyToBand(c, b) {
+  const skip = ['id', 'mine', 'propose', 'hidden', ...MINE_LINK];
+  for (const [f, v] of Object.entries(JSON.parse(JSON.stringify(c)))) if (!skip.includes(f)) b[f] = v;
+  db.songs = db.songs.filter(x => x !== c);
+}
+function mineProposeToggle(id) {
+  const s = db.songs.find(x => x.id === id); if (!s?.mine) return;
+  if (s.propose) delete s.propose; else s.propose = true;
+  save(); renderAll();
+  toast(s.propose ? 'Proposed: it goes to the band\'s leads with your next ⬆ Push' : 'Proposal withdrawn (with your next ⬆ Push)', 3500);
+}
+const propNorm = v => (v === undefined || v === null || v === false) ? '' : v;
+const propEq = (a, b) => JSON.stringify(propNorm(a)) === JSON.stringify(propNorm(b));
+// The song changes on this device against the base (the files at db.baseSha), minus anything the
+// band already has (cur) or a lead already refused (refused: Set of "id|field|to").
+// fromBase: {<data commit>: {cat, band}} — the files a 👤 copy was made from (proposalWrite reads them).
+function proposalOps(base, cur, refused, fromBase) {
+  const ops = [], bc = base.cat?.songs || {}, bb = base.band?.songs || {}, cc = cur.cat?.songs || {}, cb = cur.band?.songs || {};
+  for (const s of db.songs) {
+    if (s.ref) {   // a 👤 catalogue song: catalogue edits (every band sees them), and the band's hide or bring back
+      const c0 = bc[s.id] || cc[s.id];
+      if (c0 && cc[s.id]) { const op = songEditOp(s, s.id, c0, {}, cc, {}, refused, V2_BAND_SONG_FIELDS); if (op) ops.push({ ...op, cat: true }); }
+      if (cb[s.id]) {
+        const want = s.propose ? '' : s.bandHidden ? true : null, now = propNorm(cb[s.id].hidden), was = propNorm(bb[s.id]?.hidden);
+        if (want !== null && !propEq(now, want) && !refused.has(`${s.id}|hidden|${JSON.stringify(want)}`)) ops.push({ type: 'editSong', id: s.id, title: s.title, changes: { hidden: { from: was, to: want } } });
+      } else if (s.propose) ops.push({ type: 'addSong', id: s.id, song: mineEntry(s, db.tuneUp) });
+      continue;
+    }
+    if (s.mine) {
+      if (!s.propose) continue;
+      if (s.from && cb[s.from] && cc[s.from]) {   // a copy of a band song: its changes, as an edit of that song
+        const fb = (s.fromSha && fromBase?.[s.fromSha]) || base;
+        const c0 = fb.cat?.songs?.[s.from] || bc[s.from] || cc[s.from], b0 = fb.band?.songs?.[s.from] || bb[s.from] || cb[s.from];
+        const op = songEditOp(s, s.from, c0, b0, cc, cb, refused, ['hidden']);
+        if (op) ops.push({ ...op, copy: s.id });
+        continue;
+      }
+      if (!cb[s.id]) ops.push({ type: 'addSong', id: s.id, song: mineEntry(s, db.tuneUp) });
+      continue;
+    }
+    const c0 = bc[s.id], b0 = bb[s.id];
+    if (!c0 || !b0) { if (!cb[s.id]) ops.push({ type: 'addSong', id: s.id, song: mineEntry(s, db.tuneUp) }); continue; }
+    const op = songEditOp(s, s.id, c0, b0, cc, cb, refused, []);
+    if (op) ops.push(op);
+  }
+  return [...ops, ...setlistOps(base, cur, refused)];
+}
+// One song's changes on this device (s) against its base entries (c0 catalogue, b0 band), as the
+// band song id: an editSong op, or null.
+function songEditOp(s, id, c0, b0, cc, cb, refused, skip) {
+  const changes = {};
+  const add = (f, from, to, now, extra) => {
+    if (propEq(from, to) || propEq(now, to) || refused.has(`${id}|${f}|${JSON.stringify(propNorm(to))}`)) return;
+    changes[f] = { from: propNorm(from), to: propNorm(to), ...extra };
+  };
+  [...V2_CAT_FIELDS, 'origKey'].forEach(f => add(f, c0[f] || '', s[f] || '', cc[id]?.[f] || ''));
+  const play = playKeyFor(s, db.tuneUp);
+  if (c0.crdKey && play) {
+    if (crdInKey(c0.crd || '', c0.crdKey, play) !== (s.crd || '')) {
+      const to = crdInKey(s.crd || '', play, c0.crdKey), now = cc[id] ? crdInKey(cc[id].crd || '', cc[id].crdKey || c0.crdKey, c0.crdKey) : '';
+      add('crd', c0.crd || '', to, now, { key: c0.crdKey });
+    }
+  } else add('crd', c0.crd || '', s.crd || '', cc[id]?.crd || '', { key: play || null });
+  V2_BAND_SONG_FIELDS.filter(f => !skip.includes(f)).forEach(f => add(f, b0[f], s[f], cb[id]?.[f]));
+  return Object.keys(changes).length ? { type: 'editSong', id, title: s.title, changes } : null;
+}
+// ── Setlist proposals (Phase 6 step 21) ──
+const SL_FIELDS = ['name', 'type', 'date', 'liveType', 'img'];
+const SL_ITEM_FIELDS = ['type', 'songId', 'altSongId', 'useAlt', 'name'];   // collapsed is display only
+const slItem = it => { const o = {}; SL_ITEM_FIELDS.forEach(f => { const v = propNorm(it[f]); if (v !== '') o[f] = v; }); return o; };
+const slSig = sl => JSON.stringify([SL_FIELDS.map(f => propNorm(sl?.[f])), (sl?.items || []).map(it => [it.iid, slItem(it)])]);
+function setlistOps(base, cur, refused) {
+  const ops = [], bs = new Map((base.band?.setlists || []).map(sl => [sl.id, slIids(JSON.parse(JSON.stringify(sl)))]));
+  const cs = new Map((cur.band?.setlists || []).map(sl => [sl.id, slIids(JSON.parse(JSON.stringify(sl)))]));
+  const keep = op => { const k = 'set|' + JSON.stringify(op); if (!refused.has(k)) ops.push(op); };
+  const band = db.setlists.filter(sl => !sl.mine);
+  band.forEach(sl => (sl.items || []).forEach(it => { if (!it.iid) it.iid = uid(); }));
+  for (const sl of band) {
+    const b = bs.get(sl.id), c = cs.get(sl.id);
+    if (c && slSig(c) === slSig(sl)) continue;                    // the band already has it like this
+    if (!b) { if (!c) keep({ type: 'addSetlist', id: sl.id, name: sl.name, setlist: { ...JSON.parse(JSON.stringify(sl)), items: sl.items.map(it => ({ iid: it.iid, ...slItem(it) })) } }); continue; }
+    if (slSig(b) === slSig(sl)) continue;                         // unchanged here
+    const fields = {};
+    SL_FIELDS.forEach(f => { if (!propEq(b[f], sl[f]) && !propEq(c?.[f], sl[f])) fields[f] = { from: propNorm(b[f]), to: propNorm(sl[f]) }; });
+    const bi = new Map(b.items.map(it => [it.iid, it])), li = new Set(sl.items.map(it => it.iid));
+    const items = [];
+    b.items.forEach(it => { if (!li.has(it.iid)) items.push({ op: 'remove', iid: it.iid, item: slItem(it) }); });
+    // Order: the base items still here, longest run kept in place (LCS); the rest moved.
+    const A = b.items.map(it => it.iid).filter(x => li.has(x)), B = sl.items.map(it => it.iid).filter(x => bi.has(x));
+    const L = Array.from({ length: A.length + 1 }, () => new Uint16Array(B.length + 1));
+    for (let i = A.length - 1; i >= 0; i--) for (let j = B.length - 1; j >= 0; j--) L[i][j] = A[i] === B[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+    const stay = new Set(); for (let i = 0, j = 0; i < A.length && j < B.length;) { if (A[i] === B[j]) { stay.add(A[i]); i++; j++; } else if (L[i + 1][j] >= L[i][j + 1]) i++; else j++; }
+    sl.items.forEach((it, k) => {
+      const after = k ? sl.items[k - 1].iid : null;
+      if (!bi.has(it.iid)) { items.push({ op: 'insert', iid: it.iid, after, item: slItem(it) }); return; }
+      if (!stay.has(it.iid)) items.push({ op: 'move', iid: it.iid, after, item: slItem(it) });
+      const was = slItem(bi.get(it.iid)), now = slItem(it), ch = {};
+      SL_ITEM_FIELDS.forEach(f => { if (!propEq(was[f], now[f])) ch[f] = { from: propNorm(was[f]), to: propNorm(now[f]) }; });
+      if (Object.keys(ch).length) items.push({ op: 'set', iid: it.iid, item: now, changes: ch });
+    });
+    if (Object.keys(fields).length || items.length) keep({ type: 'editSetlist', id: sl.id, name: sl.name, fields, items });
+  }
+  for (const [id, b] of bs) if (!band.some(sl => sl.id === id) && cs.has(id)) keep({ type: 'deleteSetlist', id, name: b.name });
+  return ops;
+}
+// Applies a setlist op to a setlist (the band file's or this device's copy). picks: {field: 'now'}
+// for setlist fields and {'<iid>.<field>': 'now'} for item fields the lead kept. Returns notes.
+function setlistApply(sl, op, picks = {}) {
+  slIids(sl);
+  const find = iid => sl.items.findIndex(it => it.iid === iid);
+  const place = (it, after) => { const k = after == null ? -1 : find(after); sl.items.splice(k < 0 && after != null ? sl.items.length : k + 1, 0, it); };
+  for (const [f, ch] of Object.entries(op.fields || {})) { if (picks[f] === 'now') continue; if (ch.to === '') delete sl[f]; else sl[f] = ch.to; }
+  for (const x of op.items || []) {
+    const k = find(x.iid);
+    if (x.op === 'remove') { if (k >= 0) sl.items.splice(k, 1); continue; }
+    if (x.op === 'insert') { if (k < 0) place({ iid: x.iid, ...x.item }, x.after); continue; }
+    if (x.op === 'move') { if (k >= 0) { const [it] = sl.items.splice(k, 1); place(it, x.after); } continue; }
+    if (x.op === 'set' && k >= 0) {
+      const it = sl.items[k];
+      for (const [f, ch] of Object.entries(x.changes || {})) { if (picks[x.iid + '.' + f] === 'now') continue; if (ch.to === '') delete it[f]; else it[f] = ch.to; }
+    }
+  }
+}
+function propDir(branch) { return `proposals/${PROFILE}`; }
+async function propList(cfg, branch, headers, sub = '') {
+  const r = await fetch(`https://api.github.com/repos/${DATA_OWNER}/${PERSONAL_REPO}/contents/${propDir()}${sub}?ref=${encodeURIComponent(branch)}&_=${Date.now()}`, { headers, cache: 'no-store' });
+  if (r.status === 404) return [];
+  if (!r.ok) throw new Error(`proposals ${r.status}`);
+  const files = (await r.json()).filter(f => /\.json$/.test(f.name));
+  return Promise.all(files.map(async f => ({ branch, path: f.path, sha: f.sha, data: await repoGetFile(cfg, f.path, branch, PERSONAL_REPO).catch(() => null) })));
+}
+// Called by a mate's ⬆ Push: writes (or rewrites) their open proposal. Returns how many songs it covers.
+async function proposalWrite(cfg, ucfg, headers, curCat, curBand) {
+  // Without the version this copy came from, changes can't be told from other people's newer ones.
+  if (!db.baseSha) { toast('To propose changes, ⬇ Pull once first (edits not pushed yet are replaced)', 6000); return 0; }
+  const [bc, bb] = await Promise.all([repoGetFile(cfg, SONGS_FILE, db.baseSha).catch(() => null), repoGetFile(cfg, BAND_FILE, db.baseSha).catch(() => null)]);
+  if (!bc || !bb) { toast('Couldn\'t read the version this copy came from — ⬇ Pull, then push again', 6000); return 0; }
+  const base = { cat: bc, band: bb }, fromBase = { [db.baseSha]: base };
+  for (const sha of new Set(db.songs.filter(s => s.mine && s.propose && s.fromSha && !fromBase[s.fromSha]).map(s => s.fromSha))) {
+    const [c, b] = await Promise.all([repoGetFile(cfg, SONGS_FILE, sha).catch(() => null), repoGetFile(cfg, BAND_FILE, sha).catch(() => null)]);
+    if (c && b) fromBase[sha] = { cat: c, band: b };
+  }
+  const mine = [...await propList(cfg, ucfg.branch, headers), ...await propList(cfg, ucfg.branch, headers, '/done')].filter(p => p.data);
+  const open = mine.find(p => p.data.status === 'open');
+  const refused = new Set();
+  mine.filter(p => p.data.status !== 'open').forEach(p => (p.data.ops || []).forEach((op, i) => {
+    if ((p.data.decided?.ops || []).includes(i)) return;   // accepted ops don't block
+    if (op.type === 'editSong') Object.entries(op.changes || {}).forEach(([f, ch]) => refused.add(`${op.id}|${f}|${JSON.stringify(ch.to)}`));
+    else if (/Setlist$/.test(op.type)) refused.add('set|' + JSON.stringify(op));
+  }));
+  // The open proposal's earlier changes stay unless this push changes the same thing again (a Pull
+  // meanwhile replaced them on this device), or a 👤 song's proposal was withdrawn here.
+  const ops = proposalMerge(proposalOps(base, { cat: curCat, band: curBand }, refused, fromBase), open?.data.ops || [], curBand);
+  if (!ops.length) {
+    if (open) {
+      await repoPutFile(ucfg, open.path.replace(/\/([^/]+)$/, '/done/$1'), JSON.stringify({ ...open.data, status: 'withdrawn', at: new Date().toISOString() }, null, 1), null, headers);
+      await fetch(`https://api.github.com/repos/${DATA_OWNER}/${PERSONAL_REPO}/contents/${open.path}`, { method: 'DELETE', headers, body: JSON.stringify({ message: 'Proposal withdrawn', sha: open.sha, branch: ucfg.branch }) }).catch(() => {});
+    }
+    return 0;
+  }
+  if (open && JSON.stringify(open.data.ops) === JSON.stringify(ops)) return ops.length;
+  const id = open ? open.path.split('/').pop().replace(/\.json$/, '') : new Date().toISOString().replace(/[:.]/g, '-');
+  const data = { v: 1, by: dataLogin(cfg), at: new Date().toISOString(), band: PROFILE, baseSha: db.baseSha || null, status: 'open', ops };
+  await repoPutFile(ucfg, `${propDir()}/${id}.json`, JSON.stringify(data, null, 1), open?.sha, headers);
+  setTimeout(() => proposalsRefresh(true), 0);
+  return ops.length;
+}
+async function proposalAuthor(cfg, p, headers) {
+  const r = await fetch(`https://api.github.com/repos/${DATA_OWNER}/${PERSONAL_REPO}/commits?sha=${encodeURIComponent(p.branch)}&path=${encodeURIComponent(p.path)}&per_page=1&_=${Date.now()}`, { headers, cache: 'no-store' });
+  if (!r.ok) return null;
+  const c = (await r.json())[0];
+  return c?.author?.login || null;
+}
+function proposalMerge(ops, old, curBand) {
+  const out = ops.map(o => JSON.parse(JSON.stringify(o)));
+  for (const o of old) {
+    if (o.type === 'addSong') {
+      const s = db.songs.find(x => x.id === o.id);
+      if ((s?.mine && !s.propose) || curBand?.songs?.[o.id]) continue;             // withdrawn, or already in
+    }
+    if (o.copy) { const c = db.songs.find(x => x.id === o.copy); if (!c?.mine || !c.propose) continue; }   // a 👤 copy's, withdrawn
+    const n = out.find(x => x.type === o.type && x.id === o.id && !x.cat === !o.cat && !x.copy === !o.copy);
+    if (!n) { out.push(o); continue; }
+    if (o.type === 'editSong') for (const [f, ch] of Object.entries(o.changes || {})) if (!(f in n.changes)) n.changes[f] = ch;
+  }
+  return out;
+}
+// ── Listing and review ──
+let propItems = [], propCur = null, propBusy = false, propErr = '';
+async function proposalsRefresh(quiet) {
+  const cfg = getGithubConfig(); if (!cfg?.token) return;
+  const headers = { 'Authorization': `token ${cfg.token}`, 'Accept': 'application/vnd.github.v3+json' };
+  try {
+    await ghLoginEnsure(cfg);
+    let branches = [userBranch(cfg)];
+    if (iAmLead()) {
+      const r = await fetch(`https://api.github.com/repos/${DATA_OWNER}/${PERSONAL_REPO}/git/matching-refs/heads/${DATA_NS ? 'user-next/' : 'user/'}`, { headers, cache: 'no-store' });
+      if (r.ok) branches = (await r.json()).map(x => x.ref.replace(/^refs\/heads\//, ''));
+    }
+    // Open proposals sit in proposals/<band>/, decided ones in .../done/ (only the mate's own list reads those).
+    const lists = branches.map(b => propList(cfg, b, headers).catch(() => []));
+    if (!iAmLead()) lists.push(propList(cfg, branches[0], headers, '/done').catch(() => []));
+    const all = (await Promise.all(lists)).flat().filter(p => p.data && p.data.band === PROFILE);
+    propItems = all.sort((a, b) => String(b.data.at).localeCompare(String(a.data.at)));
+    propErr = '';
+  } catch (e) { propErr = e.message; if (!quiet) toast('Couldn\'t read proposals: ' + e.message, 4000); }
+  renderProposalsBtn();
+  if (!document.getElementById('prop-modal')?.classList.contains('hidden')) renderProposals();
+}
+function propOpenForMe() { return propItems.filter(p => p.data.status === 'open'); }
+function renderProposalsBtn() {
+  const b = document.getElementById('songs-prop-btn'); if (!b) return;
+  if (iAmLead()) { const n = propOpenForMe().length; b.textContent = `📥 Proposals (${n})`; b.style.display = n ? '' : 'none'; }
+  else { const mine = propItems.filter(p => p.data.status !== 'withdrawn'); b.textContent = `📤 My proposals (${mine.length})`; b.style.display = mine.length ? '' : 'none'; }
+}
+async function openProposalsModal() {
+  document.getElementById('prop-title').textContent = iAmLead() ? '📥 Proposals' : '📤 My proposals';
+  openModal('prop-modal'); propCur = null; renderProposals();
+  await proposalsRefresh();
+  if (iAmLead()) {
+    const cfg = getGithubConfig();
+    const [cat, band] = await Promise.all([repoGetFile(cfg, SONGS_FILE).catch(() => null), repoGetFile(cfg, BAND_FILE).catch(() => null)]);
+    propCur = { cat: cat || { songs: {} }, band: band || { songs: {} } };
+  }
+  renderProposals();
+}
+// A short line diff (LCS) of two sheets, as HTML.
+function propLineDiff(a, b) {
+  const A = String(a || '').split('\n'), B = String(b || '').split('\n');
+  if (A.length * B.length > 250000) return `<span class="del">${esc(a)}</span><span class="add">${esc(b)}</span>`;
+  const L = Array.from({ length: A.length + 1 }, () => new Uint16Array(B.length + 1));
+  for (let i = A.length - 1; i >= 0; i--) for (let j = B.length - 1; j >= 0; j--) L[i][j] = A[i] === B[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+  const out = []; let i = 0, j = 0;
+  while (i < A.length || j < B.length) {
+    if (i < A.length && j < B.length && A[i] === B[j]) { out.push(`<span class="ctx"> ${esc(A[i]) || ' '}</span>`); i++; j++; }
+    else if (i < A.length && (j >= B.length || L[i + 1][j] >= L[i][j + 1])) { out.push(`<span class="del">-${esc(A[i])}</span>`); i++; }
+    else { out.push(`<span class="add">+${esc(B[j])}</span>`); j++; }
+  }
+  return out.join('');
+}
+// Line-level three-way merge (Phase 6 step 22): base o, the band's current a, the proposal b.
+// Changes on separate lines combine; the same lines changed both ways is a conflict (ok: false).
+function lcsMap(o, x) {
+  const L = Array.from({ length: o.length + 1 }, () => new Uint32Array(x.length + 1));
+  for (let i = o.length - 1; i >= 0; i--) for (let j = x.length - 1; j >= 0; j--) L[i][j] = o[i] === x[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+  const m = new Array(o.length).fill(-1);
+  for (let i = 0, j = 0; i < o.length && j < x.length;) { if (o[i] === x[j]) { m[i] = j; i++; j++; } else if (L[i + 1][j] >= L[i][j + 1]) i++; else j++; }
+  return m;
+}
+function diff3(base, cur, prop) {
+  const o = String(base || '').split('\n'), a = String(cur || '').split('\n'), b = String(prop || '').split('\n');
+  if (o.length * Math.max(a.length, b.length) > 400000) return { ok: false, text: cur };
+  const ma = lcsMap(o, a), mb = lcsMap(o, b), out = [], same = (x, y) => x.length === y.length && x.every((v, k) => v === y[k]);
+  let i = 0, ia = 0, ib = 0, ok = true;
+  for (let guard = 0; guard < 100000; guard++) {
+    while (i < o.length && ma[i] === ia && mb[i] === ib) { out.push(o[i]); i++; ia++; ib++; }
+    if (i >= o.length && ia >= a.length && ib >= b.length) break;
+    let j = i; while (j < o.length && (ma[j] < 0 || mb[j] < 0)) j++;
+    const ea = j < o.length ? ma[j] : a.length, eb = j < o.length ? mb[j] : b.length;
+    const O = o.slice(i, j), A = a.slice(ia, ea), B = b.slice(ib, eb);
+    if (same(A, O)) out.push(...B); else if (same(B, O) || same(A, B)) out.push(...A); else { ok = false; out.push(...A); }
+    i = j; ia = ea; ib = eb;
+  }
+  return { ok, text: out.join('\n') };
+}
+const PROP_FIELD = { title: 'Title', tags: 'Artist · tags', ugLink: 'UG link', origKey: 'Original key', crd: 'Chords', key: 'Band key', harp: 'Harp', tryOut: 'Not ready', attrs: 'Attributes', hidden: 'Hidden' };
+const propShow = v => v === '' ? '<span style="color:var(--text-dim)">—</span>' : v === true ? 'yes' : esc(typeof v === 'string' ? v : JSON.stringify(v));
+// The band's current value of a field, for comparing with a proposal (crd in the op's key).
+function propNow(op, f) {
+  const c = propCur?.cat?.songs?.[op.id], b = propCur?.band?.songs?.[op.id];
+  if (f === 'crd') return c ? (op.changes.crd.key && c.crdKey ? crdInKey(c.crd || '', c.crdKey, op.changes.crd.key) : (c.crd || '')) : '';
+  return propNorm(V2_BAND_SONG_FIELDS.includes(f) ? b?.[f] : c?.[f]);
+}
+function renderProposals() {
+  const el = document.getElementById('prop-body'); if (!el) return;
+  const lead = iAmLead();
+  if (propErr) { el.innerHTML = `<div class="live-err">${esc(propErr)}</div>`; return; }
+  if (!lead) {
+    el.innerHTML = propItems.filter(p => p.data.status !== 'withdrawn').map(p => {
+      const d = p.data, st = { open: '⏳ Waiting for a lead', accepted: '✓ Accepted', partly: '◐ Partly accepted', rejected: '✕ Not accepted' }[d.status] || d.status;
+      return `<div class="prop-card"><div class="prop-h">${esc(new Date(d.at).toLocaleString())} · ${st}</div>
+        ${(d.ops || []).map((op, i) => `<div class="prop-op">${op.type === 'addSong' ? '➕ ' + esc(op.song?.title || '') : op.type === 'addSetlist' ? '➕ Setlist ' + esc(op.name || '') : op.type === 'deleteSetlist' ? '🗑 Setlist ' + esc(op.name || '') : op.type === 'editSetlist' ? '✎ Setlist ' + esc(op.name || '') : '✎ ' + esc(op.title || '') + ': ' + Object.keys(op.changes || {}).map(f => PROP_FIELD[f] || f).join(', ')}${d.decided ? ((d.decided.ops || []).includes(i) ? ' <span class="prop-st ok">✓</span>' : ' <span class="prop-st cf">✕</span>') : ''}</div>`).join('')}
+        ${d.reply ? `<div style="margin-top:6px">💬 ${esc(d.reply)}${d.decided?.by ? ' — ' + esc(d.decided.by) : ''}</div>` : ''}
+        ${d.status !== 'open' ? '<div class="adm-dim" style="margin-top:4px">⬇ Pull brings in what was accepted.</div>' : ''}</div>`;
+    }).join('') || '<div class="empty" style="padding:20px">No proposals yet</div>';
+    return;
+  }
+  const list = propOpenForMe();
+  if (!propCur) { el.innerHTML = '<div class="empty" style="padding:20px">Reading…</div>'; return; }
+  el.innerHTML = list.map(p => {
+    const k = propItems.indexOf(p), d = p.data;
+    return `<div class="prop-card"><div class="prop-h">${esc(d.by)} · ${esc(new Date(d.at).toLocaleString())} · ${d.ops.length} change${d.ops.length > 1 ? 's' : ''}</div>
+      ${d.ops.map((op, j) => {
+        const id = `pp-${k}-${j}`;
+        if (/Setlist$/.test(op.type) && !propCur) return '';
+        if (op.type === 'addSong') {
+          const have = !!propCur.band.songs?.[op.id], m = op.song || {};
+          return `<div class="prop-op${have ? ' dis' : ''}"><label><input type="checkbox" id="${id}" ${have ? 'disabled' : 'checked'}> ➕ <b>${esc(m.title || '')}</b> <span class="adm-dim">${esc(m.tags || '')}${m.key ? ' · key ' + esc(m.key) : ''}${m.origKey ? ' · original ' + esc(m.origKey) : ''}</span></label>${have ? ' <span class="prop-st same">already in the band</span>' : ''}
+            ${m.crd ? `<details><summary class="adm-dim">Chords</summary><div class="prop-diff">${esc(m.crd)}</div></details>` : ''}</div>`;
+        }
+        if (/Setlist$/.test(op.type)) return propSetlistHtml(op, id);
+        const gone = !propCur.cat.songs?.[op.id] || (!op.cat && !propCur.band.songs?.[op.id]);
+        const rows = Object.entries(op.changes || {}).map(([f, ch]) => {
+          const now = gone ? '' : propNow(op, f), same = propEq(now, ch.to), clean = propEq(now, ch.from);
+          const mg = f === 'crd' && !same && !clean ? diff3(ch.from, now, ch.to) : null;
+          const st = same ? '<span class="prop-st same">already</span>' : clean ? '<span class="prop-st ok">✓ applies</span>'
+            : `<span class="prop-st cf">⚠ changed meanwhile${mg?.ok ? ' — the edits combine' : ''}</span><br><select class="fi" id="${id}-${f}" style="font-size:.75rem;padding:2px">${mg?.ok ? '<option value="merge">combine both</option>' : ''}<option value="to">use proposed</option><option value="now">keep current</option></select>`;
+          if (f === 'crd') return `<tr><td>${PROP_FIELD.crd}</td><td colspan="2"><div class="prop-diff">${propLineDiff(now, mg?.ok ? mg.text : ch.to)}</div>${mg?.ok ? '<div class="adm-dim" style="font-size:.72rem">Shown: current → both combined</div>' : ''}</td><td>${st}</td></tr>`;
+          return `<tr><td>${PROP_FIELD[f] || esc(f)}</td><td>${propShow(ch.to)}</td><td>${propShow(now)}</td><td>${st}</td></tr>`;
+        }).join('');
+        return `<div class="prop-op${gone ? ' dis' : ''}"><label><input type="checkbox" id="${id}" ${gone ? 'disabled' : 'checked'}> ✎ <b>${esc(op.title || op.id)}</b></label>${op.cat ? ' <span class="adm-dim">· the song itself: every band that plays it sees this</span>' : ''}${gone ? ' <span class="prop-st same">no longer in the band</span>' : ''}
+          <table class="prop-tbl"><tr><th></th><th>Proposed</th><th>Now</th><th></th></tr>${rows}</table></div>`;
+      }).join('')}
+      <textarea class="fi" id="pp-${k}-reply" rows="2" placeholder="Reply (optional)" style="margin-top:8px"></textarea>
+      <div class="acc-row" style="margin-top:6px"><button class="btn btn-primary btn-sm" onclick="proposalDecide(${k}, true)">✓ Accept ticked</button>
+        <button class="btn btn-secondary btn-sm" onclick="proposalDecide(${k}, false)">✕ Reject all</button></div></div>`;
+  }).join('') || '<div class="empty" style="padding:20px">No open proposals</div>';
+}
+async function proposalDecide(k, accept) {
+  const p = propItems[k]; if (!p || propBusy) return;
+  const cfg = getGithubConfig(), d = p.data;
+  const headers = { 'Authorization': `token ${cfg.token}`, 'Content-Type': 'application/json', 'Accept': 'application/vnd.github.v3+json' };
+  const reply = (document.getElementById(`pp-${k}-reply`)?.value || '').trim().slice(0, 500);
+  const picked = accept ? d.ops.map((op, j) => document.getElementById(`pp-${k}-${j}`)?.checked ? j : -1).filter(j => j >= 0) : [];
+  if (accept && !picked.length) { toast('Tick at least one song, or Reject all'); return; }
+  if (!accept && !confirm(`Reject ${d.by}'s proposal?`)) return;
+  propBusy = true;
+  try {
+    // Everyone can write the personal repo, so check the proposal really is the mate's own: on
+    // their branch, and last written by their GitHub login.
+    if (accept) {
+      const who = await proposalAuthor(cfg, p, headers);
+      if (who !== d.by || p.branch !== (DATA_NS ? 'user-next/' : 'user/') + d.by) throw new Error(`it says it's from ${d.by} but ${who ? 'was written by ' + who : 'its author can\'t be checked'} — not applied`);
+    }
+    const done = [];
+    if (picked.length) {
+      const [cat, band] = await Promise.all([repoGetWithSha(cfg, SONGS_FILE, headers), repoGetWithSha(cfg, BAND_FILE, headers)]);
+      const C = cat.json, B = band.json; C.songs = C.songs || {}; B.songs = B.songs || {};
+      for (const j of picked) {
+        const op = d.ops[j];
+        if (op.type === 'addSong') {
+          if (B.songs[op.id]) continue;
+          const m = op.song || {}, c = { origKey: m.origKey || '', crd: m.crd || '', crdKey: m.crd ? (m.crdKey || null) : null }, be = {};
+          V2_CAT_FIELDS.forEach(f => { c[f] = m[f] || ''; });
+          V2_BAND_SONG_FIELDS.forEach(f => { if (m[f] !== undefined) be[f] = m[f]; });
+          if (be.key === undefined) be.key = '';
+          C.songs[op.id] = { ...(C.songs[op.id] || {}), ...c }; B.songs[op.id] = be;
+          done.push(j); propApplyLocal(op, null);
+          continue;
+        }
+        if (/Setlist$/.test(op.type)) {
+          B.setlists = B.setlists || [];
+          if (op.type === 'addSetlist') {
+            if (B.setlists.some(sl => sl.id === op.id)) continue;
+            B.setlists.push(JSON.parse(JSON.stringify(op.setlist)));
+            if (!db.setlists.some(sl => sl.id === op.id)) db.setlists.push(JSON.parse(JSON.stringify(op.setlist)));
+          } else if (op.type === 'deleteSetlist') {
+            if (!B.setlists.some(sl => sl.id === op.id)) continue;
+            B.setlists = B.setlists.filter(sl => sl.id !== op.id);
+            db.setlists = db.setlists.filter(sl => sl.id !== op.id || sl.mine);
+            if (activeSetId === op.id) activeSetId = null;
+          } else {
+            const sl = B.setlists.find(x => x.id === op.id); if (!sl) continue;
+            const picks = propSetlistPicks(`pp-${k}-${j}`, op);
+            setlistApply(sl, op, picks);
+            const mineSl = db.setlists.find(x => x.id === op.id && !x.mine);
+            if (mineSl) {
+              setlistApply(mineSl, op, picks);
+              for (const key of Object.keys(picks)) {   // kept: this device takes the band's value too
+                const [iid, f] = key.includes('.') ? key.split('.') : [null, key];
+                const src = iid ? sl.items.find(it => it.iid === iid) : sl, dst = iid ? mineSl.items.find(it => it.iid === iid) : mineSl;
+                if (src && dst) { if (src[f] === undefined) delete dst[f]; else dst[f] = src[f]; }
+              }
+            }
+          }
+          done.push(j); continue;
+        }
+        if (!C.songs[op.id] || (!B.songs[op.id] && !op.cat)) continue;
+        const set = {};
+        for (const [f, ch] of Object.entries(op.changes || {})) {
+          const sel = document.getElementById(`pp-${k}-${j}-${f}`);
+          if (sel && sel.value === 'merge' && f === 'crd') {   // both edits combined, on the band's current sheet
+            const c = C.songs[op.id], now = ch.key && c.crdKey ? crdInKey(c.crd || '', c.crdKey, ch.key) : (c.crd || '');
+            const mg = diff3(ch.from, now, ch.to);
+            const m = { ...ch, to: mg.ok ? mg.text : now };
+            C.songs[op.id].crd = m.to; C.songs[op.id].crdKey = m.to ? ch.key : null; set[f] = m; continue;
+          }
+          if (sel && sel.value === 'now') {   // kept: this device takes the band's value too
+            const c = C.songs[op.id], b = B.songs[op.id] || {};
+            set[f] = f === 'crd' ? { to: c.crd || '', key: c.crdKey || null } : { to: propNorm(V2_BAND_SONG_FIELDS.includes(f) ? b[f] : c[f]) };
+            continue;
+          }
+          set[f] = ch;
+          if (f === 'crd') { C.songs[op.id].crd = ch.to; C.songs[op.id].crdKey = ch.to ? ch.key : null; }
+          else if (V2_BAND_SONG_FIELDS.includes(f)) { if (!B.songs[op.id]) continue; if (ch.to === '') delete B.songs[op.id][f]; else B.songs[op.id][f] = ch.to; }
+          else C.songs[op.id][f] = ch.to;
+        }
+        done.push(j); propApplyLocal(op, set);
+      }
+      if (done.length) {
+        const songsToo = done.some(j => !/Setlist$/.test(d.ops[j].type));
+        B.rev = (B.rev || 0) + 1;
+        if (songsToo) { C.rev = (C.rev || 0) + 1; await repoPutFile(cfg, SONGS_FILE, JSON.stringify(C, null, 1), cat.sha, headers); }
+        await repoPutFile(cfg, BAND_FILE, JSON.stringify(B, null, 1), band.sha, headers);
+      }
+    }
+    const status = !accept ? 'rejected' : done.length === d.ops.length ? 'accepted' : done.length ? 'partly' : 'rejected';
+    const out = { ...d, status, reply, decided: { by: dataLogin(cfg), at: new Date().toISOString(), ops: done } };
+    // Decided: into done/ (written first, then the open file removed), so leads only read open ones.
+    const doneCfg = { ...cfg, repo: PERSONAL_REPO, branch: p.branch }, donePath = p.path.replace(/\/([^/]+)$/, '/done/$1');
+    await repoPutFile(doneCfg, donePath, JSON.stringify(out, null, 1), null, headers);
+    await fetch(`https://api.github.com/repos/${DATA_OWNER}/${PERSONAL_REPO}/contents/${p.path}`, { method: 'DELETE', headers,
+      body: JSON.stringify({ message: `Proposal decided: ${status}`, sha: p.sha, branch: p.branch }) }).catch(() => {});
+    save(); renderAll();
+    toast(status === 'rejected' ? 'Proposal rejected' : `Accepted ${done.length} song${done.length > 1 ? 's' : ''} — in the band now`, 3500);
+  } catch (e) { toast('Couldn\'t decide: ' + e.message + ' — try again', 5000); }
+  propBusy = false;
+  propCur = null; renderProposals(); openProposalsModal();
+}
+const propItemTitle = it => it.type === 'section' ? `§ ${it.name || 'Section'}` : it.type === 'section-end' ? '(end of section)'
+  : (db.songs.find(s => s.id === ((it.useAlt && it.altSongId) ? it.altSongId : it.songId))?.title || 'missing song');
+function propSetlistHtml(op, id) {
+  const cur = (propCur.band.setlists || []).find(sl => sl.id === op.id);
+  if (op.type === 'addSetlist') {
+    const have = !!cur;
+    return `<div class="prop-op${have ? ' dis' : ''}"><label><input type="checkbox" id="${id}" ${have ? 'disabled' : 'checked'}> ➕ New setlist <b>${esc(op.name || '')}</b></label>${have ? ' <span class="prop-st same">already in the band</span>' : ''}
+      <div class="adm-dim" style="font-size:.78rem">${(op.setlist?.items || []).map(propItemTitle).map(esc).join(' · ')}</div></div>`;
+  }
+  if (op.type === 'deleteSetlist') return `<div class="prop-op${cur ? '' : ' dis'}"><label><input type="checkbox" id="${id}" ${cur ? '' : 'disabled'}> 🗑 Delete setlist <b>${esc(op.name || '')}</b></label>${cur ? ' <span class="prop-st cf">not ticked by default</span>' : ' <span class="prop-st same">already gone</span>'}</div>`;
+  if (!cur) return `<div class="prop-op dis"><label><input type="checkbox" id="${id}" disabled> ✎ Setlist <b>${esc(op.name || '')}</b></label> <span class="prop-st same">no longer in the band</span></div>`;
+  slIids(cur);
+  const has = iid => cur.items.some(it => it.iid === iid), curItem = iid => slItem(cur.items.find(it => it.iid === iid) || {});
+  const rows = Object.entries(op.fields || {}).map(([f, ch]) => {
+    const now = propNorm(cur[f]), same = propEq(now, ch.to), clean = propEq(now, ch.from);
+    const st = same ? '<span class="prop-st same">already</span>' : clean ? '<span class="prop-st ok">✓ applies</span>'
+      : `<span class="prop-st cf">⚠ changed meanwhile</span><br><select class="fi" id="${id}-f-${f}" style="font-size:.75rem;padding:2px"><option value="to">use proposed</option><option value="now">keep current</option></select>`;
+    return `<tr><td>${{ name: 'Name', type: 'Type', date: 'Date', liveType: 'Kind', img: 'Image' }[f] || esc(f)}</td><td>${f === 'img' ? (ch.to ? 'new image' : 'removed') : propShow(ch.to)}</td><td>${f === 'img' ? (now ? 'an image' : '—') : propShow(now)}</td><td>${st}</td></tr>`;
+  }).join('');
+  const lines = (op.items || []).map(x => {
+    const t = esc(propItemTitle(x.item)), after = x.after == null ? 'at the top' : 'after ' + esc(propItemTitle(curItem(x.after).type ? curItem(x.after) : (op.items.find(y => y.iid === x.after)?.item || {})));
+    if (x.op === 'remove') return `<div>− ${t} ${has(x.iid) ? '<span class="prop-st ok">✓</span>' : '<span class="prop-st same">already gone</span>'}</div>`;
+    if (x.op === 'insert') return `<div>+ ${t}, ${after} ${has(x.iid) ? '<span class="prop-st same">already there</span>' : '<span class="prop-st ok">✓</span>'}</div>`;
+    if (x.op === 'move') return `<div>↕ ${t} moved ${after} ${has(x.iid) ? '<span class="prop-st ok">✓</span>' : '<span class="prop-st same">no longer there</span>'}</div>`;
+    return Object.entries(x.changes || {}).map(([f, ch]) => {
+      const now = has(x.iid) ? propNorm(curItem(x.iid)[f]) : '', clean = propEq(now, ch.from), same = propEq(now, ch.to);
+      const what = f === 'useAlt' ? (ch.to ? 'plays the alternate' : 'plays the main song') : f === 'altSongId' ? (ch.to ? `alternate: ${esc(db.songs.find(s => s.id === ch.to)?.title || 'a song')}` : 'no alternate') : f === 'songId' ? `song: ${esc(db.songs.find(s => s.id === ch.to)?.title || 'a song')}` : `${esc(f)}: ${propShow(ch.to)}`;
+      return `<div>✎ ${t} — ${what} ${!has(x.iid) ? '<span class="prop-st same">no longer there</span>' : same ? '<span class="prop-st same">already</span>' : clean ? '<span class="prop-st ok">✓</span>'
+        : `<span class="prop-st cf">⚠ changed meanwhile</span> <select class="fi" id="${id}-i-${x.iid.replace(/[^\w-]/g, '_')}-${f}" style="font-size:.75rem;padding:2px"><option value="to">use proposed</option><option value="now">keep current</option></select>`}</div>`;
+    }).join('');
+  }).join('');
+  return `<div class="prop-op"><label><input type="checkbox" id="${id}" checked> ✎ Setlist <b>${esc(op.name || '')}</b></label>
+    ${rows ? `<table class="prop-tbl"><tr><th></th><th>Proposed</th><th>Now</th><th></th></tr>${rows}</table>` : ''}
+    <div style="font-size:.8rem;margin-top:6px">${lines}</div></div>`;
+}
+function propSetlistPicks(id, op) {
+  const picks = {};
+  Object.keys(op.fields || {}).forEach(f => { if (document.getElementById(`${id}-f-${f}`)?.value === 'now') picks[f] = 'now'; });
+  (op.items || []).forEach(x => Object.keys(x.changes || {}).forEach(f => { if (document.getElementById(`${id}-i-${x.iid.replace(/[^\w-]/g, '_')}-${f}`)?.value === 'now') picks[x.iid + '.' + f] = 'now'; }));
+  return picks;
+}
+// ── Copy / move a setlist (Phase 7 step 23): this band, 👤 My setlists, or another band where you're
+// a lead (its band file is written straight away; songs it doesn't play get a band entry with this
+// band's key and harp). Band ↔ My setlists happens on this device: a band setlist made or removed
+// here goes out with the next ⬆ Push (a mate's as a proposal). 👤 songs never go into a band's
+// setlist: they're left out with a note. ──
+let slMoveId = null;
+function openSlMove(id) {
+  const sl = db.setlists.find(x => x.id === id); if (!sl) return;
+  slMoveId = id;
+  const others = (myBandList() || []).filter(b => b.id !== PROFILE && (isAdmin() || b.role === 'lead'));
+  const opts = [['band', sl.mine ? 'This band\'s setlists' : 'This band (a duplicate)'], ['mine', '👤 My setlists'], ...others.map(b => ['band:' + b.id, b.name])];
+  document.getElementById('slmove-body').innerHTML = `<div class="fg"><label>“${esc(sl.name)}” to</label>
+    <select class="fi" id="slmove-to">${opts.map(([v, t]) => `<option value="${esc(v)}">${esc(t)}</option>`).join('')}</select></div>
+    <div class="adm-dim" style="font-size:.78rem">Other bands are listed where you're a lead. Move removes it from here${sl.mine ? '' : (iAmLead() ? '' : ' (as a proposal to the leads)')}.</div>`;
+  openModal('slmove-modal');
+}
+function slCopyFor(sl, toMine) {
+  const c = JSON.parse(JSON.stringify(sl));
+  c.id = uid(); (c.items || []).forEach(it => { it.iid = uid(); });
+  if (toMine) c.mine = true; else delete c.mine;
+  let dropped = 0;
+  if (!toMine) c.items = (c.items || []).filter(it => {
+    const bad = it.type === 'song' && db.songs.find(s => s.id === it.songId)?.mine;
+    if (bad) { dropped++; return false; }
+    if (it.altSongId && db.songs.find(s => s.id === it.altSongId)?.mine) { delete it.altSongId; delete it.useAlt; }
+    return true;
+  });
+  return { c, dropped };
+}
+async function slMoveGo(move) {
+  const sl = db.setlists.find(x => x.id === slMoveId); if (!sl) return;
+  const to = document.getElementById('slmove-to').value;
+  const sameKind = (to === 'mine' && !!sl.mine) || (to === 'band' && !sl.mine);   // a duplicate in the same place
+  if (move && sameKind) { toast('It\'s already there'); return; }
+  if (move && !confirm(`Move “${sl.name}”? It's removed from ${sl.mine ? 'My setlists' : 'this band'}${!sl.mine && !iAmLead() ? ' (your next ⬆ Push proposes that)' : ''}.`)) return;
+  const note = d => d ? ` (${d} 👤 song${d > 1 ? 's' : ''} left out: propose them to the band first)` : '';
+  if (to === 'band' || to === 'mine') {
+    const { c, dropped } = slCopyFor(sl, to === 'mine');
+    if (sameKind) c.name = sl.name + ' (copy)';
+    db.setlists.push(c);
+    if (move) db.setlists = db.setlists.filter(x => x.id !== sl.id);
+    activeSetId = c.id; save(); renderSets(); renderSetDetail(); closeModal('slmove-modal');
+    toast(`${move ? 'Moved' : 'Copied'} to ${to === 'mine' ? 'My setlists' : 'this band'}${note(dropped)}${to === 'band' ? ' — ⬆ Push to share it' : ''}`, 4500);
+    return;
+  }
+  const target = to.slice(5), cfg = getGithubConfig();
+  if (!cfg?.token) { toast(NO_TOKEN, 4000); return; }
+  const headers = { 'Authorization': `token ${cfg.token}`, 'Content-Type': 'application/json', 'Accept': 'application/vnd.github.v3+json' };
+  try {
+    const f = await repoGetWithSha(cfg, `band_${target}.json`, headers);
+    if (!f.json) throw new Error('that band has no file yet');
+    const T = f.json; T.songs = T.songs || {}; T.setlists = T.setlists || [];
+    const { c, dropped } = slCopyFor(sl, false);
+    let added = 0;
+    (c.items || []).forEach(it => [it.songId, it.altSongId].filter(Boolean).forEach(id => {
+      if (T.songs[id]) return;
+      const s = db.songs.find(x => x.id === id); if (!s) return;
+      const be = { key: s.key || '' }; if (s.harp) be.harp = s.harp;
+      T.songs[id] = be; added++;
+    }));
+    T.setlists.push(c); T.rev = (T.rev || 0) + 1;
+    await repoPutFile(cfg, `band_${target}.json`, JSON.stringify(T, null, 1), f.sha, headers);
+    if (move) { db.setlists = db.setlists.filter(x => x.id !== sl.id); if (activeSetId === sl.id) activeSetId = null; save(); renderSets(); renderSetDetail(); }
+    closeModal('slmove-modal');
+    const name = (myBandList() || []).find(b => b.id === target)?.name || target;
+    toast(`${move ? 'Moved' : 'Copied'} to ${name}${added ? `, ${added} song${added > 1 ? 's' : ''} added to its list` : ''}${note(dropped)}. Its devices get it on ⬇ Pull.`, 5000);
+  } catch (e) { toast('Couldn\'t copy: ' + e.message, 5000); }
+}
+// What a lead accepts also lands in their own copy, so their next ⬆ Push keeps it.
+function propApplyLocal(op, set) {
+  if (op.type === 'addSong') {
+    const m = op.song || {};
+    let s = db.songs.find(x => x.id === op.id);
+    if (s && !s.mine) return;
+    if (!s) { s = { id: op.id }; db.songs.push(s); }
+    delete s.mine; delete s.propose;
+    V2_CAT_FIELDS.forEach(f => { s[f] = m[f] || ''; });
+    s.origKey = m.origKey || '';
+    V2_BAND_SONG_FIELDS.forEach(f => { if (m[f] !== undefined) s[f] = m[f]; });
+    if (s.key === undefined) s.key = '';
+    if (s.capo === undefined) s.capo = '';
+    const play = playKeyFor(s, db.tuneUp);
+    s.crd = (m.crdKey && play) ? crdInKey(m.crd || '', m.crdKey, play) : (m.crd || '');
+    return;
+  }
+  const s = db.songs.find(x => x.id === op.id && (!x.mine || x.ref)); if (!s) return;
+  for (const [f, ch] of Object.entries(set || {})) {
+    if (s.ref && V2_BAND_SONG_FIELDS.includes(f)) continue;   // the lead's own 👤 copy keeps its key
+    if (f === 'crd') { const play = playKeyFor(s, db.tuneUp); s.crd = (ch.key && play) ? crdInKey(ch.to, ch.key, play) : ch.to; }
+    else if (ch.to === '') delete s[f]; else s[f] = ch.to;
+  }
 }
 
 // ─────────────────────────────────────────
@@ -2527,7 +3426,7 @@ async function myBandsRefresh(quiet) {
     }));
     const v = { login: cfg.login, at: Date.now(), admin: isAdmin(), bands };
     localStorage.setItem(MY_BANDS_KEY, JSON.stringify(v));
-    renderProfileSelect(); renderAccount(); renderLiveTabs(); identityCheck();
+    renderProfileSelect(); renderAccount(); renderLiveTabs(); identityCheck(); renderAll();   // lead-only buttons follow your role
     return v;
   } catch (e) { if (!quiet) toast('Couldn\'t read your bands: ' + e.message, 4000); return null; }
 }
@@ -3389,6 +4288,7 @@ function openCrdReader(id) {
   if (crdSongId === id && !document.getElementById('crd-reader').classList.contains('hidden')) return;
   document.activeElement?.blur?.();                // so pedal/keyboard keys can't re-trigger that link
   crdSongId = id;
+  followLeadSend(s);                               // 📡 Lead: bandmates following open it too
   if (liveRec) {                                   // only while a live is running (Now playing ● Start)
     liveRecNote(id);                               // noted down for the live setlist
     liveNowOpen(id);                               // "Now playing" on the audience page
@@ -3434,9 +4334,6 @@ function renderCrdBody() {
   document.getElementById('crd-body').innerHTML = withSpelling(crdEditTKey, () => renderCrdHTML(s.crd, crdChordsEff(s), !!s.lyricsOnly));
   crdApplyFontSize();
 
-  const ugBtn = document.getElementById('crd-ug-link');
-  if (/^https?:\/\//i.test(s.ugLink || '')) { ugBtn.href = s.ugLink; ugBtn.style.display = ''; }
-  else { ugBtn.style.display = 'none'; }
 }
 
 // Lighter-weight than renderCrdBody(): called on every keystroke in the Key/Playing-key inputs,
@@ -3563,7 +4460,7 @@ function capoBadgeText(c) { return c === null ? `${capoWord()} —` : capoText(c
 function toggleKeyboardMode() {
   const cb = document.getElementById('keyboard-mode-toggle');
   keyboardMode = cb.checked;
-  localStorage.setItem('rep_keyboard_mode', keyboardMode ? '1' : '0');
+  localStorage.setItem(KB_MODE_KEY, keyboardMode ? '1' : '0');
   renderAll();
   if (crdSongId) renderCrdBody();
 }
@@ -4188,8 +5085,10 @@ function renderSets() {
   const el = document.getElementById('sets-list');
   const byDateDesc = (a, b) => (b.date || '').localeCompare(a.date || '')
     || a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
-  const live = db.setlists.filter(sl => sl.type === 'live');
-  const generic = db.setlists.filter(sl => sl.type !== 'live')
+  const mineSets = db.setlists.filter(sl => sl.mine)
+    .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
+  const live = db.setlists.filter(sl => sl.type === 'live' && !sl.mine);
+  const generic = db.setlists.filter(sl => sl.type !== 'live' && !sl.mine)
     .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
   const gigs = live.filter(sl => liveKindOf(sl) === 'gig').sort(byDateDesc);
   const showcases = live.filter(sl => liveKindOf(sl) === 'showcase').sort(byDateDesc);
@@ -4218,7 +5117,8 @@ function renderSets() {
   const none = '<div style="padding:6px 8px;font-size:0.78rem;color:var(--text-dim)">None yet</div>';
 
   el.innerHTML =
-      group('generic', 'Generic', generic, generic.map(sl => setItemRow(sl)), none)
+      (mineSets.length ? group('mine', '👤 My setlists', mineSets, mineSets.map(sl => setItemRow(sl)), none) : '')
+    + group('generic', 'Generic', generic, generic.map(sl => setItemRow(sl)), none)
     + group('live', 'Live', [...gigs, ...Object.values(subs).flat(), ...loose], liveRows, none)
     + group('showcase', 'Showcase', showcases, showcases.map(sl => setItemRow(sl)), none)
     + group('rehearsal', 'Rehearsal', rehearsals, rehearsals.map(sl => setItemRow(sl)), none);
@@ -4467,7 +5367,6 @@ function slEditRow(s, i, nested) {
       <label><input type="checkbox" id="sl-ie-lyrics" ${s.lyricsOnly ? 'checked' : ''}> <span class="lyrics-icon">🎤</span> Lyrics only</label>
     </div>
     <input class="inline-fi" id="sl-ie-tags" value="${esc(s.tags||'')}" placeholder="Tags" ${k}>
-    <input class="inline-fi" id="sl-ie-uglink" value="${esc(s.ugLink||'')}" placeholder="https://…" type="url" ${k}>
     <div>
       <label class="crd-edit-label">Chord Sheet (CRD) — if filled in, this song opens in-app instead of Ultimate Guitar <span style="display:inline-flex;gap:6px"><button type="button" class="crd-expand-btn" onclick="pasteCrdInto('sl-ie-crd')" title="Paste chords copied from the UG app (or anywhere)">📋 Paste</button><button type="button" class="crd-expand-btn" onclick="openCrdEditor('sl-ie-crd')" title="Open full-page editor">⤢ Full editor</button></span></label>
       <textarea class="inline-fi" id="sl-ie-crd" rows="8" data-key="${esc(sheetKeyFor(s))}" placeholder="Paste or type a chord/lyric sheet…">${esc(sheetTextFor(s))}</textarea>
@@ -4495,7 +5394,6 @@ function saveSlEdit(id) {
   s.tags   = document.getElementById('sl-ie-tags')?.value.trim()  || '';
   s.harp   = document.getElementById('sl-ie-harp')?.value.trim()  || '';
   s.origKey = document.getElementById('sl-ie-orig')?.value.trim() || '';
-  s.ugLink = normalizeUG(document.getElementById('sl-ie-uglink')?.value || '');
   saveBandKeyCapo(s, document.getElementById('sl-ie-key')?.value, document.getElementById('sl-ie-capo')?.value,
     document.getElementById('sl-ie-crd')?.value || '', formSheetKey('sl-ie-'));
   s.tryOut = !!document.getElementById('sl-ie-tryout')?.checked;
@@ -4697,7 +5595,7 @@ function renderAltPickList(q) {
   const hideExisting = document.getElementById('alt-hide-existing')?.checked !== false;
   const hideTryout    = !!document.getElementById('alt-hide-tryout')?.checked;
   const ql = q.toLowerCase();
-  const list = db.songs.filter(s => !s.hidden && s.id !== item.songId &&
+  const list = db.songs.filter(s => !s.hidden && !(s.mine && !sl.mine) && s.id !== item.songId &&
     (!hideExisting || !have.has(s.id) || s.id === item.altSongId) &&
     !(hideTryout && s.tryOut) &&
     (!ql || s.title.toLowerCase().includes(ql) || (s.tags||'').toLowerCase().includes(ql)));
@@ -4925,6 +5823,8 @@ function openSetlistModal(id) {
   document.getElementById('f-set-live').checked = sl?.type === 'live';
   document.getElementById('f-set-date').value = sl?.date || '';
   document.getElementById('f-set-kind').value = liveKindOf(sl);
+  const mineCb = document.getElementById('f-set-mine');
+  mineCb.checked = sl ? !!sl.mine : !iAmLead(); mineCb.disabled = !!sl;   // moving a setlist comes later (Phase 7)
   editSetImg = sl?.img || '';
   renderSetImgField();
   toggleSetLiveField();
@@ -4954,6 +5854,7 @@ function saveSetlist() {
   } else {
     const sl = { id: uid(), name, type, items: [] };
     if (live) { sl.date = date; sl.liveType = kind; }
+    if (document.getElementById('f-set-mine').checked) sl.mine = true;
     setExtras(sl);
     db.setlists.push(sl);
     activeSetId = sl.id;
@@ -5088,6 +5989,8 @@ function duplicateSetlist(id) {
   if (!src) return;
   const copy = JSON.parse(JSON.stringify(src));
   copy.id   = uid();
+  if (!src.mine) delete copy.mine;
+  (copy.items || []).forEach(it => { it.iid = uid(); });
   copy.name = src.name + ' (copy)';
   db.setlists.push(copy);
   activeSetId = copy.id;
@@ -5191,7 +6094,7 @@ function renderPickList(q) {
   const hideTryout    = !!document.getElementById('pick-hide-tryout')?.checked;
   const ql   = q.toLowerCase();
   const list = db.songs
-    .filter(s => !s.hidden && (!hideExisting || !have.has(s.id)) && !(hideTryout && s.tryOut) &&
+    .filter(s => !s.hidden && !(s.mine && !sl?.mine) && (!hideExisting || !have.has(s.id)) && !(hideTryout && s.tryOut) &&
       (!ql || s.title.toLowerCase().includes(ql) || (s.tags||'').toLowerCase().includes(ql)));
 
   const el = document.getElementById('pick-list');
@@ -5728,7 +6631,7 @@ function getGithubConfig() {
 }
 
 // ── Data model v2 (bandmates plan, phase 1): the repo holds three files per band instead of one
-// repertoire_<profile>.json — songs.json (the shared catalogue: title, tags, ugLink, origKey,
+// repertoire_<profile>.json — songs.json (the shared catalogue: title, tags, origKey,
 // crd stored in crdKey), band_<profile>.json (tuneUp, per-song key/harp/tryOut, setlists, tag
 // colours, tallies, members) and user_<profile>_<login>.json (per-song capo/autoSpeed/lyricsOnly,
 // settings, own setlists). The app itself keeps working on today's flat db (one song list, chord
@@ -5736,8 +6639,9 @@ function getGithubConfig() {
 // back on ⬆ Push. Nothing else in the app reads the files.
 const V2_BAND_SONG_FIELDS = ['key', 'harp', 'tryOut', 'attrs', 'hidden'];   // hidden: the band's 🗑 (Phase 3 step 14)
 const V2_USER_SONG_FIELDS = ['capo', 'autoSpeed', 'lyricsOnly'];
-const V2_CAT_FIELDS = ['title', 'tags', 'ugLink'];
-const V2_DB_SKIP = ['songs', 'setlists', 'tuneUp', 'chordsAsPlayed'];   // db keys not copied as-is
+const V2_CAT_FIELDS = ['title', 'tags'];   // ugLink dropped (Andrea, 2026-12-01): decomposeDb removes it from the catalogue
+const MINE_LINK = ['from', 'fromSha', 'fromSig'];   // a 👤 copy of a band song: its id, the data commit and its signature then
+const V2_DB_SKIP = ['songs', 'setlists', 'tuneUp', 'chordsAsPlayed', 'userSettings', 'baseSha'];   // db keys not copied as-is
 const V2_BAND_SKIP = ['songs', 'members', 'rev', 'setlists', 'tuneUp', 'name']; // band keys not copied as-is (name: set in the Admin tab)
 
 function dataRepoOf(cfg) { return { owner: DATA_OWNER, repo: DATA_REPO, branch: DATA_BRANCH }; }
@@ -5758,16 +6662,24 @@ function userFileName(cfg) { return 'user_' + PROFILE + '_' + dataLogin(cfg) + '
 // for the dev copy). A file not there yet is read from the data branch, where the user files were
 // before; the first push writes it to the branch (made from data then, if it doesn't exist).
 function userBranch(cfg) { return (DATA_NS ? 'user-next/' : 'user/') + dataLogin(cfg); }
-async function userFileGet(cfg) {
-  return (await repoGetFile(cfg, userFileName(cfg), userBranch(cfg)).catch(() => null)) || repoGetFile(cfg, userFileName(cfg));
+// Since the personal repo (Phase 7): the branch is there. A file not there yet is read from where it
+// was before (the same branch in DATA_REPO, then the data branch); the next push writes it across.
+function personalCfg(cfg) { return { ...cfg, owner: DATA_OWNER, repo: PERSONAL_REPO, branch: userBranch(cfg) }; }
+async function personalGet(cfg, path) {
+  const now = await repoGetFile(cfg, path, userBranch(cfg), PERSONAL_REPO).catch(() => null);
+  if (now) return now;
+  return (await repoGetFile(cfg, path, userBranch(cfg)).catch(() => null)) || (/^user_/.test(path) ? repoGetFile(cfg, path).catch(() => null) : null);
 }
-async function ensureBranch(cfg, name, headers) {
-  const base = `https://api.github.com/repos/${DATA_OWNER}/${DATA_REPO}/git`;
+async function userFileGet(cfg) { return personalGet(cfg, userFileName(cfg)); }
+async function ensureBranch(cfg, name, headers, inRepo) {
+  const repo = inRepo || DATA_REPO, from = repo === PERSONAL_REPO ? 'main' : DATA_BRANCH;
+  const base = `https://api.github.com/repos/${DATA_OWNER}/${repo}/git`;
   const r = await fetch(`${base}/ref/heads/${name}`, { headers, cache: 'no-store' });
   if (r.ok) return;
   if (r.status !== 404) throw new Error(`branch ${name}: ${r.status}`);
-  const d = await fetch(`${base}/ref/heads/${DATA_BRANCH}`, { headers, cache: 'no-store' });
-  if (!d.ok) throw new Error(`branch ${DATA_BRANCH}: ${d.status}`);
+  const d = await fetch(`${base}/ref/heads/${from}`, { headers, cache: 'no-store' });
+  if (d.status === 404 && repo === PERSONAL_REPO) throw new Error(`your GitHub token can't reach ${DATA_OWNER}/${PERSONAL_REPO} — add that repo to the token (Contents: read and write)`);
+  if (!d.ok) throw new Error(`branch ${from}: ${d.status}`);
   const sha = (await d.json()).object.sha;
   const c = await fetch(`${base}/refs`, { method: 'POST', headers, body: JSON.stringify({ ref: `refs/heads/${name}`, sha }) });
   if (!c.ok && c.status !== 422) throw new Error(`make branch ${name}: ${c.status}`);   // 422 = made meanwhile
@@ -5788,11 +6700,12 @@ function crdInKey(crd, crdKey, playKey) {
 }
 
 // songs.json + band + user file → the flat db the app works on.
-function composeDb(cat, band, user) {
+function composeDb(cat, band, user, mine) {
   const catSongs = cat?.songs || {}, us = user?.songs || {};
   const d = {};
   for (const [k, v] of Object.entries(band || {})) if (!V2_BAND_SKIP.includes(k)) d[k] = v;
-  d.tuneUp = !!band.tuneUp;
+  // Your own tuning override (Phase 5) wins over the band's.
+  d.tuneUp = user?.tuneUp !== undefined ? !!user.tuneUp : !!band.tuneUp;
   d.songs = [];
   for (const [id, be] of Object.entries(band.songs || {})) {
     const c = catSongs[id];
@@ -5809,9 +6722,57 @@ function composeDb(cat, band, user) {
     s.crd = (c.crdKey && play) ? crdInKey(c.crd, c.crdKey, play) : (c.crd || '');
     d.songs.push(s);
   }
-  d.setlists = band.setlists || [];
+  // My songs (Phase 5): your own, from mine_<login>.json on your branch, marked mine. One the band
+  // now has (a proposal accepted) is dropped; your capo, speed and Lyrics only carry over.
+  for (const [id, m] of Object.entries(mine?.songs || {})) {
+    const inBand = d.songs.find(x => x.id === id);
+    if (m.ref) {   // the catalogue song itself, kept as yours (same id): its fields come from songs.json
+      const c = catSongs[id]; if (!c) continue;   // deleted for good
+      if (inBand && !inBand.hidden) { V2_USER_SONG_FIELDS.forEach(f => { if (us[id]?.[f] === undefined && m[f] !== undefined) inBand[f] = m[f]; }); continue; }
+      const s = inBand || { id };
+      if (inBand) { s.bandEntry = {}; V2_BAND_SONG_FIELDS.forEach(f => { if (inBand[f] !== undefined) s.bandEntry[f] = inBand[f]; }); s.bandHidden = true; }
+      else { V2_CAT_FIELDS.forEach(f => { s[f] = c[f] || ''; }); s.origKey = c.origKey || ''; }
+      V2_BAND_SONG_FIELDS.forEach(f => delete s[f]);
+      [...V2_BAND_SONG_FIELDS, ...V2_USER_SONG_FIELDS].forEach(f => { if (m[f] !== undefined) s[f] = m[f]; });
+      delete s.hidden;
+      if (s.key === undefined) s.key = '';
+      if (s.capo === undefined) s.capo = '';
+      s.mine = true; s.ref = true; if (m.propose) s.propose = true;
+      const play = playKeyFor(s, d.tuneUp);
+      s.crd = (c.crdKey && play) ? crdInKey(c.crd, c.crdKey, play) : (c.crd || '');
+      if (!inBand) d.songs.push(s);
+      continue;
+    }
+    if (inBand) { V2_USER_SONG_FIELDS.forEach(f => { if (us[id]?.[f] === undefined && m[f] !== undefined) inBand[f] = m[f]; }); continue; }
+    const s = { id, mine: true };
+    V2_CAT_FIELDS.forEach(f => { s[f] = m[f] || ''; });
+    s.origKey = m.origKey || '';
+    [...V2_BAND_SONG_FIELDS, ...V2_USER_SONG_FIELDS].forEach(f => { if (m[f] !== undefined) s[f] = m[f]; });
+    if (s.key === undefined) s.key = '';
+    if (s.capo === undefined) s.capo = '';
+    if (m.propose) s.propose = true;
+    MINE_LINK.forEach(f => { if (m[f]) s[f] = m[f]; });
+    const play = playKeyFor(s, d.tuneUp);
+    s.crd = (m.crdKey && play) ? crdInKey(m.crd, m.crdKey, play) : (m.crd || '');
+    d.songs.push(s);
+  }
+  // My setlists (Phase 5): yours, in your user file, marked mine.
+  d.setlists = [...(band.setlists || []), ...(user?.setlists || []).map(sl => ({ ...sl, mine: true }))];
+  d.setlists.forEach(slIids);
+  d.userSettings = user?.settings || {};
   d.chordsAsPlayed = true;                 // sheets above are as played: migrateCrdPlayed leaves them
   return d;
+}
+// Your settings that follow you per band (Phase 5): Keyboard Mode, Scroll %, Pedal Auto-scroll and
+// Pedal tap = speed. Pushed in your user file; applied when the band's data is loaded from the repo
+// (first load, ⬇ Pull, 🔄 Refresh).
+function collectUserSettings() { return { keyboardMode, scrollPct: crdScrollPct, pedalAuto: pedalAutoMode, pedalTapSpeed }; }
+function applyUserSettings(st) {
+  if (!st || typeof st !== 'object') return;
+  if (typeof st.keyboardMode === 'boolean') { keyboardMode = st.keyboardMode; localStorage.setItem(KB_MODE_KEY, keyboardMode ? '1' : '0'); }
+  if (Number.isFinite(st.scrollPct)) { crdScrollPct = Math.max(5, Math.min(100, st.scrollPct)); localStorage.setItem('rep_crd_scroll_pct', crdScrollPct); }
+  if (typeof st.pedalAuto === 'boolean') { pedalAutoMode = st.pedalAuto; localStorage.setItem('rep_pedal_auto', pedalAutoMode ? '1' : '0'); }
+  if (typeof st.pedalTapSpeed === 'boolean') { pedalTapSpeed = st.pedalTapSpeed; localStorage.setItem('rep_pedal_tap_swap', pedalTapSpeed ? '1' : '0'); }
 }
 
 // The flat db → the three files. cat/band/user are the latest copies from the repo (or null): the
@@ -5819,10 +6780,17 @@ function composeDb(cat, band, user) {
 // didn't change is kept byte for byte with its crdKey, and members/user settings come from the repo.
 function decomposeDb(d, cat, band, user, login) {
   const catOut = { rev: (cat?.rev || 0) + 1, songs: { ...(cat?.songs || {}) } };
+  for (const [id, c] of Object.entries(catOut.songs)) if (c && 'ugLink' in c) { const { ugLink, ...rest } = c; catOut.songs[id] = rest; }   // UG links aren't kept
   const bandOut = { tuneUp: !!d.tuneUp, songs: {}, members: band?.members || { [login]: 'lead' }, rev: (band?.rev || 0) + 1 };
   if (band?.name) bandOut.name = band.name;   // the band's name is the Admin tab's, never the device's
-  const userOut = { songs: {}, settings: user?.settings || {}, setlists: user?.setlists || [] };
+  const userOut = { songs: {}, settings: collectUserSettings(), setlists: [], tuneUp: !!d.tuneUp };
+  const mineOut = { songs: {} };
   for (const s of d.songs || []) {
+    if (s.mine && !s.ref) { mineOut.songs[s.id] = mineEntry(s, d.tuneUp); continue; }
+    if (s.ref) {   // yours, same id: your key/capo in the mine file; the band keeps its (hidden) entry
+      mineOut.songs[s.id] = mineRefEntry(s);
+      if (s.bandHidden) bandOut.songs[s.id] = { ...(band?.songs?.[s.id] || s.bandEntry || { key: '' }), hidden: true };
+    }
     const prev = cat?.songs?.[s.id];
     const play = playKeyFor(s, d.tuneUp);
     const orig = (s.origKey || '').trim();
@@ -5837,8 +6805,10 @@ function decomposeDb(d, cat, band, user, login) {
     }
     const c = { ...(prev || {}) };
     V2_CAT_FIELDS.forEach(f => { c[f] = s[f] || ''; });
+    delete c.ugLink;
     c.origKey = orig; c.crd = crd; c.crdKey = crd ? crdKey : null;
     catOut.songs[s.id] = c;
+    if (s.ref) continue;
     const be = {}, ue = {};
     V2_BAND_SONG_FIELDS.forEach(f => { const v = s[f]; if (v !== undefined && v !== '' && v !== false && v !== null) be[f] = v; });
     if (be.key === undefined) be.key = '';
@@ -5846,15 +6816,41 @@ function decomposeDb(d, cat, band, user, login) {
     bandOut.songs[s.id] = be;
     userOut.songs[s.id] = ue;
   }
-  bandOut.setlists = d.setlists || [];
+  (d.setlists || []).forEach(sl => (sl.items || []).forEach(it => { if (!it.iid) it.iid = uid(); }));
+  bandOut.setlists = (d.setlists || []).filter(sl => !sl.mine);
+  userOut.setlists = (d.setlists || []).filter(sl => sl.mine).map(({ mine, ...sl }) => sl);
   for (const [k, v] of Object.entries(d)) if (!V2_DB_SKIP.includes(k)) bandOut[k] = v;
-  return { cat: catOut, band: bandOut, user: userOut };
+  return { cat: catOut, band: bandOut, user: userOut, mine: mineOut };
 }
+// A 👤 catalogue song (same id) in mine_<login>.json: only your fields, the rest is songs.json's.
+function mineRefEntry(s) {
+  const m = { ref: true };
+  [...V2_BAND_SONG_FIELDS, ...V2_USER_SONG_FIELDS].forEach(f => { const v = s[f]; if (f !== 'hidden' && v !== undefined && v !== '' && v !== false && v !== null) m[f] = v; });
+  if (s.propose) m.propose = true;
+  return m;
+}
+// A 👤 song as stored in mine_<login>.json: everything in one entry, the sheet in its original key.
+function mineEntry(s, tuneUp) {
+  const play = playKeyFor(s, tuneUp), orig = (s.origKey || '').trim();
+  let crd = s.crd || '', crdKey = null;
+  if (crd && play) { if (parseKeyName(orig)) { crdKey = orig; crd = crdInKey(crd, play, orig); } else crdKey = play; }
+  const m = { origKey: orig, crd, crdKey: crd ? crdKey : null };
+  V2_CAT_FIELDS.forEach(f => { m[f] = s[f] || ''; });
+  [...V2_BAND_SONG_FIELDS, ...V2_USER_SONG_FIELDS].forEach(f => { const v = s[f]; if (v !== undefined && v !== '' && v !== false && v !== null) m[f] = v; });
+  if (s.propose) m.propose = true;
+  MINE_LINK.forEach(f => { if (s[f]) m[f] = s[f]; });
+  return m;
+}
+// Setlist items carry an id (iid, Phase 6 step 21) so a proposal's edits survive reordering. Items
+// written by older builds have none: they get `<setlist id>:<index>`, the same on every device that
+// reads the same file, and keep it from the next push on (new items get a random one there).
+function slIids(sl) { (sl?.items || []).forEach((it, i) => { if (!it.iid) it.iid = sl.id + ':' + i; }); return sl; }
+function mineFileName(cfg) { return 'mine_' + dataLogin(cfg) + '.json'; }
 
 // One file from the repo: parsed JSON, or null for a 404. With a token: authenticated Contents
 // API (raw media type) on the private data repo; a token is required (fetchRepoData checks).
-async function repoGetFile(cfg, path, onBranch) {
-  const { owner, repo } = dataRepoOf(cfg), branch = onBranch || DATA_BRANCH;
+async function repoGetFile(cfg, path, onBranch, inRepo) {
+  const { owner } = dataRepoOf(cfg), repo = inRepo || DATA_REPO, branch = onBranch || DATA_BRANCH;
   const headers = { 'Accept': 'application/vnd.github.raw+json' };
   if (cfg?.token) headers['Authorization'] = `token ${cfg.token}`;
   const apiUrl = `https://api.github.com/repos/${owner}/${repo}/contents/${path}?ref=${encodeURIComponent(branch)}&_=${Date.now()}`;
@@ -5875,11 +6871,23 @@ async function fetchRepoData(cfg) {
   cfg = cfg || getGithubConfig();
   if (!cfg?.token) throw new Error(NO_TOKEN);
   await ghLoginEnsure(cfg);
-  const [band, cat, user] = await Promise.all([
-    repoGetFile(cfg, BAND_FILE), repoGetFile(cfg, SONGS_FILE), userFileGet(cfg),
+  // Read the band's files at one commit and remember it (db.baseSha): a mate's proposal records
+  // the version its edits started from, so the lead can merge three-way (Phase 6).
+  const head = await dataHead(cfg).catch(() => null);
+  const [band, cat, user, mine] = await Promise.all([
+    repoGetFile(cfg, BAND_FILE, head || undefined), repoGetFile(cfg, SONGS_FILE, head || undefined), userFileGet(cfg),
+    personalGet(cfg, mineFileName(cfg)),
   ]);
   if (!band) return null;
-  return composeDb(cat, band, user);
+  const d = composeDb(cat, band, user, mine);
+  if (head) d.baseSha = head;
+  return d;
+}
+async function dataHead(cfg) {
+  const r = await fetch(`https://api.github.com/repos/${DATA_OWNER}/${DATA_REPO}/git/ref/heads/${DATA_BRANCH}`,
+    { headers: { 'Authorization': `token ${cfg.token}`, 'Accept': 'application/vnd.github.v3+json' }, cache: 'no-store' });
+  if (!r.ok) throw new Error(`head ${r.status}`);
+  return (await r.json()).object.sha;
 }
 
 function clearGithubConfig() {
@@ -5969,20 +6977,26 @@ async function doPush(cfg) {
       'Accept':        'application/vnd.github.v3+json',
     };
     await ghLoginEnsure(cfg);          // the user file is named after the token's GitHub login
-    const userPath = userFileName(cfg), ucfg = { ...cfg, branch: userBranch(cfg) };
-    await ensureBranch(cfg, ucfg.branch, headers);
-    const [cat, band, user] = await Promise.all([
+    const userPath = userFileName(cfg), ucfg = personalCfg(cfg);
+    await ensureBranch(cfg, ucfg.branch, headers, PERSONAL_REPO);
+    const minePath = mineFileName(cfg);
+    const [cat, band, user, mine] = await Promise.all([
       repoGetWithSha(cfg, SONGS_FILE, headers), repoGetWithSha(cfg, BAND_FILE, headers), repoGetWithSha(ucfg, userPath, headers),
+      repoGetWithSha(ucfg, minePath, headers),
     ]);
+    // Not in the personal repo yet: start from where the file was before (written across below).
+    if (!user.json) user.from = await personalGet(cfg, userPath);
+    if (!mine.json) mine.from = await personalGet(cfg, minePath);
     // Only the band's leads (and the admin) write songs.json and the band file (Phase 3 step 16);
     // everyone writes their own file, on their own branch. A mate's song and setlist edits stay on
     // the device (proposals come later).
     // A Firebase sign-in that's a mate (or not in the band) caps it too: the lower role wins.
     const fbCaps = liveSignedIn() && fbIsAdmin === false && fbRole !== null && fbRole !== 'lead';
     const lead = (band.json?.members?.[dataLogin(cfg)] === 'lead' || isAdmin()) && !fbCaps;
-    const out = decomposeDb(db, cat.json, band.json, user.json, dataLogin(cfg));
+    const out = decomposeDb(db, cat.json, band.json, user.json || user.from, dataLogin(cfg));
     // rev only moves when something else in the file changed.
     const files = [[SONGS_FILE, out.cat, cat, cfg, true], [BAND_FILE, out.band, band, cfg, true], [userPath, out.user, user, ucfg, false]];
+    if (mine.json || mine.from || Object.keys(out.mine.songs).length) files.push([minePath, out.mine, mine, ucfg, false]);
     let wrote = 0, held = 0;
     for (const [path, obj, prev, c, shared] of files) {
       if (prev.json) {
@@ -5993,9 +7007,16 @@ async function doPush(cfg) {
       await repoPutFile(c, path, JSON.stringify(obj, null, 1), prev.sha, headers);
       wrote++;
     }
-
-    toast(held ? `${wrote ? 'Your settings pushed. ' : ''}Song and setlist changes stay on this device: only the band's leads push them` : wrote ? 'Pushed to GitHub!' : 'Nothing to push: the repo already matches', held ? 5000 : 2600);
-    if (!held) document.getElementById('sync-banner').classList.add('hidden');
+    // A mate's song changes (and 👤 songs marked Propose to band) go to the leads as a proposal
+    // (Phase 6); band setlist changes still stay on the device.
+    let proposed = 0;
+    if (!lead) proposed = await proposalWrite(cfg, ucfg, headers, cat.json, band.json);
+    save();                            // setlist items may have got their ids
+    const msg = [];
+    if (wrote) msg.push(lead ? 'Pushed to GitHub!' : 'Your own data pushed.');
+    if (proposed) msg.push(`${proposed} change${proposed > 1 ? 's' : ''} (songs or setlists) sent to the band's leads as a proposal.`);
+    toast(msg.join(' ') || 'Nothing to push: the repo already matches', msg.length > 1 ? 5500 : 2600);
+    if (lead || (!held)) document.getElementById('sync-banner').classList.add('hidden');
     if (lead && liveCanRun() === true) {
       await liveArchiveFlush();        // any live snapshot still waiting on this iPad (dev copy: on data-next)
       fbBackupPush(cfg);               // Firebase backup (signed in only; silent otherwise)
@@ -6075,9 +7096,10 @@ async function doPull(cfg) {
     if (!Array.isArray(d.songs)) throw new Error('Invalid data');
     if (!d.tagMeta) d.tagMeta = db.tagMeta || {};
     db = d; migrateAll();
-    save(); renderAll();
+    save(); applyUserSettings(d.userSettings); renderAll(); if (crdSongId) renderCrdBody();
     document.getElementById('sync-banner').classList.add('hidden');
     toast('Pulled from GitHub!');
+    proposalsRefresh(true);
   } catch (err) {
     toast('Pull failed: ' + err.message, 4000);
   } finally {
@@ -6124,7 +7146,7 @@ async function doPull(cfg) {
 // ─────────────────────────────────────────
 // App build stamp (Italian time), shown at the bottom of the header ⋯ menu so a reload can be
 // checked against the latest deploy. Bump it in every commit that changes the app.
-const APP_BUILD = '2026-12-01 01:10';
+const APP_BUILD = '2026-12-01 10:00';
 document.getElementById('app-build').textContent = 'Build ' + APP_BUILD;
 
 const UG_TYPES = ['ukulele-chords','bass-tabs','drum-tabs','power-tab','chords','tabs','tab','official','pro'];
@@ -6155,6 +7177,7 @@ function openUGImport(noFocus) {
   document.getElementById('ug-import-play').textContent = '';
   document.getElementById('ug-import-capo').value = '';
   document.getElementById('ug-import-tryout').checked = false;
+  document.getElementById('ug-import-mine').checked = !iAmLead();
   document.getElementById('ug-import-btn').disabled = true;
   openModal('ug-import-modal');
   if (!noFocus) setTimeout(() => document.getElementById('ug-import-url').focus(), 0);
@@ -6226,10 +7249,10 @@ function quickAddUGImport() {
     capo: document.getElementById('ug-import-capo').value.trim(),
     harp: '',
     origKey: document.getElementById('ug-import-orig').value.trim(),
-    ugLink: normalizeUG(parsed.ugLink || url),
     crd: formSheetToPlay('ug-import-'),
     tryOut: document.getElementById('ug-import-tryout').checked,
     lyricsOnly: false,
+    ...(document.getElementById('ug-import-mine').checked ? { mine: true } : {}),
   });
   save(); renderAll(); closeModal('ug-import-modal');
   toast('Song added');
@@ -6240,7 +7263,7 @@ function quickAddUGImport() {
 // The app can't fetch UG pages (no CORS, and the sign-in lives in the UG app/Safari), so chords
 // come over by copying them in the UG app and tapping 📋 Paste next to a Chord Sheet box.
 const UG_LINK_RE = /https?:\/\/\S*ultimate-guitar\.com\/\S+/i;
-const CRD_LINK_FIELD = { 'f-crd': 'f-uglink', 'ie-crd': 'ie-uglink', 'sl-ie-crd': 'sl-ie-uglink', 'ug-import-crd': 'ug-import-url' };
+
 
 // UG markup ([ch]G[/ch], [tab]…[/tab]), CRLF, non-breaking spaces, trailing spaces, runs of blank lines.
 function tidyPastedChords(t) {
@@ -6255,21 +7278,18 @@ function pasteCrdInto(id) {
   if (!navigator.clipboard?.readText) { fail(); return; }
   navigator.clipboard.readText().then(t => {
     if (!t || !t.trim()) { toast('Clipboard is empty'); return; }
-    // A UG link on its own (UG app: Share → Copy link) goes into the song's UG link field.
+    // A UG link on its own (UG app: Share → Copy link): the import dialog takes it (title, artist); a chord box doesn't.
     const link = t.length < 400 && t.match(UG_LINK_RE);
     if (link && id === 'ug-import-crd' && document.getElementById('ug-import-url').value.trim()) {
       toast('The clipboard still holds the link \u2014 copy the chords in the UG app first');
       return;
     }
-    if (link && CRD_LINK_FIELD[id]) {
-      const lf = document.getElementById(CRD_LINK_FIELD[id]);
-      if (lf) {
-        lf.value = link[0];
-        lf.dispatchEvent(new Event('input', { bubbles: true }));
-        toast('UG link pasted — now copy the chords and Paste again');
-        return;
-      }
+    if (link && id === 'ug-import-crd') {
+      const lf = document.getElementById('ug-import-url');
+      lf.value = link[0]; lf.dispatchEvent(new Event('input', { bubbles: true }));
+      toast('UG link pasted — now copy the chords and Paste again'); return;
     }
+    if (link) { toast('That\u2019s a UG link \u2014 copy the chords in the UG app, then Paste'); return; }
     if (el.value.trim() && !confirm('Replace the current chord sheet with the pasted one?')) return;
     el.value = tidyPastedChords(t);
     el.dispatchEvent(new Event('input', { bubbles: true }));
@@ -6683,6 +7703,7 @@ async function identityLink() {
 // anyone who isn't a lead (or the admin).
 function liveIsMate() { return liveSignedIn() && fbIsAdmin === false && (fbRole === 'mate' || (fbRole === 'lead' && ghCapsLead() && ghRole() === 'mate')); }
 function renderLiveTabs() {
+  renderFollowBtn();
   const lead = liveCanRun() !== false, member = lead || liveIsMate();
   const show = (tab, on) => { const b = document.querySelector(`.tab-btn[data-tab="${tab}"]`); if (b) b.style.display = on ? '' : 'none'; return on; };
   const okLive = show('live', lead), okPg = show('pastgigs', lead), okReq = show('requests', member);
@@ -6706,7 +7727,8 @@ function liveForgetAccount() {
   liveLikes = null; liveVisits = null; liveLiveVisits = null; liveFriends = null; liveState = null;
   livePg = null; livePgLikes = null; livePgNotes = null; livePgGeneral = null; livePgAt = 0; liveVisitsAt = 0;
   adminData = null; fbIsAdmin = null; fbRole = null; fbLogin = null;
-  renderLiveBadge();
+  followDisconnect();
+  renderLiveBadge(); setTimeout(() => proposalsRefresh(true), 0);
 }
 function fbMyUid() { return fbUid || getFbConfig()?.uid || null; }
 async function fbRoot(method, path, body) {   // like fbReq, but from the database root
@@ -6744,7 +7766,8 @@ async function liveWhoAmI() {
   // Now the role is known: leads connect, mates connect to read the requests, others see nothing.
   if (liveIsMate()) { liveFetchInfo(); liveConnect(); }          // the page's state and the requests, to read
   else if (liveCanRun()) { if (livePublished()) liveConnect(); else liveFetchInfo(); }
-  renderLive(); renderRequestsTab(); renderAccount(); identityCheck();
+  renderLive(); renderRequestsTab(); renderAccount(); identityCheck(); followStart();
+  proposalsRefresh(true);   // lead or mate decides which proposals show
   if (document.getElementById('tab-pastgigs')?.classList.contains('active')) renderPgTab();
 }
 
@@ -6955,7 +7978,7 @@ function liveChooseSet(id) { localStorage.setItem(LIVE_SET_KEY, id); renderLive(
 // isn't marked Not ready (s.tryOut). Setlist songs go in even if Not ready, since they're planned.
 function liveAudienceSongs(sl) {
   const out = liveSetSongs(sl).filter(s => !s.hidden), seen = new Set(out.map(s => s.id));
-  db.songs.forEach(s => { if (!s.tryOut && !s.hidden && !seen.has(s.id)) { seen.add(s.id); out.push(s); } });
+  db.songs.forEach(s => { if (!s.tryOut && !s.hidden && !s.mine && !seen.has(s.id)) { seen.add(s.id); out.push(s); } });
   return out;
 }
 // The Live tab's setlist column as rows (Phase 2 step 9): section headers — empty ones too — and
@@ -7013,6 +8036,171 @@ function liveSignOut() {
   const cfg = getFbConfig();
   saveFbConfig({ ...cfg, refreshToken: null, uid: null });
   fbIdToken = null; fbUid = null; liveForgetAccount(); renderLive(); renderAdminTabBtn(); renderLiveTabs();
+}
+
+// ─────────────────────────────────────────
+// FOLLOW LEAD (Phase 4 steps 17–18, Andrea 2026-12-01). Firebase `follow/<band>` (LIVE_GIG, so
+// the dev copy uses <band>_next): `cur` = {id, title, at, by, sig} — written by a lead's app on
+// every song opened in the chord reader while its 📡 mode is Lead; a follower's app listens to the
+// whole node (one EventSource) and opens the same song with its own capo, tuning, speed and
+// Scroll %. Only opening is sent; closing, scrolling, auto-scroll and pedal stay local.
+// Missing or different song (step 18): the follower writes `want/<uid>` = {id, at}; the lead's app,
+// listening too, answers at `songs/<key>` with the catalogue + band entry (sheet in its original
+// key, `crdKey`); the follower stores it under the same id (so the next ⬇ Pull replaces it in
+// place) and opens it. The lead's next song clears `songs` and `want`. `sig` = a hash of the sheet
+// in its original key, the band key and the title, so a follower can tell its copy differs.
+// Mode per device and band: localStorage FOLLOW_KEY = 'lead' | 'follow' | ''.
+// ─────────────────────────────────────────
+const FOLLOW_KEY = 'rep_follow_' + PROFILE + DATA_NS;
+let followES = null, followState = 'off', followData = {}, followTimer = null, followRetry = null;
+let followSeenAt = 0, followWant = null, followServed = new Set(), followLast = '';
+function followMode() { try { return localStorage.getItem(FOLLOW_KEY) || ''; } catch { return ''; } }
+function followCanLead() { return liveSignedIn() && liveCanRun() === true; }
+function followCanFollow() { return liveSignedIn() && (liveCanRun() === true || liveIsMate()); }
+function followModeOk(m = followMode()) { return m === 'lead' ? followCanLead() : m === 'follow' ? followCanFollow() : false; }
+function followPath(sub) { return `follow/${encodeURIComponent(LIVE_GIG)}${sub ? '/' + sub : ''}`; }
+function followSig(s) {
+  const t = sheetTextFor(s) + '\n' + (s.key || '') + '\n' + (s.title || '');
+  let h = 2166136261; for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return (h >>> 0).toString(36);
+}
+function followWho() { return getGithubConfig()?.login || String(getFbConfig()?.email || '').split('@')[0] || 'lead'; }
+
+function renderFollowBtn() {
+  const b = document.getElementById('follow-btn'); if (!b) return;
+  const show = followCanFollow();
+  b.style.display = show ? '' : 'none';
+  const m = followModeOk() ? followMode() : '';
+  b.textContent = m === 'lead' ? '📡 Lead' : m === 'follow' ? '📡 Following' : '📡';
+  b.classList.toggle('on', !!m && followState === 'live');
+  b.classList.toggle('err', !!m && followState === 'error');
+  if (!document.getElementById('follow-modal')?.classList.contains('hidden')) renderFollowModal();
+}
+function openFollowModal() { renderFollowModal(); openModal('follow-modal'); }
+function renderFollowModal() {
+  const el = document.getElementById('follow-body'); if (!el) return;
+  const m = followModeOk() ? followMode() : '', lead = followCanLead();
+  const opt = (v, title, sub, ok = true) => `<label class="fol-opt${ok ? '' : ' dis'}"><input type="radio" name="fol" ${m === v ? 'checked' : ''} ${ok ? '' : 'disabled'} onchange="setFollowMode('${v}')"><span><b>${title}</b><small>${sub}</small></span></label>`;
+  const cur = followData.cur;
+  const st = !m ? '' : followState === 'live' ? '● Connected' : followState === 'error' ? '⚠ Not connected — retrying' : 'Connecting…';
+  el.innerHTML = opt('', 'Off', 'Songs open only on this device.')
+    + opt('lead', '📡 Lead', lead ? 'Every song you open in the chord reader opens on the bandmates\' devices that follow.' : 'For the band\'s leads.', lead)
+    + opt('follow', '👂 Follow', 'Opens the songs the lead opens, with your own capo, tuning and speed.')
+    + `<div class="fol-status">${st}${cur?.title ? `${st ? ' · ' : ''}last: <b>${esc(cur.title)}</b>${cur.by ? ' (' + esc(cur.by) + ')' : ''}` : ''}</div>`;
+}
+function setFollowMode(m) {
+  try { m ? localStorage.setItem(FOLLOW_KEY, m) : localStorage.removeItem(FOLLOW_KEY); } catch {}
+  followDisconnect(); followStart();
+  if (m === 'follow') followSeenAt = 0;   // opens the lead's current song if it's recent
+  renderFollowBtn();
+}
+function followDisconnect() {
+  clearTimeout(followTimer); clearTimeout(followRetry);
+  if (followES) { const es = followES; followES = null; es.close(); }
+  followState = 'off'; followData = {}; followWant = null;
+  renderFollowBtn();
+}
+async function followStart() {
+  if (followES || !followModeOk()) { renderFollowBtn(); return; }
+  const cfg = getFbConfig(); let token;
+  followState = 'connecting'; renderFollowBtn();
+  try { token = await fbToken(); } catch { followState = 'error'; renderFollowBtn(); followRetry = setTimeout(followStart, 10000); return; }
+  if (followES || !followModeOk()) return;
+  const es = new EventSource(`${cfg.dbUrl}/${followPath()}.json?auth=${encodeURIComponent(token)}`);
+  followES = es; let first = true;
+  const onData = kind => e => {
+    if (followES !== es) return;
+    let msg; try { msg = JSON.parse(e.data); } catch { return; }
+    if (!msg || typeof msg.path !== 'string') return;
+    const parts = msg.path.split('/').filter(Boolean);
+    if (kind === 'put') { if (!parts.length) followData = msg.data || {}; else fbSetPath(followData, parts, msg.data); }
+    else for (const [k, v] of Object.entries(msg.data || {})) fbSetPath(followData, [...parts, ...k.split('/').filter(Boolean)], v);
+    followState = 'live';
+    followOnChange(first); first = false;
+    renderFollowBtn();
+  };
+  es.addEventListener('put', onData('put'));
+  es.addEventListener('patch', onData('patch'));
+  es.addEventListener('auth_revoked', () => { fbIdExp = 0; followDisconnect(); followStart(); });
+  es.addEventListener('cancel', () => { followDisconnect(); followState = 'error'; renderFollowBtn(); toast('📡 Follow lead: permission denied — paste the new Firebase rules', 5000); });
+  es.onerror = () => {
+    if (followES !== es) return;
+    if (es.readyState === 2) { followDisconnect(); followState = 'error'; renderFollowBtn(); followRetry = setTimeout(followStart, 10000); }
+    else { followState = 'connecting'; renderFollowBtn(); }
+  };
+  followTimer = setTimeout(() => { fbIdExp = 0; followDisconnect(); followStart(); }, 45 * 60 * 1000);
+}
+window.addEventListener('online', () => { if (followModeOk() && followState !== 'live') { followDisconnect(); followStart(); } });
+
+function followOnChange(first) {
+  const m = followMode();
+  if (m === 'lead') { followServe(); return; }
+  if (m !== 'follow') return;
+  const cur = followData.cur;
+  // A song the follower asked for has arrived: store it and open it.
+  if (followWant) {
+    const got = followData.songs?.[fbKey(followWant.id)];
+    if (got && got.id === followWant.id) { const id = followWant.id; followWant = null; followStore(got); followOpen(id, true); return; }
+  }
+  if (!cur?.id || !cur.at || cur.at === followSeenAt) return;
+  const stale = first && Date.now() - cur.at > 10 * 60 * 1000;   // on connecting, only a song opened in the last 10 minutes
+  followSeenAt = cur.at;
+  followWant = null;                     // a new song: forget an older one still on its way
+  if (stale) return;
+  const mine = db.songs.find(x => x.id === cur.id);
+  if (mine?.crd && (!cur.sig || followSig(mine) === cur.sig)) { followOpen(cur.id); return; }
+  const got = followData.songs?.[fbKey(cur.id)];
+  if (got && got.id === cur.id && got.sig === cur.sig) { followStore(got); followOpen(cur.id, true); return; }
+  followWant = { id: cur.id, at: cur.at };
+  toast(`📡 Getting “${cur.title || 'the song'}” from ${cur.by || 'the lead'}…`, 3000);
+  fbRoot('PUT', followPath('want/' + fbMyUid()), { id: cur.id, at: { '.sv': 'timestamp' } })
+    .catch(e => { followWant = null; toast('📡 Couldn\'t ask for the song: ' + e.message, 4000); });
+}
+function followOpen(id, fresh) {
+  const s = db.songs.find(x => x.id === id);
+  if (!s?.crd) { toast('📡 That song has no chord sheet here', 3000); return; }
+  const rd = document.getElementById('crd-reader');
+  if (crdSongId === id && !rd.classList.contains('hidden')) return;
+  openCrdReader(id);
+  if (fresh) toast(`📡 “${s.title}” came from ${followData.cur?.by || 'the lead'} (not pushed yet: ⬇ Pull later replaces it)`, 3500);
+}
+// The lead's song (catalogue + band entry, sheet in crdKey) into this device's db, under its id.
+// An existing song keeps this device's own capo, speed and Lyrics only.
+function followStore(p) {
+  let s = db.songs.find(x => x.id === p.id), isNew = !s;
+  if (!s) { s = { id: p.id }; if (p.mine) s.mine = true; db.songs.push(s); }
+  V2_CAT_FIELDS.forEach(f => { s[f] = p[f] || ''; });
+  s.origKey = p.origKey || '';
+  V2_BAND_SONG_FIELDS.forEach(f => { if (p[f] !== undefined && p[f] !== null) s[f] = p[f]; else delete s[f]; });
+  if (s.key === undefined) s.key = '';
+  if (isNew) s.capo = p.capo ?? '';
+  const play = playKeyFor(s, db.tuneUp);
+  s.crd = (p.crdKey && play) ? crdInKey(p.crd || '', p.crdKey, play) : (p.crd || '');
+  save(); renderAll();
+}
+// ── Lead side ──
+function followPayload(s) {
+  const p = { id: s.id, crd: sheetTextFor(s), crdKey: sheetKeyFor(s) || null, origKey: s.origKey || '', capo: s.capo ?? '', sig: followSig(s), at: { '.sv': 'timestamp' } };
+  V2_CAT_FIELDS.forEach(f => { p[f] = s[f] || ''; });
+  V2_BAND_SONG_FIELDS.forEach(f => { if (s[f] !== undefined && s[f] !== '' && s[f] !== false) p[f] = s[f]; });
+  if (s.mine) p.mine = true;   // the lead's own song: a follower keeps it as a 👤 song of theirs
+  return p;
+}
+function followLeadSend(s) {
+  if (followMode() !== 'lead' || !followModeOk() || !s) return;
+  followLast = s.id; followServed.clear();
+  fbRoot('PATCH', followPath(), { cur: { id: s.id, title: String(s.title || '').slice(0, 120), at: { '.sv': 'timestamp' }, by: followWho(), sig: followSig(s) }, songs: null, want: null })
+    .catch(e => toast('📡 Couldn\'t send the song to the band: ' + e.message, 4000));
+}
+function followServe() {
+  if (!followModeOk('lead')) return;
+  for (const [uid, w] of Object.entries(followData.want || {})) {
+    if (!w?.id || followServed.has(uid + ':' + w.at)) continue;
+    followServed.add(uid + ':' + w.at);
+    const s = db.songs.find(x => x.id === w.id);
+    if (!s || followData.songs?.[fbKey(s.id)]) continue;
+    fbRoot('PUT', followPath('songs/' + fbKey(s.id)), followPayload(s)).catch(e => toast('📡 Couldn\'t send the song: ' + e.message, 4000));
+  }
 }
 
 async function livePublish() {

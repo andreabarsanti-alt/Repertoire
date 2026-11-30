@@ -72,21 +72,21 @@ Status: agreed plan, nothing built yet (Andrea, 2026-11-29). This is the single 
 16. ✅ *(live 2026-12-01)* Users: sign-in by token, "your bands", `user/<login>` branches. Test accounts set up by Andrea.
 
 **Phase 4: Follow lead**
-17. 🔧 *(on dev, 2026-12-01)* The `follow` node, 📡 Lead and Follow switches, opening with the mate's own capo and scroll.
-18. 🔧 *(on dev, 2026-12-01)* Missing song request/response.
+17. ✅ *(live 2026-12-01, v2.0.0)* The `follow` node, 📡 Lead and Follow switches, opening with the mate's own capo and scroll.
+18. ✅ *(live 2026-12-01, v2.0.0)* Missing song request/response.
 
 **Phase 5: bandmates' own data**
-19. 🔧 *(on dev, 2026-12-01)* Capo, tuning override, speed, Keyboard Mode, My setlists and settings, pushed to their own branch.
-19b. 🔧 *(on dev, 2026-12-01)* **My songs** (Andrea, 2026-12-01): a personal space for every user, shown with whichever band is open (👤, only to its owner), in `mine_<login>.json` on their own branch. See bandmates-v2.md "My songs".
+19. ✅ *(live 2026-12-01, v2.0.0)* Capo, tuning override, speed, Keyboard Mode, My setlists and settings, pushed to their own branch.
+19b. ✅ *(live 2026-12-01, v2.0.0)* **My songs** (Andrea, 2026-12-01): a personal space for every user, shown with whichever band is open (👤, only to its owner), in `mine_<login>.json` on their own branch. See bandmates-v2.md "My songs".
 
 **Phase 6: merges**
-20. 🔧 *(on dev, 2026-12-01)* Song proposals (add/edit) with field-level three-way merge and a review screen. Includes **Propose to band** for a 👤 song, and a mate's edits to band songs becoming proposals instead of staying on the device.
-21. 🔧 *(on dev, 2026-12-01)* Setlist proposals (`iid` ops).
-22. 🔧 *(on dev, 2026-12-01)* Line-level chord merge (diff3, "combine both" in the review).
+20. ✅ *(live 2026-12-01, v2.0.0)* Song proposals (add/edit) with field-level three-way merge and a review screen. Includes **Propose to band** for a 👤 song, and a mate's edits to band songs becoming proposals instead of staying on the device.
+21. ✅ *(live 2026-12-01, v2.0.0)* Setlist proposals (`iid` ops).
+22. ✅ *(live 2026-12-01, v2.0.0)* Line-level chord merge (diff3, "combine both" in the review).
 
 **Phase 7: setlist moves**
-23. 🔧 *(on dev, 2026-12-01)* Duplicate/move band ↔ band ↔ My setlists (⧉ Copy / move…).
-24. 🔧 *(on dev, 2026-12-01)* Control: personal data in its own repo `Repertoire-personal` (mates can't write the band files, GitHub-enforced; a lead's accept checks the proposal's GitHub author). 👤+ copies a band song into My songs and remembers it (`from`): proposing it is an edit of the band's song, ➜ Band (lead) puts the version in; 🔄 Band changed shows when the band's moved on. Add Song searches the catalogue and reuses a song (same id).
+23. ✅ *(live 2026-12-01, v2.0.0)* Duplicate/move band ↔ band ↔ My setlists (⧉ Copy / move…).
+24. ✅ *(live 2026-12-01, v2.0.0)* Control: personal data in its own repo `Repertoire-personal` (mates can't write the band files, GitHub-enforced; a lead's accept checks the proposal's GitHub author). 👤+ copies a band song into My songs and remembers it (`from`): proposing it is an edit of the band's song, ➜ Band (lead) puts the version in; 🔄 Band changed shows when the band's moved on. Add Song searches the catalogue and reuses a song (same id).
 
 **Final step: clean-up** (Andrea, 2026-11-30; once the major development is done)
 - Review every branch and file in both repos and remove what's stale, each with a confirm:
