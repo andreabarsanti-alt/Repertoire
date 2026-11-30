@@ -92,6 +92,44 @@ const TESTS = {
     eq(Object.keys(out.cat.songs).length, 3, 'no new catalogue song');
     eq(out.cat.songs.c3.crd, 'C', 'catalogue sheet unchanged');
   },
+  'move to me keeps the same song'(app, eq) {
+    const f = fixture();
+    app.db = app.composeDb(clone(f.cat), clone(f.band), clone(f.user), null);
+    const s = app.db.songs.find(x => x.id === 'a1');
+    app.songMoveToMine(s); s.autoSpeed = 50;
+    eq(app.db.songs.filter(x => x.id === 'a1').length, 1, 'one song, same id');
+    const out = app.decomposeDb(app.db, clone(f.cat), clone(f.band), clone(f.user), 'me');
+    eq(out.band.songs.a1.hidden === true && out.band.songs.a1.key === 'G', true, 'band keeps it, hidden');
+    eq(JSON.stringify(out.mine.songs.a1), JSON.stringify({ ref: true, key: 'G', harp: 'C', capo: '2', autoSpeed: 50 }), 'mine file: a reference with your fields');
+    eq(out.cat.songs.a1.crd, f.cat.songs.a1.crd, 'catalogue untouched');
+    eq(Object.keys(out.cat.songs).length, 3, 'no new song');
+    const d2 = app.composeDb(out.cat, out.band, out.user, out.mine);
+    const s2 = d2.songs.filter(x => x.id === 'a1');
+    eq(s2.length === 1 && s2[0].mine && s2[0].ref && !s2[0].hidden && s2[0].autoSpeed === 50, true, 'read back: yours, visible');
+    const d3 = app.composeDb(out.cat, out.band, out.user, null);
+    eq(d3.songs.find(x => x.id === 'a1').hidden, true, 'others: hidden in the band');
+  },
+  'a mate\'s move and edit: hide plus a catalogue edit'(app, eq) {
+    const f = fixture();
+    app.db = app.composeDb(clone(f.cat), clone(f.band), clone(f.user), null);
+    const s = app.db.songs.find(x => x.id === 'a1');
+    app.songMoveToMine(s); s.tags = 'Artist A, live';
+    const base = { cat: clone(f.cat), band: clone(f.band) };
+    const ops = app.proposalOps(base, base, new Set());
+    eq(ops.map(o => o.type + ':' + Object.keys(o.changes).join(',') + (o.cat ? ':cat' : '')).sort().join(' '), 'editSong:hidden editSong:tags:cat', 'hide + catalogue edit');
+    eq(ops.find(o => o.changes.hidden).changes.hidden.to, true, 'hide');
+    s.propose = true;
+    eq(app.proposalOps(base, base, new Set()).some(o => o.changes?.hidden), false, 'propose back: band already shows it');
+  },
+  'a 👤 pick from the catalogue is the same song'(app, eq) {
+    const f = fixture();
+    app.db = app.composeDb(clone(f.cat), clone(f.band), clone(f.user), null);
+    app.db.songs.push(app.catSong('c3', f.cat.songs.c3, true, true));
+    const out = app.decomposeDb(app.db, clone(f.cat), clone(f.band), clone(f.user), 'me');
+    eq(!!out.band.songs.c3, false, 'not in the band');
+    eq(out.mine.songs.c3.ref, true, 'a reference');
+    eq('crd' in out.mine.songs.c3, false, 'no copy of the sheet');
+  },
   'My setlists go to the user file'(app, eq) {
     const f = fixture(), u = clone(f.user); u.setlists = [{ id: 'my1', name: 'Mine', type: 'generic', items: [] }];
     const d = app.composeDb(clone(f.cat), clone(f.band), u, null);
