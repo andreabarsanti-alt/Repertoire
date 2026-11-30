@@ -1136,6 +1136,11 @@ select.fi { cursor: pointer; }
         <option value="repertoire">In repertoire</option>
         <option value="tryout">❓ Not ready</option>
       </select>
+      <select class="profile-select" id="songs-owner-select" onchange="setSongsOwnerFilter(this.value)" title="Band songs or 👤 My songs (only you see those)" style="display:none">
+        <option value="all">Band + mine</option>
+        <option value="band">Band only</option>
+        <option value="mine">👤 Mine only</option>
+      </select>
     </div>
     <button class="btn btn-secondary btn-sm" id="songs-prop-btn" onclick="openProposalsModal()" style="display:none" title="Song proposals from bandmates (leads review them here)">📥 Proposals</button>
     <button class="btn btn-secondary btn-sm" id="songs-hidden-btn" onclick="openHiddenModal()" style="display:none" title="Songs this band hid with ✕ — bring them back">🙈 Hidden</button>
@@ -1807,6 +1812,7 @@ let songsCrdFilter   = 'all'; // 'all' | 'with' | 'without' — Songs tab toolba
 // show/hide — it never changes or clears any like.
 const SONGS_LIKES_KEY = 'rep_songs_likes';
 let songsShowLikes = (() => { try { return localStorage.getItem(SONGS_LIKES_KEY) === '1'; } catch { return false; } })();
+let songsOwnerFilter = 'all'; // 'all' | 'band' | 'mine' — 👤 My songs (s.mine) or the band's
 let songsScopeFilter = 'all'; // 'all' | 'repertoire' | 'tryout' — 'repertoire' means NOT tryOut; combines with songsCrdFilter (AND)
 let slCrdFilter = 'all'; // 'all' | 'with' | 'without' — Setlist detail toolbar filter on whether the resolved song has crd; view-only, never touches sl.items
 let slDrag = null; // active setlist pointer-drag, see initDrag()
@@ -2315,6 +2321,11 @@ async function clearSongTotals() {
   await liveStateRefresh(); renderSongs(); renderLiveVisits(); toast('Totals cleared');
 }
 
+function setSongsOwnerFilter(f) {
+  songsOwnerFilter = f;
+  renderSongs();
+}
+
 function setSongsScopeFilter(f) {
   songsScopeFilter = f;
   renderSongs();
@@ -2334,8 +2345,11 @@ function renderSongs() {
       (s.tags  || '').toLowerCase().includes(q) ||
       (s.key   || '').toLowerCase().includes(q)) &&
     (songsCrdFilter === 'all' || (songsCrdFilter === 'with') === !!s.crd) &&
-    (songsScopeFilter === 'all' || (songsScopeFilter === 'tryout' ? !!s.tryOut : !s.tryOut))
+    (songsScopeFilter === 'all' || (songsScopeFilter === 'tryout' ? !!s.tryOut : !s.tryOut)) &&
+    (songsOwnerFilter === 'all' || (songsOwnerFilter === 'mine') === !!s.mine)
   );
+  { const os = document.getElementById('songs-owner-select');   // only once you have 👤 songs
+    if (os) { if (!db.songs.some(s => s.mine && !s.hidden) && songsOwnerFilter === 'all') os.style.display = 'none'; else { os.style.display = ''; os.value = songsOwnerFilter; } } }
 
   const likeTot = songsShowLikes ? songLikeTotals() : {};
   const reqTot = songsShowLikes ? songReqTotals() : {};
@@ -2363,6 +2377,7 @@ function renderSongs() {
   const tbody = document.getElementById('songs-tbody');
   if (!rows.length) {
     const emptyMsg = q ? 'No songs match your search'
+      : songsOwnerFilter === 'mine' ? 'No 👤 songs of yours here'
       : songsScopeFilter === 'tryout' ? 'No songs checked ❓ Not ready yet'
       : songsScopeFilter === 'repertoire' && songsCrdFilter === 'with' ? 'No repertoire songs with chords yet'
       : songsScopeFilter === 'repertoire' && songsCrdFilter === 'without' ? 'No repertoire songs without chords'
@@ -6815,7 +6830,7 @@ async function doPull(cfg) {
 // ─────────────────────────────────────────
 // App build stamp (Italian time), shown at the bottom of the header ⋯ menu so a reload can be
 // checked against the latest deploy. Bump it in every commit that changes the app.
-const APP_BUILD = '2026-12-01 05:45';
+const APP_BUILD = '2026-12-01 06:00';
 document.getElementById('app-build').textContent = 'Build ' + APP_BUILD;
 
 const UG_TYPES = ['ukulele-chords','bass-tabs','drum-tabs','power-tab','chords','tabs','tab','official','pro'];
