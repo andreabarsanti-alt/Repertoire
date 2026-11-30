@@ -1214,11 +1214,11 @@ select.fi { cursor: pointer; }
 <div class="overlay hidden" id="tome-modal">
   <div class="modal" style="max-width:440px">
     <h2>👤 <span id="tome-title"></span></h2>
-    <div style="font-size:0.84rem;line-height:1.5;margin-bottom:6px"><b>Move to me</b>: the same song becomes yours (your key and capo); it's hidden from the band, and changes to it still reach every band once a lead accepts them.<br><b>Duplicate</b>: a separate new song in 👤 My songs, yours to change freely; the band keeps its own.</div>
+    <div style="font-size:0.84rem;line-height:1.5;margin-bottom:6px"><b>Move to me</b>: the same song becomes yours (your key and capo); it's hidden from the band, and changes to it still reach every band once a lead accepts them.<br><b>Copy to me</b>: a separate new song in 👤 My songs, yours to change freely; the band keeps its own.</div>
     <div id="tome-note" style="font-size:0.8rem;color:var(--text-dim)"></div>
     <div class="modal-footer">
       <button class="btn btn-secondary" onclick="closeModal('tome-modal')">Cancel</button>
-      <button class="btn btn-secondary" onclick="songToMineGo(false)">⧉ Duplicate</button>
+      <button class="btn btn-secondary" onclick="songToMineGo(false)">⧉ Copy to me</button>
       <button class="btn btn-primary" onclick="songToMineGo(true)">➜ Move to me</button>
     </div>
   </div>
@@ -1252,7 +1252,7 @@ select.fi { cursor: pointer; }
       <ul>
         <li><b>⬇ Pull</b> gets the band's latest songs and setlists. <b>⬆ Push</b> saves your own things: capos, speeds, settings, 👤 songs and setlists.</li>
         <li><b>Your capo, tuning and speed are yours</b>: changing them never changes the band.</li>
-        <li><b>👤 My songs</b>: tick <i>Only for me</i> when adding a song, tap <b>👤+</b> on a band song to <b>move</b> it to you (the same song, hidden from the band) or <b>duplicate</b> it (a separate song), or add one from <b>📚 Other songs</b>. Only you see them. A change to a band or catalogue song reaches every band that plays it once a lead accepts it.</li>
+        <li><b>👤 My songs</b>: tick <i>Only for me</i> when adding a song, tap <b>⋯</b> on a band song's row to <b>move</b> it to you (the same song, hidden from the band) or <b>copy</b> it (a separate song), or add one from <b>📚 Other songs</b>. Only you see them. A change to a band or catalogue song reaches every band that plays it once a lead accepts it.</li>
         <li><b>Changing the band's songs or setlists</b>: just edit them and ⬆ Push — as a mate your changes go to the leads as a <b>proposal</b>. <b>📤 Propose</b> on a 👤 song sends it too. <b>📤 My proposals</b> shows what the leads decided.</li>
         <li><b>📡 Follow</b>: the header's 📡 → Follow, and songs open on your device when the lead opens them.</li>
         <li>Filters: <i>Band + mine / Band only / 👤 Mine only</i> in the Songs toolbar.</li>
@@ -2528,7 +2528,7 @@ function songDisplayRow(s, likes, reqs) {
       </label>
       ${s.mine ? (iAmLead() ? `<button class="btn btn-secondary btn-sm" onclick="event.stopPropagation();mineToBand(${jsq(s.id)})" title="${mineSource(s) ? 'Put your version into the band\'s song (with your next ⬆ Push)' : 'Add this song of yours to the band (with your next ⬆ Push)'}">➜ Band</button>`
                             : `<button class="btn btn-secondary btn-sm" onclick="event.stopPropagation();mineProposeToggle(${jsq(s.id)})" title="${s.propose ? 'Withdraw the proposal' : mineSource(s) ? 'Propose your changes to the band\'s song (sent with your next ⬆ Push)' : 'Propose this song to the band (sent with your next ⬆ Push)'}">${s.propose ? '↩ Withdraw' : '📤 Propose'}</button>`)
-               : `<button class="btn btn-secondary btn-sm btn-icon" onclick="event.stopPropagation();songCopyToMine(${jsq(s.id)})" title="Move to 👤 My songs (the same song), or duplicate it">👤+</button>`}
+               : `<button class="btn btn-secondary btn-sm btn-icon" onclick="event.stopPropagation();songCopyToMine(${jsq(s.id)})" title="Move to 👤 My songs (the same song), or copy it">⋯</button>`}
       <button class="btn btn-secondary btn-sm btn-icon" onclick="startInlineEdit(${jsq(s.id)})" title="Edit">✎</button>
       <button class="btn btn-danger btn-sm btn-icon"    onclick="deleteSong(${jsq(s.id)})"      title="${s.mine ? 'Delete this song of yours' : 'Hide from this band (🙈 Hidden songs brings it back)'}">✕</button>
     </div></td>
@@ -2836,7 +2836,7 @@ function mineToBand(id) {
 }
 // A band song copied into 👤 My songs (anyone, mates too): a new id, the same key, chords and
 // settings; the band's song is untouched. Saved with the next ⬆ Push (mine_<login>.json).
-// 👤+ on a band song: Copy (the band keeps it) or Move (the copy, and the band's song hidden — a
+// ⋯ on a band song: Copy (a new song; the band keeps its own) or Move (the same song becomes yours, the band's hidden — a
 // mate's hide is proposed). Either way your song is a new id linked to the band's (`from`).
 let toMeId = null;
 function songCopyToMine(id) {
@@ -2853,7 +2853,7 @@ function songToMineGo(move) {
   if (move) songMoveToMine(s); else songMineCopy(s);
   if (move) liveSongDeleted(s.id);
   save(); renderAll();
-  toast(move ? `Moved to 👤 My songs, hidden from the band${iAmLead() ? '' : ' (proposed)'} — ⬆ Push to keep it` : 'Duplicated into 👤 My songs — ⬆ Push to keep it', 4000);
+  toast(move ? `Moved to 👤 My songs, hidden from the band${iAmLead() ? '' : ' (proposed)'} — ⬆ Push to keep it` : 'Copied into 👤 My songs — ⬆ Push to keep it', 4000);
 }
 // Move: the same song (same id) becomes yours; the band's entry stays, hidden (a mate's hide is proposed).
 function songMoveToMine(s) {
@@ -7169,7 +7169,7 @@ async function doPull(cfg) {
 // ─────────────────────────────────────────
 // App build stamp (Italian time), shown at the bottom of the header ⋯ menu so a reload can be
 // checked against the latest deploy. Bump it in every commit that changes the app.
-const APP_BUILD = '2026-12-01 09:00';
+const APP_BUILD = '2026-12-01 09:15';
 document.getElementById('app-build').textContent = 'Build ' + APP_BUILD;
 
 const UG_TYPES = ['ukulele-chords','bass-tabs','drum-tabs','power-tab','chords','tabs','tab','official','pro'];
