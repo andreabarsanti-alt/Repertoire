@@ -80,6 +80,10 @@ A single-page web app for managing a musical repertoire — built to run on an i
 - **Push / Pull** — pushes the band's data (the shared song list, the band file and your user file; only the files that changed) to the repo's `data` branch, or pulls it back, via the GitHub API
 - **Profile switcher** — a header dropdown to jump between all available profiles (e.g. Two of Us / Loose Ends) without editing the URL by hand; its **✎ Edit profiles…** entry opens a popup to add a new one (starts empty — push to it once you've added songs) or delete one you no longer need
 
+## Roadmap
+
+The plans for what comes next are in [`plans/`](plans/): start with [`overall-plan.md`](plans/overall-plan.md) (the build order), which links [`bandmates-v2.md`](plans/bandmates-v2.md) (bandmates, bands, leads, Follow lead) and [`live-restructure.md`](plans/live-restructure.md) (the Live/Requests restructure). `bandmates-follow-lead.md` is the older bandmates plan, superseded by v2.
+
 ## Hosting on GitHub Pages
 
 1. Push `index.html` (and `request.html`, the audience request page) to the `main` branch, and the `repertoire_<profile>.json` data files to a `data` branch (the app reads and writes them there via the GitHub API)

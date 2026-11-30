@@ -270,8 +270,15 @@ input:checked + .lyrics-icon { opacity: 1; }
   font-size: 0.8rem; min-height: 32px;
 }
 .inline-fi:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 2px rgba(61,158,140,.12); }
-.inline-kch-row { display: flex; gap: 4px; margin-top: 5px; }
+.inline-kch-row { display: flex; gap: 10px; margin-top: 5px; flex-wrap: nowrap; align-items: flex-end; }
+.inline-kch-row .inline-sm { width: 46px; max-width: 52px; }
+.ie-lbl.ie-harp { margin-left: 18px; }
+.ie-checks { display: flex; gap: 16px; margin-top: 6px; font-size: 0.72rem; color: var(--text-dim); }
+.ie-checks label { display: flex; align-items: center; gap: 4px; cursor: pointer; white-space: nowrap; }
+.crd-editor-keys { gap: 14px; align-items: flex-end; }
 .inline-sm { max-width: 62px; }
+.ie-lbl { display: flex; flex-direction: column; gap: 2px; font-size: 0.62rem; color: var(--text-dim); flex-shrink: 0; white-space: nowrap; }
+.form-play-hint { align-self: flex-end; font-size: 0.75rem; color: var(--accent); font-family: var(--fm); padding-bottom: 8px; white-space: nowrap; }
 .sort-ind::after { content: ' ↕'; opacity: .3; }
 .sort-asc::after  { content: ' ↑'; color: var(--accent); opacity: 1; }
 .sort-desc::after { content: ' ↓'; color: var(--accent); opacity: 1; }
@@ -542,13 +549,14 @@ textarea.fi { resize: vertical; font-family: var(--fm); line-height: 1.5; }
   background: rgba(0,0,0,.6); border-bottom: 1px solid rgba(255,255,255,.08);
   transition: max-height .25s ease, opacity .2s ease, padding .25s ease;
 }
-/* Collapsed (tap the sheet; Andrea, 2026-11-30): not full screen any more — one slim row with the
-   title and the capo beside it; Back, Key/Playing key, the actions and the toolbar are hidden. */
+/* Collapsed (the default on open; Andrea, 2026-11-30): one slim row with Back, the title, the capo
+   and ⌄ More; Key/Playing key, the actions and the toolbar are hidden. There's no full screen. */
 .crd-title-row { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
 #crd-mini-capo { display: none; }
-.crd-chrome.crd-hidden .crd-back-btn, .crd-chrome.crd-hidden #crd-meta,
+.crd-chrome.crd-hidden #crd-meta,
 .crd-chrome.crd-hidden .crd-reader-actions, .crd-chrome.crd-hidden .crd-toolbar { display: none; }
-.crd-chrome.crd-hidden .crd-reader-header { padding: 6px 16px; }
+.crd-chrome.crd-hidden .crd-reader-header { padding: 6px 16px; align-items: center; }
+.crd-title-row #crd-expand-btn { align-self: center; }
 .crd-chrome.crd-hidden .crd-reader-title h2 { margin-bottom: 0; }
 .crd-chrome.crd-hidden #crd-mini-capo { display: inline-block; }
 .crd-reader-header {
@@ -1147,10 +1155,11 @@ select.fi { cursor: pointer; }
     <div class="fg"><label>Title *</label><input class="fi" id="f-title" type="text" placeholder="Song title"></div>
     <div class="fg"><label>Tags (comma separated)</label><input class="fi" id="f-tags" type="text" placeholder="Neil Young, rock, acoustic"></div>
     <div class="fg-row">
-      <div class="fg"><label title="The key the chord sheet is in (the shapes you play); the root key is worked out from it, the capo and the half-step tuning">Playing key</label><input class="fi" id="f-key" type="text" placeholder="G"></div>
-      <div class="fg"><label title="The key the song was originally recorded in. The chord sheet is saved in this key and shown in your playing key, so changing it never moves the chords you see">Original key</label><input class="fi" id="f-orig" type="text" placeholder="A"></div>
-      <div class="fg"><label id="lbl-f-capo">Capo</label><input class="fi" id="f-capo" type="text" placeholder="2"></div>
+      <div class="fg"><label title="The key the song was originally recorded in. The chord sheet is saved in this key">Original key</label><input class="fi" id="f-orig" type="text" placeholder="A" onchange="formOrigChanged('f-')"></div>
+      <div class="fg"><label title="The band key: the key this band plays the song in (the sounding key). The capo and the half-step tuning give the shapes you play">Band key</label><input class="fi" id="f-key" type="text" placeholder="G" oninput="formPlayHint('f-')"></div>
+      <div class="fg"><label id="lbl-f-capo">Capo</label><input class="fi" id="f-capo" type="text" placeholder="2" oninput="formPlayHint('f-')"></div>
       <div class="fg"><label>Harp</label><input class="fi" id="f-harp" type="text" placeholder="C"></div>
+      <div class="fg form-play-hint" id="f-play"></div>
     </div>
     <div class="fg"><label>Ultimate Guitar Link</label><input class="fi" id="f-uglink" type="url" placeholder="https://tabs.ultimate-guitar.com/…"></div>
     <div class="fg">
@@ -1356,7 +1365,8 @@ select.fi { cursor: pointer; }
       <div class="crd-reader-header">
         <button class="crd-back-btn" onclick="closeCrdReader()" title="Back to setlist / songs">← Back</button>
         <div class="crd-reader-title">
-          <div class="crd-title-row"><h2 id="crd-title"></h2><span class="kch" id="crd-mini-capo"></span></div>
+          <div class="crd-title-row"><h2 id="crd-title"></h2><span class="kch" id="crd-mini-capo"></span>
+            <button class="btn btn-secondary btn-sm" id="crd-expand-btn" onclick="crdToggleChromeOnly()" title="Show / hide the keys and the toolbar">⌄ More</button></div>
           <div id="crd-meta"></div>
         </div>
         <div class="crd-reader-actions">
@@ -1435,9 +1445,10 @@ select.fi { cursor: pointer; }
       <input class="fi" id="ug-import-tags" type="text" placeholder="Neil Young" oninput="this.dataset.auto=''">
     </div>
     <div class="fg-row">
-      <div class="fg"><label title="The key the chord sheet is in (the shapes you play); the root key is worked out from it, the capo and the half-step tuning">Playing key</label><input class="fi" id="ug-import-key" type="text" placeholder="G"></div>
-      <div class="fg"><label title="The key the song was originally recorded in. The chord sheet is saved in this key and shown in your playing key, so changing it never moves the chords you see">Original key</label><input class="fi" id="ug-import-orig" type="text" placeholder="A"></div>
-      <div class="fg"><label id="lbl-ug-capo">Capo</label><input class="fi" id="ug-import-capo" type="text" placeholder="2"></div>
+      <div class="fg"><label title="The key the song was originally recorded in. The chord sheet is saved in this key">Original key</label><input class="fi" id="ug-import-orig" type="text" placeholder="A" onchange="formOrigChanged('ug-import-')"></div>
+      <div class="fg"><label title="The band key: the key this band plays the song in (the sounding key). The capo and the half-step tuning give the shapes you play">Band key</label><input class="fi" id="ug-import-key" type="text" placeholder="G" oninput="formPlayHint('ug-import-')"></div>
+      <div class="fg"><label id="lbl-ug-capo">Capo</label><input class="fi" id="ug-import-capo" type="text" placeholder="2" oninput="formPlayHint('ug-import-')"></div>
+      <div class="fg form-play-hint" id="ug-import-play"></div>
     </div>
     <div class="fg">
       <label style="display:flex;align-items:center;gap:6px;cursor:pointer">
@@ -1519,7 +1530,10 @@ const PROFILE     = new URLSearchParams(location.search).get('profile') || 'two_
 // (userFileName()). While DATA_BRANCH isn't the live `data` branch (the `dev` app reads
 // `data-next`), every localStorage key of this device's data and GitHub settings gets DATA_NS, so a
 // dev copy served from the same origin never touches the live app's data or token.
-const DATA_BRANCH = 'data-next';
+// The live app (main) reads `data`; the test copy served at dev/ reads `data-next` with its own
+// `_next` storage keys and the Live tab idle (see DATA_NS).
+const IS_DEV_COPY = /\/dev\//.test(location.pathname);
+const DATA_BRANCH = IS_DEV_COPY ? 'data-next' : 'data';
 const DATA_NS     = DATA_BRANCH === 'data' ? '' : '_next';
 const STORAGE_KEY = 'rep_v2'            + (PROFILE ? '_' + PROFILE : '') + DATA_NS;
 const SEED_FILE   = 'repertoire'        + (PROFILE ? '_' + PROFILE : '') + '.json'; // export file name
@@ -2270,17 +2284,16 @@ function songEditRow(s) {
     <td>
       <input class="inline-fi" id="ie-title" value="${esc(s.title)}" placeholder="Title" ${k}>
       <div class="inline-kch-row">
-        <input class="inline-fi inline-sm" id="ie-key"  value="${esc(formPlayKey(s))}" placeholder="Play key" title="Playing key (the shapes); the root is worked out from it" ${k}>
-        <input class="inline-fi inline-sm" id="ie-orig" value="${esc(s.origKey||'')}" placeholder="Orig key" title="The key the song was originally recorded in. The chord sheet is saved in this key and shown in your playing key, so changing it never moves the chords you see" ${k}>
-        <input class="inline-fi inline-sm" id="ie-capo" value="${esc(s.capo||'')}" placeholder="${capoWord()}" ${k}>
-        <input class="inline-fi inline-sm" id="ie-harp" value="${esc(s.harp||'')}" placeholder="Harp" ${k}>
+        <label class="ie-lbl">Original<input class="inline-fi inline-sm" id="ie-orig" value="${esc(s.origKey||'')}" onchange="formOrigChanged('ie-')" placeholder="A" title="The key the song was originally recorded in. The chord sheet is saved in this key" ${k}></label>
+        <label class="ie-lbl">Band key<input class="inline-fi inline-sm" id="ie-key" value="${esc(s.key||'')}" placeholder="G" title="The band key: the key this band plays the song in (the sounding key). The capo and the half-step tuning give the shapes you play" oninput="formPlayHint('ie-')" ${k}></label>
+        <label class="ie-lbl">${capoWord()}<input class="inline-fi inline-sm" id="ie-capo" value="${esc(s.capo||'')}" placeholder="0" oninput="formPlayHint('ie-')" ${k}></label>
+        <span class="form-play-hint" id="ie-play">${esc(playHintText(s.key, s.capo))}</span>
+        <label class="ie-lbl ie-harp">Harp<input class="inline-fi inline-sm" id="ie-harp" value="${esc(s.harp||'')}" placeholder="C" ${k}></label>
       </div>
-      <label style="display:flex;align-items:center;gap:4px;font-size:0.72rem;color:var(--text-dim);margin-top:6px;cursor:pointer">
-        <input type="checkbox" id="ie-tryout" ${s.tryOut ? 'checked' : ''}> <span class="tryout-icon">?</span> Not ready
-      </label>
-      <label style="display:flex;align-items:center;gap:4px;font-size:0.72rem;color:var(--text-dim);margin-top:4px;cursor:pointer">
-        <input type="checkbox" id="ie-lyrics" ${s.lyricsOnly ? 'checked' : ''}> <span class="lyrics-icon">🎤</span> Lyrics only
-      </label>
+      <div class="ie-checks">
+        <label><input type="checkbox" id="ie-tryout" ${s.tryOut ? 'checked' : ''}> <span class="tryout-icon">?</span> Not ready</label>
+        <label><input type="checkbox" id="ie-lyrics" ${s.lyricsOnly ? 'checked' : ''}> <span class="lyrics-icon">🎤</span> Lyrics only</label>
+      </div>
     </td>
     <td><input class="inline-fi" id="ie-tags" value="${esc(s.tags||'')}" placeholder="Tags" ${k}></td>
     <td><input class="inline-fi" id="ie-uglink" value="${esc(s.ugLink||'')}" placeholder="https://…" type="url" ${k}></td>
@@ -2293,7 +2306,7 @@ function songEditRow(s) {
   <tr class="editing-row editing-row-crd">
     <td colspan="${songsShowLikes ? 6 : 4}">
       <label class="crd-edit-label">Chord Sheet (CRD) — if filled in, this song opens in-app instead of Ultimate Guitar <span style="display:inline-flex;gap:6px"><button type="button" class="crd-expand-btn" onclick="pasteCrdInto('ie-crd')" title="Paste chords copied from the UG app (or anywhere)">📋 Paste</button><button type="button" class="crd-expand-btn" onclick="openCrdEditor('ie-crd')" title="Open full-page editor">⤢ Full editor</button></span></label>
-      <textarea class="inline-fi fi" id="ie-crd" rows="8" placeholder="Paste or type a chord/lyric sheet…">${esc(s.crd||'')}</textarea>
+      <textarea class="inline-fi fi" id="ie-crd" rows="8" data-key="${esc(sheetKeyFor(s))}" placeholder="Paste or type a chord/lyric sheet…">${esc(sheetTextFor(s))}</textarea>
     </td>
   </tr>`;
 }
@@ -2321,12 +2334,11 @@ function saveInlineEdit(id) {
   if (!title) { toast('Title is required'); return; }
   s.title       = title;
   s.tags        = document.getElementById('ie-tags')?.value.trim()        || '';
-  s.capo        = document.getElementById('ie-capo')?.value.trim()        || '';
-  s.key         = rootFromPlayKey(document.getElementById('ie-key')?.value, s.capo, s.key);
   s.harp        = document.getElementById('ie-harp')?.value.trim()        || '';
   s.origKey     = document.getElementById('ie-orig')?.value.trim()        || '';
   s.ugLink = normalizeUG(document.getElementById('ie-uglink')?.value || '');
-  s.crd    = document.getElementById('ie-crd')?.value || '';
+  saveBandKeyCapo(s, document.getElementById('ie-key')?.value, document.getElementById('ie-capo')?.value,
+    document.getElementById('ie-crd')?.value || '', formSheetKey('ie-'));
   s.tryOut = !!document.getElementById('ie-tryout')?.checked;
   s.lyricsOnly = !!document.getElementById('ie-lyrics')?.checked;
   inlineEditId = null;
@@ -2347,10 +2359,12 @@ function resetSongForm() {
   document.getElementById('f-tags').value   = '';
   document.getElementById('f-key').value    = '';
   document.getElementById('f-orig').value   = '';
+  document.getElementById('f-play').textContent = '';
   document.getElementById('f-capo').value   = '';
   document.getElementById('f-harp').value   = '';
   document.getElementById('f-uglink').value = '';
   document.getElementById('f-crd').value    = '';
+  delete document.getElementById('f-crd').dataset.key;
   document.getElementById('f-tryout').checked = false;
   document.getElementById('f-lyrics').checked = false;
 }
@@ -2367,12 +2381,12 @@ function saveSong() {
     id:          uid(),
     title,
     tags:        document.getElementById('f-tags').value.trim(),
-    key:         rootFromPlayKey(document.getElementById('f-key').value, document.getElementById('f-capo').value),
+    key:         document.getElementById('f-key').value.trim(),
     capo:        document.getElementById('f-capo').value.trim(),
     harp:        document.getElementById('f-harp').value.trim(),
     origKey:     document.getElementById('f-orig').value.trim(),
     ugLink: normalizeUG(document.getElementById('f-uglink').value),
-    crd:    document.getElementById('f-crd').value || '',
+    crd:    formSheetToPlay('f-'),
     tryOut: document.getElementById('f-tryout').checked,
     lyricsOnly: document.getElementById('f-lyrics').checked,
   });
@@ -2892,6 +2906,57 @@ function formPlayKey(s) {
   const shift = (parseInt(s.capo, 10) || 0) - (db.tuneUp ? 1 : 0);
   return (shift % 12 + 12) % 12 === 0 ? String(s.key).trim() : playKeyFor(s, db.tuneUp);
 }
+// Song forms on dev (Andrea, 2026-11-30): Original key, Band key (s.key) and Capo, with a
+// read-only "plays as" note — the playing key they give (band key − capo + tuning), which is the
+// key the form's chord sheet is in. playHintText builds the note; formPlayHint refreshes it live.
+function playHintText(key, capo) {
+  const p = playKeyFor({ key, capo }, db.tuneUp), k = parseKeyName(p);
+  return k ? `plays as ${spelledNote(k.idx, p)}${k.qual}` : '';
+}
+function formPlayHint(pre) {
+  const el = document.getElementById(pre + 'play');
+  if (el) el.textContent = playHintText(document.getElementById(pre + 'key')?.value, document.getElementById(pre + 'capo')?.value);
+}
+// The forms' chord sheets are shown and edited in the ORIGINAL key (Andrea, 2026-11-30): the textarea
+// carries the key its text is in (data-key; sheetKeyFor = the original key, or the playing key while
+// the song has none). formSheetKey reads it (a new song's sheet is taken to be in the Original key
+// field, else in the playing key the fields give). Changing the Original key field only relabels the
+// text (formOrigChanged) — editing never transposes it. On save the text is turned
+// back into the playing key (in memory sheets stay as played) — so a new band key or capo moves the
+// chords into the new shapes.
+function sheetKeyFor(s) {
+  const play = playKeyFor(s, db.tuneUp);
+  return (parseKeyName(s.origKey) && play) ? s.origKey.trim() : play;
+}
+function sheetTextFor(s) { return crdInKey(s.crd || '', playKeyFor(s, db.tuneUp), sheetKeyFor(s)); }
+function formSheetKey(pre) {
+  const ta = document.getElementById(pre + 'crd');
+  if (ta && parseKeyName(ta.dataset.key)) return ta.dataset.key;
+  const o = (document.getElementById(pre + 'orig')?.value || '').trim();
+  if (parseKeyName(o)) return o;
+  return playKeyFor({ key: document.getElementById(pre + 'key')?.value, capo: document.getElementById(pre + 'capo')?.value }, db.tuneUp);
+}
+// A new song's sheet (Add Song / UG import) turned into the playing key its fields give.
+function formSheetToPlay(pre) {
+  const text = document.getElementById(pre + 'crd')?.value || '';
+  const play = playKeyFor({ key: document.getElementById(pre + 'key')?.value, capo: document.getElementById(pre + 'capo')?.value }, db.tuneUp);
+  const k = formSheetKey(pre);
+  return (play && parseKeyName(k)) ? crdInKey(text, k, play) : text;
+}
+// The text is never transposed while editing (Andrea): a new Original key just says which key the
+// text is in.
+function formOrigChanged(pre) {
+  const ta = document.getElementById(pre + 'crd');
+  const o = (document.getElementById(pre + 'orig')?.value || '').trim();
+  if (ta && parseKeyName(o)) ta.dataset.key = o;
+}
+// Saves a form's band key and capo, and its sheet (text in textKey) back into the new playing key.
+function saveBandKeyCapo(s, keyVal, capoVal, crdText, textKey) {
+  s.key = (keyVal || '').trim();
+  s.capo = (capoVal || '').trim();
+  const play = playKeyFor(s, db.tuneUp);
+  s.crd = (play && parseKeyName(textKey)) ? crdInKey(crdText, textKey, play) : crdText;
+}
 function rootFromPlayKey(tkeyStr, capo, oldRoot) {
   const t = String(tkeyStr || '').trim(), tk = parseKeyName(t);
   if (!tk) return t;
@@ -2917,7 +2982,7 @@ function openCrdReader(id) {
   }
   crdEditKey  = s.key || '';
   crdEditTKey = deriveDefaultTKey(s);
-  document.getElementById('crd-chrome').classList.remove('crd-hidden');
+  crdSetChrome(false);                             // opens collapsed (Andrea)
   renderCrdBody();
   crdUpdateScrollPctLabel();
   crdAutoStop();
@@ -3012,17 +3077,23 @@ function crdUpdateMiniCapo() {
   const el = document.getElementById('crd-mini-capo');
   if (el) el.textContent = capoBadgeText(computeCapo(crdEditKey, crdEditTKey));
 }
-function crdToggleChromeOnly() {
-  document.getElementById('crd-chrome').classList.toggle('crd-hidden');
+// ⌄ More / ⌃ Less (and the Pedal Auto-scroll status pill) expand or collapse the reader's controls.
+function crdSetChrome(open) {
+  document.getElementById('crd-chrome').classList.toggle('crd-hidden', !open);
+  const b = document.getElementById('crd-expand-btn');
+  if (b) b.textContent = open ? '⌃ Less' : '⌄ More';
 }
-// Tapping the sheet: normally shows/hides the toolbar. In Pedal Auto-scroll mode it plays/pauses
-// instead (tap the status pill, bottom right, to show/hide the toolbar).
+function crdToggleChromeOnly() {
+  crdSetChrome(document.getElementById('crd-chrome').classList.contains('crd-hidden'));
+}
+// Tapping the sheet: does nothing (the controls open with ⌄ More; Andrea, 2026-11-30). In Pedal
+// Auto-scroll mode it plays/pauses.
 // Tapping a chord shows its diagram instead; while a diagram is open, any tap just closes it.
 function toggleCrdChrome(e) {
   if (hideChordDiagram()) return;
   const chord = e && e.target.closest && e.target.closest('.crd-chord');
   if (chord && showChordDiagram(chord)) return;
-  if (pedalAutoMode) crdAutoToggle(); else crdToggleChromeOnly();
+  if (pedalAutoMode) crdAutoToggle();
 }
 
 // −/+ nudge the playing key by a semitone (handy one-handed); ↺ discards any pending playing-key
@@ -3083,10 +3154,14 @@ function toggleKeyboardMode() {
   renderAll();
   if (crdSongId) renderCrdBody();
 }
-// Half-step down tuning keeps every song's shapes (the stored sheet) and capo and only moves
-// its root a semitone: down when turned on, back up when turned off (E shapes, capo 3: G, or F#
-// tuned down). db.tuneKeyMemo remembers each key exactly as it was spelled before the last flip,
-// so flipping back restores it byte for byte (G# → G → G#, not Ab) unless it was edited since.
+// Half-step down tuning (Andrea, 2026-11-30): the band key (s.key, the root) never moves; the capo
+// does. Turning it on raises every capo by one (the same shapes sound a half step lower tuned down),
+// turning it off lowers it by one. A guitar capo can't go below 0: a song at capo 0 turned off
+// (A shapes tuned down = Ab) drops its shapes two semitones and takes capo 1 (G shapes, capo 1 = Ab;
+// Andrea's choice) — the sheet is re-spelled for the new playing key. Keyboard Mode keeps the
+// negative transpose instead. db.tuneMemo = {id: {capo, shift, after}} remembers each song's capo
+// and shape shift before the last flip, so flipping back restores them exactly unless the capo was
+// edited since. (Until 2026-11-30 the toggle moved the root instead, via tuneKeyMemo.)
 function shiftKeyName(str, d) {
   const k = parseKeyName(str);
   return k ? formatKeyName(k.idx + d, k.qual) : str;
@@ -3094,24 +3169,36 @@ function shiftKeyName(str, d) {
 function toggleGlobalTune() {
   const cb = document.getElementById('global-tune-toggle');
   const turningOn = cb.checked;
-  if (!confirm(`This will move every song's root key ${turningOn ? 'down' : 'up'} a half step. Chords and ${capoWord().toLowerCase()} stay as they are. Continue?`)) {
+  const w = capoWord().toLowerCase();
+  if (!confirm(`Half-step down tuning ${turningOn ? 'on' : 'off'}: every song keeps its band key and its ${w} goes ${turningOn ? 'up' : 'down'} by one (a song with no ${w} moves to shapes two semitones lower, ${w} 1). Continue?`)) {
     cb.checked = !turningOn;
     return;
   }
-  const d = turningOn ? -1 : 1;
-  const memo = db.tuneKeyMemo || {}, next = {};
+  const d = turningOn ? 1 : -1;
+  const memo = db.tuneMemo || {}, next = {};
   db.songs.forEach(s => {
-    if (!parseKeyName(s.key)) return;
-    let nk = shiftKeyName(s.key, d);
+    const capo = parseInt(s.capo, 10) || 0;
     const prev = memo[s.id];
-    if (prev && shiftKeyName(prev, 0) === shiftKeyName(nk, 0)) nk = prev;
-    next[s.id] = s.key;
-    s.key = nk;
+    let nc, shift = 0;
+    if (prev && String(prev.after) === String(s.capo || '')) {
+      nc = parseInt(prev.capo, 10) || 0; shift = -(prev.shift || 0);   // exact way back
+    } else {
+      nc = capo + d;
+      if (nc < 0 && !keyboardMode) { shift = -2; nc += 2; }            // A shapes → G shapes, capo 1
+    }
+    const before = s.capo || '';
+    s.capo = nc ? String(nc) : '';
+    if (shift && s.crd) {
+      const play = playKeyFor(s, turningOn);                            // the new playing key
+      s.crd = withSpelling(play, () => transposeCrdText(s.crd, shift));
+    }
+    next[s.id] = { capo: before, shift, after: s.capo };
   });
-  db.tuneKeyMemo = next;
+  db.tuneMemo = next;
+  delete db.tuneKeyMemo;
   db.tuneUp = turningOn;
   save(); renderAll();
-  if (crdSongId) { const s = db.songs.find(x => x.id === crdSongId); if (s) crdEditKey = s.key || ''; renderCrdBody(); }
+  if (crdSongId) { const s = db.songs.find(x => x.id === crdSongId); if (s) { crdEditKey = s.key || ''; crdEditTKey = deriveDefaultTKey(s); } renderCrdBody(); }
 }
 
 // Rewrites the plain chord/lyric text (not HTML) at the given transpose — used by "Update root".
@@ -3217,6 +3304,7 @@ let crdEditorKeyId = null; // sibling Playing key field id, derived from targetI
 let crdEditorKey   = '';   // local Key field state, synced back to crdEditorKeyId on Done
 let crdEditorOrigId = null; // sibling Original key field id ("f-crd" -> "f-orig", "ie-crd" -> "ie-orig", …)
 let crdEditorOrig  = '';   // local Original key state, synced back on Done
+let crdEditorCapo  = '';   // local Capo state, synced back to the form's …-capo on Done
 let crdEditorPreviewing = false; // false = editing the textarea, true = showing the rendered preview (toggleCrdEditorPreview)
 
 // The full-page editor doubles as a lightweight CRD viewer: a Key field plus a live rendering of
@@ -3233,6 +3321,8 @@ function openCrdEditor(targetId) {
   crdEditorOrigId = targetId.replace(/crd$/, 'orig');
   const origEl = document.getElementById(crdEditorOrigId);
   crdEditorOrig = origEl ? origEl.value.trim() : '';
+  const capoEl = document.getElementById(targetId.replace(/crd$/, 'capo'));
+  crdEditorCapo = capoEl ? capoEl.value.trim() : '';
   renderCrdEditorMeta();
   setCrdEditorPreviewing(false);
   openModal('crd-editor');
@@ -3249,23 +3339,29 @@ function closeCrdEditor() {
     keyEl.value = crdEditorKey;
     keyEl.dispatchEvent(new Event('input', { bubbles: true }));
   }
+  const capoEl = crdEditorTargetId && document.getElementById(crdEditorTargetId.replace(/crd$/, 'capo'));
+  if (capoEl) {
+    capoEl.value = crdEditorCapo;
+    capoEl.dispatchEvent(new Event('input', { bubbles: true }));
+  }
   const origEl = crdEditorOrigId && document.getElementById(crdEditorOrigId);
-  if (origEl) {
+  if (origEl && origEl.value.trim() !== crdEditorOrig.trim()) {
     origEl.value = crdEditorOrig;
-    origEl.dispatchEvent(new Event('input', { bubbles: true }));
+    formOrigChanged(crdEditorTargetId.replace(/crd$/, ''));   // the text is now in that key (not transposed)
   }
   closeModal('crd-editor');
   crdEditorTargetId = crdEditorKeyId = crdEditorOrigId = null;
 }
 
 function renderCrdEditorMeta() {
-  document.getElementById('crd-editor-meta').innerHTML = `<div class="kch-wrap">
-    <span class="kch-arrow">Playing key</span>
-    <input class="kch kch-edit kch-key" id="crd-editor-key-input" type="text" placeholder="Playing key" title="Playing key (the key the sheet is in)" autocomplete="off"
-      value="${esc(crdEditorKey)}" oninput="crdEditorKeyEdited(this.value)">
-    <span class="kch-arrow">Original key</span>
-    <input class="kch kch-edit kch-key" id="crd-editor-orig-input" type="text" placeholder="Original key" title="The key the song was originally recorded in. The chord sheet is saved in this key and shown in your playing key, so changing it never moves the chords you see" autocomplete="off"
-      value="${esc(crdEditorOrig)}" oninput="crdEditorOrig = this.value">
+  document.getElementById('crd-editor-meta').innerHTML = `<div class="kch-wrap crd-editor-keys">
+    <label class="ie-lbl">Original key<input class="kch kch-edit kch-key" id="crd-editor-orig-input" type="text" placeholder="A" title="The key the song was originally recorded in. The text here is in this key" autocomplete="off"
+      value="${esc(crdEditorOrig)}" oninput="crdEditorOrig = this.value; crdEditorKeyEdited(crdEditorKey)"></label>
+    <label class="ie-lbl">Band key<input class="kch kch-edit kch-key" id="crd-editor-key-input" type="text" placeholder="G" title="The band key: the key this band plays the song in (the sounding key). The capo and the half-step tuning give the shapes you play" autocomplete="off"
+      value="${esc(crdEditorKey)}" oninput="crdEditorKeyEdited(this.value)"></label>
+    <label class="ie-lbl">${capoWord()}<input class="kch kch-edit kch-key" id="crd-editor-capo-input" type="text" placeholder="0" autocomplete="off"
+      value="${esc(crdEditorCapo)}" oninput="crdEditorCapo = this.value; crdEditorKeyEdited(crdEditorKey)"></label>
+    <span class="kch-arrow" id="crd-editor-play">${esc(crdEditorPlayText())}</span>
   </div>`;
 }
 
@@ -3277,7 +3373,13 @@ function setCrdEditorPreviewing(on) {
   const ta = document.getElementById('crd-editor-textarea');
   const pv = document.getElementById('crd-editor-preview');
   const btn = document.getElementById('crd-editor-preview-btn');
-  if (on) pv.innerHTML = renderCrdHTML(ta.value, 0);
+  if (on) {
+    // The text is in the original key; the preview shows it in the playing key (band key + capo).
+    const play = playKeyFor({ key: crdEditorKey, capo: crdEditorCapo }, db.tuneUp);
+    const from = crdEditorSheetKey();
+    const d = keyShift(from, play) || 0;
+    pv.innerHTML = withSpelling(play, () => renderCrdHTML(ta.value, d));
+  }
   ta.style.display = on ? 'none' : '';
   pv.style.display = on ? '' : 'none';
   if (on) crdFitPairs(pv);
@@ -3286,8 +3388,20 @@ function setCrdEditorPreviewing(on) {
 }
 function toggleCrdEditorPreview() { setCrdEditorPreviewing(!crdEditorPreviewing); }
 
+// The key the editor's sheet is in: the band key typed here with the form's capo and the tuning.
+// The key the editor's text is in: its own Original key box once it parses, else the form's.
+function crdEditorSheetKey() {
+  if (parseKeyName(crdEditorOrig)) return crdEditorOrig.trim();
+  return crdEditorTargetId ? formSheetKey(crdEditorTargetId.replace(/crd$/, '')) : '';
+}
+function crdEditorPlayText() {
+  const k = crdEditorSheetKey(), p = playHintText(crdEditorKey, crdEditorCapo);
+  return [k ? `text in ${k}` : '', p].filter(Boolean).join(' · ');
+}
 function crdEditorKeyEdited(value) {
   crdEditorKey = value;
+  const el = document.getElementById('crd-editor-play');
+  if (el) el.textContent = crdEditorPlayText();
 }
 
 // Scroll distance per key press — the larger of "most of the visible pane" (like Page Down) or
@@ -3929,22 +4043,21 @@ function slEditRow(s, i, nested) {
       </div>
     </div>
     <div class="inline-kch-row">
-      <input class="inline-fi inline-sm" id="sl-ie-key"  value="${esc(formPlayKey(s))}" placeholder="Play key" title="Playing key (the shapes); the root is worked out from it" ${k}>
-      <input class="inline-fi inline-sm" id="sl-ie-orig" value="${esc(s.origKey||'')}" placeholder="Orig key" title="The key the song was originally recorded in. The chord sheet is saved in this key and shown in your playing key, so changing it never moves the chords you see" ${k}>
-      <input class="inline-fi inline-sm" id="sl-ie-capo" value="${esc(s.capo||'')}" placeholder="${capoWord()}" ${k}>
-      <input class="inline-fi inline-sm" id="sl-ie-harp" value="${esc(s.harp||'')}" placeholder="Harp" ${k}>
+      <label class="ie-lbl">Original<input class="inline-fi inline-sm" id="sl-ie-orig" value="${esc(s.origKey||'')}" onchange="formOrigChanged('sl-ie-')" placeholder="A" title="The key the song was originally recorded in. The chord sheet is saved in this key" ${k}></label>
+      <label class="ie-lbl">Band key<input class="inline-fi inline-sm" id="sl-ie-key" value="${esc(s.key||'')}" placeholder="G" title="The band key: the key this band plays the song in (the sounding key). The capo and the half-step tuning give the shapes you play" oninput="formPlayHint('sl-ie-')" ${k}></label>
+      <label class="ie-lbl">${capoWord()}<input class="inline-fi inline-sm" id="sl-ie-capo" value="${esc(s.capo||'')}" placeholder="0" oninput="formPlayHint('sl-ie-')" ${k}></label>
+      <span class="form-play-hint" id="sl-ie-play">${esc(playHintText(s.key, s.capo))}</span>
+      <label class="ie-lbl ie-harp">Harp<input class="inline-fi inline-sm" id="sl-ie-harp" value="${esc(s.harp||'')}" placeholder="C" ${k}></label>
     </div>
-    <label style="display:flex;align-items:center;gap:4px;font-size:0.72rem;color:var(--text-dim);cursor:pointer">
-      <input type="checkbox" id="sl-ie-tryout" ${s.tryOut ? 'checked' : ''}> <span class="tryout-icon">?</span> Not ready
-    </label>
-    <label style="display:flex;align-items:center;gap:4px;font-size:0.72rem;color:var(--text-dim);cursor:pointer">
-      <input type="checkbox" id="sl-ie-lyrics" ${s.lyricsOnly ? 'checked' : ''}> <span class="lyrics-icon">🎤</span> Lyrics only
-    </label>
+    <div class="ie-checks">
+      <label><input type="checkbox" id="sl-ie-tryout" ${s.tryOut ? 'checked' : ''}> <span class="tryout-icon">?</span> Not ready</label>
+      <label><input type="checkbox" id="sl-ie-lyrics" ${s.lyricsOnly ? 'checked' : ''}> <span class="lyrics-icon">🎤</span> Lyrics only</label>
+    </div>
     <input class="inline-fi" id="sl-ie-tags" value="${esc(s.tags||'')}" placeholder="Tags" ${k}>
     <input class="inline-fi" id="sl-ie-uglink" value="${esc(s.ugLink||'')}" placeholder="https://…" type="url" ${k}>
     <div>
       <label class="crd-edit-label">Chord Sheet (CRD) — if filled in, this song opens in-app instead of Ultimate Guitar <span style="display:inline-flex;gap:6px"><button type="button" class="crd-expand-btn" onclick="pasteCrdInto('sl-ie-crd')" title="Paste chords copied from the UG app (or anywhere)">📋 Paste</button><button type="button" class="crd-expand-btn" onclick="openCrdEditor('sl-ie-crd')" title="Open full-page editor">⤢ Full editor</button></span></label>
-      <textarea class="inline-fi" id="sl-ie-crd" rows="8" placeholder="Paste or type a chord/lyric sheet…">${esc(s.crd||'')}</textarea>
+      <textarea class="inline-fi" id="sl-ie-crd" rows="8" data-key="${esc(sheetKeyFor(s))}" placeholder="Paste or type a chord/lyric sheet…">${esc(sheetTextFor(s))}</textarea>
     </div>
   </div>`;
 }
@@ -3967,12 +4080,11 @@ function saveSlEdit(id) {
   if (!title) { toast('Title is required'); return; }
   s.title  = title;
   s.tags   = document.getElementById('sl-ie-tags')?.value.trim()  || '';
-  s.capo   = document.getElementById('sl-ie-capo')?.value.trim()  || '';
-  s.key    = rootFromPlayKey(document.getElementById('sl-ie-key')?.value, s.capo, s.key);
   s.harp   = document.getElementById('sl-ie-harp')?.value.trim()  || '';
   s.origKey = document.getElementById('sl-ie-orig')?.value.trim() || '';
   s.ugLink = normalizeUG(document.getElementById('sl-ie-uglink')?.value || '');
-  s.crd    = document.getElementById('sl-ie-crd')?.value || '';
+  saveBandKeyCapo(s, document.getElementById('sl-ie-key')?.value, document.getElementById('sl-ie-capo')?.value,
+    document.getElementById('sl-ie-crd')?.value || '', formSheetKey('sl-ie-'));
   s.tryOut = !!document.getElementById('sl-ie-tryout')?.checked;
   s.lyricsOnly = !!document.getElementById('sl-ie-lyrics')?.checked;
   slEditSongId = null;
@@ -5547,7 +5659,7 @@ async function doPull(cfg) {
 // ─────────────────────────────────────────
 // App build stamp (Italian time), shown at the bottom of the header ⋯ menu so a reload can be
 // checked against the latest deploy. Bump it in every commit that changes the app.
-const APP_BUILD = '2026-11-30 01:00';
+const APP_BUILD = '2026-11-30 02:00';
 document.getElementById('app-build').textContent = 'Build ' + APP_BUILD;
 
 const UG_TYPES = ['ukulele-chords','bass-tabs','drum-tabs','power-tab','chords','tabs','tab','official','pro'];
@@ -5572,8 +5684,10 @@ function openUGImport(noFocus) {
     const el = document.getElementById(f); el.value = ''; el.dataset.auto = '';
   }
   document.getElementById('ug-import-crd').value = '';
+  delete document.getElementById('ug-import-crd').dataset.key;
   document.getElementById('ug-import-key').value = '';
   document.getElementById('ug-import-orig').value = '';
+  document.getElementById('ug-import-play').textContent = '';
   document.getElementById('ug-import-capo').value = '';
   document.getElementById('ug-import-tryout').checked = false;
   document.getElementById('ug-import-btn').disabled = true;
@@ -5643,12 +5757,12 @@ function quickAddUGImport() {
   const tags = document.getElementById('ug-import-tags').value.trim() || parsed.artist || '';
   db.songs.push({
     id: uid(), title, tags,
-    key: rootFromPlayKey(document.getElementById('ug-import-key').value, document.getElementById('ug-import-capo').value),
+    key: document.getElementById('ug-import-key').value.trim(),
     capo: document.getElementById('ug-import-capo').value.trim(),
     harp: '',
     origKey: document.getElementById('ug-import-orig').value.trim(),
     ugLink: normalizeUG(parsed.ugLink || url),
-    crd: document.getElementById('ug-import-crd').value || '',
+    crd: formSheetToPlay('ug-import-'),
     tryOut: document.getElementById('ug-import-tryout').checked,
     lyricsOnly: false,
   });
