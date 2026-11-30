@@ -64,7 +64,7 @@ Status: agreed plan, nothing built yet (Andrea, 2026-11-29). This is the single 
 12. ✅ *(on dev, 2026-11-30)* Friends links, the new Most relevant order, and songs published as a map for rule checks (R#8).
 
 **Phase 3: before anyone else gets a token**
-13. Private data repo in a free org: songs, users, proposals, snapshots and backups move there (this settles R#6). The anonymous read path goes away, and the public `data` branch is deleted (with a confirm).
+13. 🔧 *(on dev, 2026-11-30: repo created, app reads/writes it)* Private data repo in a free org: songs, users, proposals, snapshots and backups move there (this settles R#6). The anonymous read path goes away, and the public `data` branch is deleted (with a confirm).
 14. Admin tab: bands, leads and members, deleting songs for good, and band delete = hide.
     - Later additions: band details (audience name, Instagram, TinyURL; replaces ✎ Edit profiles), a people overview and remove-a-person, catalogue clean-up and duplicate merge, all proposals, history and restore, and a health check.
 15. Firebase rules by uid: `admins`, members, self sign-up off (R#7).
