@@ -18,6 +18,7 @@ Status: agreed plan, nothing built yet (Andrea, 2026-11-29). This is the single 
 - Each song exists once with a permanent id (`songs.json`, chords plus the key they're written in, plus the original key).
 - Key, harp and half-step tuning are per band (`band_<band>.json`). A user can override the tuning locally.
 - Capo, scroll speed, Keyboard Mode, My setlists and settings are per user in a band (`user_<band>_<login>.json`).
+- Every user also has **My songs**, a personal space shown with each band; a song goes to a band by proposal.
 - Everyone sees song changes. A band that needs its own version duplicates the song.
 
 **Follow lead**
@@ -76,9 +77,10 @@ Status: agreed plan, nothing built yet (Andrea, 2026-11-29). This is the single 
 
 **Phase 5: bandmates' own data**
 19. Capo, tuning override, speed, Keyboard Mode, My setlists and settings, pushed to their own branch.
+19b. **My songs** (Andrea, 2026-12-01): a personal space for every user, shown with whichever band is open (👤, only to its owner), in `mine_<login>.json` on their own branch. See bandmates-v2.md "My songs".
 
 **Phase 6: merges**
-20. Song proposals (add/edit) with field-level three-way merge and a review screen.
+20. Song proposals (add/edit) with field-level three-way merge and a review screen. Includes **Propose to band** for a 👤 song, and a mate's edits to band songs becoming proposals instead of staying on the device.
 21. Setlist proposals (`iid` ops).
 22. Line-level chord merge, if needed.
 
