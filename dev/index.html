@@ -1755,12 +1755,10 @@ async function boot() {
   if (!db.tagMeta) db.tagMeta = {};
   renderProfileSelect();
   renderAll();
-  // The dev copy (DATA_NS set, served at dev/) shares Firebase and the live keys with the real app on
-  // the same origin, so it never resumes a live or connects to requests — the Live tab stays idle.
-  if (!DATA_NS) {
-    loadLiveRec(); renderLiveRec();   // a live started before the app was closed carries on
-    liveInit();                       // Live tab: audience requests (reconnects if a setlist is published)
-  }
+  // The dev copy (DATA_NS set, served at dev/) runs the Live tab on its own gig node and keys
+  // (LIVE_GIG = <profile>_next, every rep_live_* key + DATA_NS), so it never touches the real one.
+  loadLiveRec(); renderLiveRec();     // a live started before the app was closed carries on
+  liveInit();                         // Live tab: audience requests (reconnects if a setlist is published)
   syncHeaderHeight();
   // Inter/DM Mono load async from Google Fonts (see <head>) and can nudge the header's
   // wrapped height slightly once they swap in — resync once that settles.
@@ -4558,7 +4556,7 @@ function saveSetlist() {
 // per-profile localStorage key (not in db, so it isn't pushed half-done), so it survives the
 // app being closed/reloaded until Stop.
 // ─────────────────────────────────────────
-const LIVE_REC_KEY = 'rep_live_rec' + (PROFILE ? '_' + PROFILE : '');
+const LIVE_REC_KEY = 'rep_live_rec' + (PROFILE ? '_' + PROFILE : '') + DATA_NS;
 let liveRec = null;   // { kind, date:'YYYY-MM-DD', startedAt:ms, songIds:[...] } | null
 
 function loadLiveRec() {
@@ -5275,6 +5273,8 @@ function getGithubConfig() {
     cfg.branch = DATA_BRANCH;
     localStorage.setItem(GH_CFG_KEY, JSON.stringify(cfg));
   }
+  // The dev copy always reads and writes data-next (pushes, snapshots, Firebase backup), whatever was typed.
+  if (cfg && DATA_NS) cfg.branch = DATA_BRANCH;
   return cfg;
 }
 
@@ -5531,10 +5531,8 @@ async function doPush(cfg) {
 
     toast(wrote ? 'Pushed to GitHub!' : 'Nothing to push: the repo already matches');
     document.getElementById('sync-banner').classList.add('hidden');
-    if (!DATA_NS) {                    // the dev copy leaves the real app's queue and backups alone
-      await liveArchiveFlush();        // any live snapshot still waiting on this iPad
-      fbBackupPush(cfg);               // Firebase backup (signed in only; silent otherwise)
-    }
+    await liveArchiveFlush();          // any live snapshot still waiting on this iPad (dev copy: on data-next)
+    fbBackupPush(cfg);                 // Firebase backup (signed in only; silent otherwise)
   } catch (err) {
     toast('Push failed: ' + err.message, 4000);
   } finally {
@@ -5659,7 +5657,7 @@ async function doPull(cfg) {
 // ─────────────────────────────────────────
 // App build stamp (Italian time), shown at the bottom of the header ⋯ menu so a reload can be
 // checked against the latest deploy. Bump it in every commit that changes the app.
-const APP_BUILD = '2026-11-30 02:00';
+const APP_BUILD = '2026-11-30 10:10';
 document.getElementById('app-build').textContent = 'Build ' + APP_BUILD;
 
 const UG_TYPES = ['ukulele-chords','bass-tabs','drum-tabs','power-tab','chords','tabs','tab','official','pro'];
@@ -5891,13 +5889,13 @@ document.addEventListener('keydown', e => {
 // reads requests; the database rules (FIREBASE_SETUP.md) enforce that. The gig id is the profile
 // id, so each profile's audience link/QR code never changes and can be printed once.
 const FB_CFG_KEY   = 'rep_firebase';                 // { apiKey, dbUrl, email, refreshToken } — device-local, shared by all profiles
-const LIVE_SET_KEY = 'rep_live_set_' + PROFILE;      // setlist chosen in the Live tab
-const LIVE_VIEW_KEY = 'rep_live_view_' + PROFILE;    // 'tags' (default) or 'titles': what the audience page shows
-const LIVE_GIG_KEY = 'rep_live_gig_' + PROFILE;     // { place, when: 'YYYY-MM-DDTHH:MM' } — gig venue/time shown on the audience page
-const LIVE_IMG_KEY = 'rep_live_img_' + PROFILE;     // gig image (JPEG data URL, resized) shown on the audience page
-const LIVE_ROUND_KEY = 'rep_live_round_' + PROFILE; // request round (ms), new on every Clear requests: published as info.reqRound
-const LIVE_PUB_KEY = 'rep_live_pub_' + PROFILE;      // JSON list of the published song ids, while published
-const LIVE_NOW_KEY = 'rep_live_now_' + PROFILE;      // { on, open, hist: [songId, …] } — Now playing on the audience page
+const LIVE_SET_KEY = 'rep_live_set_' + PROFILE + DATA_NS;      // setlist chosen in the Live tab
+const LIVE_VIEW_KEY = 'rep_live_view_' + PROFILE + DATA_NS;    // 'tags' (default) or 'titles': what the audience page shows
+const LIVE_GIG_KEY = 'rep_live_gig_' + PROFILE + DATA_NS;     // { place, when: 'YYYY-MM-DDTHH:MM' } — gig venue/time shown on the audience page
+const LIVE_IMG_KEY = 'rep_live_img_' + PROFILE + DATA_NS;     // gig image (JPEG data URL, resized) shown on the audience page
+const LIVE_ROUND_KEY = 'rep_live_round_' + PROFILE + DATA_NS; // request round (ms), new on every Clear requests: published as info.reqRound
+const LIVE_PUB_KEY = 'rep_live_pub_' + PROFILE + DATA_NS;      // JSON list of the published song ids, while published
+const LIVE_NOW_KEY = 'rep_live_now_' + PROFILE + DATA_NS;      // { on, open, hist: [songId, …] } — Now playing on the audience page
 function liveReqRound() { try { return +localStorage.getItem(LIVE_ROUND_KEY) || 0; } catch { return 0; } }
 // song id -> how many requests it has right now (any status)
 function liveReqCounts() {
@@ -5906,8 +5904,8 @@ function liveReqCounts() {
   return out;
 }
 function liveLikeRound() { try { return +localStorage.getItem(LIVE_LIKE_ROUND_KEY) || 0; } catch { return 0; } }
-const LIVE_LIKE_ROUND_KEY = 'rep_live_like_round_' + PROFILE; // like round (ms), new on every likes reset: published as info.likeRound
-const LIVE_GIG     = PROFILE;
+const LIVE_LIKE_ROUND_KEY = 'rep_live_like_round_' + PROFILE + DATA_NS; // like round (ms), new on every likes reset: published as info.likeRound
+const LIVE_GIG     = PROFILE + DATA_NS;   // the dev copy uses gigs/<profile>_next, so real audience data is never touched
 const FB_SETUP_URL = 'https://github.com/andreabarsanti-alt/Repertoire/blob/main/FIREBASE_SETUP.md';
 const QR_LIB_URLS  = ['https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js',
                       'https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js'];
@@ -5922,7 +5920,7 @@ let liveShowDone = true, liveEditingSetup = false;   // done requests shown by d
 
 // Venue location: where this iPad was when the live started (or when you tap "Set here"). Kept on
 // this device only, never sent to Firebase; each request's location is compared against it.
-const LIVE_LOC_KEY = 'rep_live_loc_' + PROFILE;     // {lat, lng, acc, at}
+const LIVE_LOC_KEY = 'rep_live_loc_' + PROFILE + DATA_NS;     // {lat, lng, acc, at}
 const LIVE_NEAR_M = 300;                            // base radius counted as "in the audience"
 // Gig place and start time, typed in the Live tab and published to the audience page (info.gigPlace /
 // info.gigAt, ms) so people can see where and when before the show starts.
@@ -6677,7 +6675,7 @@ function buildSnapshotPdf(d, title, place) {
 // Nothing else saves one. The repo is public, so exact phone positions and phone ids are left out
 // (only the location verdict and visit totals). Without a saved token (or if the push fails) the
 // snapshot waits in rep_req_archive_<profile> and goes up with the next snapshot or ⬆ Push.
-const LIVE_ARCHIVE_KEY = 'rep_req_archive_' + PROFILE;
+const LIVE_ARCHIVE_KEY = 'rep_req_archive_' + PROFILE + DATA_NS;
 function liveArchiveQueue() { try { return JSON.parse(localStorage.getItem(LIVE_ARCHIVE_KEY) || '[]') || []; } catch { return []; } }
 function liveArchiveSave(q) { try { if (q.length) localStorage.setItem(LIVE_ARCHIVE_KEY, JSON.stringify(q)); else localStorage.removeItem(LIVE_ARCHIVE_KEY); } catch {} }
 function liveSnapshotData() {
@@ -7405,12 +7403,13 @@ const LIVE_SHORT_DEFAULT_DB = 'two-of-us-live';
 const LIVE_TINY_LINKS = { two_of_us: 'https://tinyurl.com/4cys25ft', loose_ends: 'https://tinyurl.com/2sxrpnx9' };
 // Device-local, per profile: the link typed in the Show big popup. Unset = the default above;
 // saved empty = the real link (no TinyURL).
-const LIVE_LINK_KEY = 'rep_live_link_' + PROFILE;
+const LIVE_LINK_KEY = 'rep_live_link_' + PROFILE + DATA_NS;
 function liveLinkSaved() { try { return localStorage.getItem(LIVE_LINK_KEY); } catch { return null; } }
 function liveRealUrl() { return liveShortUrl() || liveAudienceUrl(); }
 // What the QR code, link, Copy link and print use: the saved link, else this profile's TinyURL,
 // else the r/ short link, else the full one.
 function liveShareUrl() {
+  if (DATA_NS) return liveAudienceUrl();   // dev copy: its own request.html under dev/, never the real links
   const saved = liveLinkSaved();
   if (saved !== null) return saved.trim() || liveRealUrl();
   return LIVE_TINY_LINKS[LIVE_GIG] || liveRealUrl();
