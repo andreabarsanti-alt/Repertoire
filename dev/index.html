@@ -987,6 +987,13 @@ select.fi { cursor: pointer; }
 .acc-row { display: flex; gap: 6px; flex-wrap: wrap; }
 .acc-row .fi { flex: 1; min-width: 140px; }
 .acc-band { padding: 3px 0; }
+#follow-btn.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+#follow-btn.err { border-color: #e0a85c; color: #e0a85c; }
+.fol-opt { display: flex; gap: 10px; align-items: flex-start; padding: 8px 0; border-top: 1px solid var(--border); cursor: pointer; }
+.fol-opt:first-child { border-top: none; }
+.fol-opt small { display: block; color: var(--text-dim); font-size: .75rem; }
+.fol-opt.dis { opacity: .45; cursor: default; }
+.fol-status { margin-top: 10px; font-size: .8rem; color: var(--text-dim); }
 .acc-warn { border: 1px solid #e0a85c; color: #e0a85c; border-radius: 8px; padding: 8px 10px; margin-bottom: 8px; font-size: .85rem; }
 .hidden-row { display: flex; align-items: center; gap: 8px; padding: 7px 0; border-top: 1px solid var(--border); }
 .hidden-row span { flex: 1; min-width: 0; display: flex; flex-direction: column; }
@@ -1058,6 +1065,7 @@ select.fi { cursor: pointer; }
     <button class="tab-btn" data-tab="admin" id="admin-tab-btn" style="display:none" title="Bands, leads and members, deleting songs for good (admins only)">Admin</button>
   </nav>
   <div class="hdr-actions">
+    <button class="btn btn-secondary btn-sm" id="follow-btn" style="display:none" onclick="openFollowModal()" title="Follow lead: the lead's app opens songs on the bandmates' devices">📡</button>
     <div class="hdr-more" id="hdr-more">
       <div class="hdr-toggles">
       <label class="tune-toggle" title="Increases (or restores) every song's Capo by 1 fret — e.g. for an instrument tuned down a half step">
@@ -1161,6 +1169,13 @@ select.fi { cursor: pointer; }
     <h2>👤 Account</h2>
     <div id="account-body"></div>
     <div class="modal-footer"><button class="btn btn-secondary" onclick="closeModal('account-modal')">Close</button></div>
+  </div>
+</div>
+<div class="overlay hidden" id="follow-modal">
+  <div class="modal" style="max-width:480px">
+    <h2>📡 Follow lead</h2>
+    <div id="follow-body"></div>
+    <div class="modal-footer"><button class="btn btn-secondary" onclick="closeModal('follow-modal')">Close</button></div>
   </div>
 </div>
 <div class="overlay hidden" id="hidden-modal">
@@ -3389,6 +3404,7 @@ function openCrdReader(id) {
   if (crdSongId === id && !document.getElementById('crd-reader').classList.contains('hidden')) return;
   document.activeElement?.blur?.();                // so pedal/keyboard keys can't re-trigger that link
   crdSongId = id;
+  followLeadSend(s);                               // 📡 Lead: bandmates following open it too
   if (liveRec) {                                   // only while a live is running (Now playing ● Start)
     liveRecNote(id);                               // noted down for the live setlist
     liveNowOpen(id);                               // "Now playing" on the audience page
@@ -6124,7 +6140,7 @@ async function doPull(cfg) {
 // ─────────────────────────────────────────
 // App build stamp (Italian time), shown at the bottom of the header ⋯ menu so a reload can be
 // checked against the latest deploy. Bump it in every commit that changes the app.
-const APP_BUILD = '2026-12-01 01:10';
+const APP_BUILD = '2026-12-01 02:00';
 document.getElementById('app-build').textContent = 'Build ' + APP_BUILD;
 
 const UG_TYPES = ['ukulele-chords','bass-tabs','drum-tabs','power-tab','chords','tabs','tab','official','pro'];
@@ -6683,6 +6699,7 @@ async function identityLink() {
 // anyone who isn't a lead (or the admin).
 function liveIsMate() { return liveSignedIn() && fbIsAdmin === false && (fbRole === 'mate' || (fbRole === 'lead' && ghCapsLead() && ghRole() === 'mate')); }
 function renderLiveTabs() {
+  renderFollowBtn();
   const lead = liveCanRun() !== false, member = lead || liveIsMate();
   const show = (tab, on) => { const b = document.querySelector(`.tab-btn[data-tab="${tab}"]`); if (b) b.style.display = on ? '' : 'none'; return on; };
   const okLive = show('live', lead), okPg = show('pastgigs', lead), okReq = show('requests', member);
@@ -6706,6 +6723,7 @@ function liveForgetAccount() {
   liveLikes = null; liveVisits = null; liveLiveVisits = null; liveFriends = null; liveState = null;
   livePg = null; livePgLikes = null; livePgNotes = null; livePgGeneral = null; livePgAt = 0; liveVisitsAt = 0;
   adminData = null; fbIsAdmin = null; fbRole = null; fbLogin = null;
+  followDisconnect();
   renderLiveBadge();
 }
 function fbMyUid() { return fbUid || getFbConfig()?.uid || null; }
@@ -6744,7 +6762,7 @@ async function liveWhoAmI() {
   // Now the role is known: leads connect, mates connect to read the requests, others see nothing.
   if (liveIsMate()) { liveFetchInfo(); liveConnect(); }          // the page's state and the requests, to read
   else if (liveCanRun()) { if (livePublished()) liveConnect(); else liveFetchInfo(); }
-  renderLive(); renderRequestsTab(); renderAccount(); identityCheck();
+  renderLive(); renderRequestsTab(); renderAccount(); identityCheck(); followStart();
   if (document.getElementById('tab-pastgigs')?.classList.contains('active')) renderPgTab();
 }
 
@@ -7013,6 +7031,170 @@ function liveSignOut() {
   const cfg = getFbConfig();
   saveFbConfig({ ...cfg, refreshToken: null, uid: null });
   fbIdToken = null; fbUid = null; liveForgetAccount(); renderLive(); renderAdminTabBtn(); renderLiveTabs();
+}
+
+// ─────────────────────────────────────────
+// FOLLOW LEAD (Phase 4 steps 17–18, Andrea 2026-12-01). Firebase `follow/<band>` (LIVE_GIG, so
+// the dev copy uses <band>_next): `cur` = {id, title, at, by, sig} — written by a lead's app on
+// every song opened in the chord reader while its 📡 mode is Lead; a follower's app listens to the
+// whole node (one EventSource) and opens the same song with its own capo, tuning, speed and
+// Scroll %. Only opening is sent; closing, scrolling, auto-scroll and pedal stay local.
+// Missing or different song (step 18): the follower writes `want/<uid>` = {id, at}; the lead's app,
+// listening too, answers at `songs/<key>` with the catalogue + band entry (sheet in its original
+// key, `crdKey`); the follower stores it under the same id (so the next ⬇ Pull replaces it in
+// place) and opens it. The lead's next song clears `songs` and `want`. `sig` = a hash of the sheet
+// in its original key, the band key and the title, so a follower can tell its copy differs.
+// Mode per device and band: localStorage FOLLOW_KEY = 'lead' | 'follow' | ''.
+// ─────────────────────────────────────────
+const FOLLOW_KEY = 'rep_follow_' + PROFILE + DATA_NS;
+let followES = null, followState = 'off', followData = {}, followTimer = null, followRetry = null;
+let followSeenAt = 0, followWant = null, followServed = new Set(), followLast = '';
+function followMode() { try { return localStorage.getItem(FOLLOW_KEY) || ''; } catch { return ''; } }
+function followCanLead() { return liveSignedIn() && liveCanRun() === true; }
+function followCanFollow() { return liveSignedIn() && (liveCanRun() === true || liveIsMate()); }
+function followModeOk(m = followMode()) { return m === 'lead' ? followCanLead() : m === 'follow' ? followCanFollow() : false; }
+function followPath(sub) { return `follow/${encodeURIComponent(LIVE_GIG)}${sub ? '/' + sub : ''}`; }
+function followSig(s) {
+  const t = sheetTextFor(s) + '\n' + (s.key || '') + '\n' + (s.title || '');
+  let h = 2166136261; for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return (h >>> 0).toString(36);
+}
+function followWho() { return getGithubConfig()?.login || String(getFbConfig()?.email || '').split('@')[0] || 'lead'; }
+
+function renderFollowBtn() {
+  const b = document.getElementById('follow-btn'); if (!b) return;
+  const show = followCanFollow();
+  b.style.display = show ? '' : 'none';
+  const m = followModeOk() ? followMode() : '';
+  b.textContent = m === 'lead' ? '📡 Lead' : m === 'follow' ? '📡 Following' : '📡';
+  b.classList.toggle('on', !!m && followState === 'live');
+  b.classList.toggle('err', !!m && followState === 'error');
+  if (!document.getElementById('follow-modal')?.classList.contains('hidden')) renderFollowModal();
+}
+function openFollowModal() { renderFollowModal(); openModal('follow-modal'); }
+function renderFollowModal() {
+  const el = document.getElementById('follow-body'); if (!el) return;
+  const m = followModeOk() ? followMode() : '', lead = followCanLead();
+  const opt = (v, title, sub, ok = true) => `<label class="fol-opt${ok ? '' : ' dis'}"><input type="radio" name="fol" ${m === v ? 'checked' : ''} ${ok ? '' : 'disabled'} onchange="setFollowMode('${v}')"><span><b>${title}</b><small>${sub}</small></span></label>`;
+  const cur = followData.cur;
+  const st = !m ? '' : followState === 'live' ? '● Connected' : followState === 'error' ? '⚠ Not connected — retrying' : 'Connecting…';
+  el.innerHTML = opt('', 'Off', 'Songs open only on this device.')
+    + opt('lead', '📡 Lead', lead ? 'Every song you open in the chord reader opens on the bandmates\' devices that follow.' : 'For the band\'s leads.', lead)
+    + opt('follow', '👂 Follow', 'Opens the songs the lead opens, with your own capo, tuning and speed.')
+    + `<div class="fol-status">${st}${cur?.title ? `${st ? ' · ' : ''}last: <b>${esc(cur.title)}</b>${cur.by ? ' (' + esc(cur.by) + ')' : ''}` : ''}</div>`;
+}
+function setFollowMode(m) {
+  try { m ? localStorage.setItem(FOLLOW_KEY, m) : localStorage.removeItem(FOLLOW_KEY); } catch {}
+  followDisconnect(); followStart();
+  if (m === 'follow') followSeenAt = 0;   // opens the lead's current song if it's recent
+  renderFollowBtn();
+}
+function followDisconnect() {
+  clearTimeout(followTimer); clearTimeout(followRetry);
+  if (followES) { const es = followES; followES = null; es.close(); }
+  followState = 'off'; followData = {}; followWant = null;
+  renderFollowBtn();
+}
+async function followStart() {
+  if (followES || !followModeOk()) { renderFollowBtn(); return; }
+  const cfg = getFbConfig(); let token;
+  followState = 'connecting'; renderFollowBtn();
+  try { token = await fbToken(); } catch { followState = 'error'; renderFollowBtn(); followRetry = setTimeout(followStart, 10000); return; }
+  if (followES || !followModeOk()) return;
+  const es = new EventSource(`${cfg.dbUrl}/${followPath()}.json?auth=${encodeURIComponent(token)}`);
+  followES = es; let first = true;
+  const onData = kind => e => {
+    if (followES !== es) return;
+    let msg; try { msg = JSON.parse(e.data); } catch { return; }
+    if (!msg || typeof msg.path !== 'string') return;
+    const parts = msg.path.split('/').filter(Boolean);
+    if (kind === 'put') { if (!parts.length) followData = msg.data || {}; else fbSetPath(followData, parts, msg.data); }
+    else for (const [k, v] of Object.entries(msg.data || {})) fbSetPath(followData, [...parts, ...k.split('/').filter(Boolean)], v);
+    followState = 'live';
+    followOnChange(first); first = false;
+    renderFollowBtn();
+  };
+  es.addEventListener('put', onData('put'));
+  es.addEventListener('patch', onData('patch'));
+  es.addEventListener('auth_revoked', () => { fbIdExp = 0; followDisconnect(); followStart(); });
+  es.addEventListener('cancel', () => { followDisconnect(); followState = 'error'; renderFollowBtn(); toast('📡 Follow lead: permission denied — paste the new Firebase rules', 5000); });
+  es.onerror = () => {
+    if (followES !== es) return;
+    if (es.readyState === 2) { followDisconnect(); followState = 'error'; renderFollowBtn(); followRetry = setTimeout(followStart, 10000); }
+    else { followState = 'connecting'; renderFollowBtn(); }
+  };
+  followTimer = setTimeout(() => { fbIdExp = 0; followDisconnect(); followStart(); }, 45 * 60 * 1000);
+}
+window.addEventListener('online', () => { if (followModeOk() && followState !== 'live') { followDisconnect(); followStart(); } });
+
+function followOnChange(first) {
+  const m = followMode();
+  if (m === 'lead') { followServe(); return; }
+  if (m !== 'follow') return;
+  const cur = followData.cur;
+  // A song the follower asked for has arrived: store it and open it.
+  if (followWant) {
+    const got = followData.songs?.[fbKey(followWant.id)];
+    if (got && got.id === followWant.id) { const id = followWant.id; followWant = null; followStore(got); followOpen(id, true); return; }
+  }
+  if (!cur?.id || !cur.at || cur.at === followSeenAt) return;
+  const stale = first && Date.now() - cur.at > 10 * 60 * 1000;   // on connecting, only a song opened in the last 10 minutes
+  followSeenAt = cur.at;
+  followWant = null;                     // a new song: forget an older one still on its way
+  if (stale) return;
+  const mine = db.songs.find(x => x.id === cur.id);
+  if (mine?.crd && (!cur.sig || followSig(mine) === cur.sig)) { followOpen(cur.id); return; }
+  const got = followData.songs?.[fbKey(cur.id)];
+  if (got && got.id === cur.id && got.sig === cur.sig) { followStore(got); followOpen(cur.id, true); return; }
+  followWant = { id: cur.id, at: cur.at };
+  toast(`📡 Getting “${cur.title || 'the song'}” from ${cur.by || 'the lead'}…`, 3000);
+  fbRoot('PUT', followPath('want/' + fbMyUid()), { id: cur.id, at: { '.sv': 'timestamp' } })
+    .catch(e => { followWant = null; toast('📡 Couldn\'t ask for the song: ' + e.message, 4000); });
+}
+function followOpen(id, fresh) {
+  const s = db.songs.find(x => x.id === id);
+  if (!s?.crd) { toast('📡 That song has no chord sheet here', 3000); return; }
+  const rd = document.getElementById('crd-reader');
+  if (crdSongId === id && !rd.classList.contains('hidden')) return;
+  openCrdReader(id);
+  if (fresh) toast(`📡 “${s.title}” came from ${followData.cur?.by || 'the lead'} (not pushed yet: ⬇ Pull later replaces it)`, 3500);
+}
+// The lead's song (catalogue + band entry, sheet in crdKey) into this device's db, under its id.
+// An existing song keeps this device's own capo, speed and Lyrics only.
+function followStore(p) {
+  let s = db.songs.find(x => x.id === p.id), isNew = !s;
+  if (!s) { s = { id: p.id }; db.songs.push(s); }
+  V2_CAT_FIELDS.forEach(f => { s[f] = p[f] || ''; });
+  s.origKey = p.origKey || '';
+  V2_BAND_SONG_FIELDS.forEach(f => { if (p[f] !== undefined && p[f] !== null) s[f] = p[f]; else delete s[f]; });
+  if (s.key === undefined) s.key = '';
+  if (isNew) s.capo = p.capo ?? '';
+  const play = playKeyFor(s, db.tuneUp);
+  s.crd = (p.crdKey && play) ? crdInKey(p.crd || '', p.crdKey, play) : (p.crd || '');
+  save(); renderAll();
+}
+// ── Lead side ──
+function followPayload(s) {
+  const p = { id: s.id, crd: sheetTextFor(s), crdKey: sheetKeyFor(s) || null, origKey: s.origKey || '', capo: s.capo ?? '', sig: followSig(s), at: { '.sv': 'timestamp' } };
+  V2_CAT_FIELDS.forEach(f => { p[f] = s[f] || ''; });
+  V2_BAND_SONG_FIELDS.forEach(f => { if (s[f] !== undefined && s[f] !== '' && s[f] !== false) p[f] = s[f]; });
+  return p;
+}
+function followLeadSend(s) {
+  if (followMode() !== 'lead' || !followModeOk() || !s) return;
+  followLast = s.id; followServed.clear();
+  fbRoot('PATCH', followPath(), { cur: { id: s.id, title: String(s.title || '').slice(0, 120), at: { '.sv': 'timestamp' }, by: followWho(), sig: followSig(s) }, songs: null, want: null })
+    .catch(e => toast('📡 Couldn\'t send the song to the band: ' + e.message, 4000));
+}
+function followServe() {
+  if (!followModeOk('lead')) return;
+  for (const [uid, w] of Object.entries(followData.want || {})) {
+    if (!w?.id || followServed.has(uid + ':' + w.at)) continue;
+    followServed.add(uid + ':' + w.at);
+    const s = db.songs.find(x => x.id === w.id);
+    if (!s || followData.songs?.[fbKey(s.id)]) continue;
+    fbRoot('PUT', followPath('songs/' + fbKey(s.id)), followPayload(s)).catch(e => toast('📡 Couldn\'t send the song: ' + e.message, 4000));
+  }
 }
 
 async function livePublish() {
