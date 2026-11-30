@@ -4570,9 +4570,11 @@ function localDateStr(d = new Date()) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
+let liveRecShownOn = null;
 function renderLiveRec() {
   const pill = document.getElementById('live-rec-pill');
   renderLiveNow();
+  if (liveRecShownOn !== !!liveRec) { liveRecShownOn = !!liveRec; renderRequestsTab(); }   // its ● Start / ■ Stop
   if (!liveRec) { pill.classList.add('hidden'); return; }
   const n = liveRec.songIds.length;
   document.getElementById('live-rec-text').textContent =
@@ -4592,7 +4594,8 @@ function startLiveRec(kind) {
   // A new live starts a fresh Now playing list and history (the last one was saved on its Stop).
   const v = getLiveNow(); v.hist = []; v.log = []; v.open = false; saveLiveNow(v);
   liveNowLast = undefined; liveNowPush();
-  if (liveInfo?.end) liveSetEnd(false, true);   // a new live takes the audience page out of Fine serata
+  // A new live takes the audience page out of Fine serata and opens requests (one write either way).
+  if (liveInfo?.end) liveSetEnd(false, true); else liveAutoOpen(true);
   renderLiveRec();
   liveCaptureVenue(false);   // where the live started = the venue, for the audience location check
   toast(`Live started (${LIVE_KINDS[liveRec.kind]}) — open songs in the chord reader to note them down`, 3500);
@@ -4614,7 +4617,7 @@ async function stopLiveRec() {
   const kindLabel = LIVE_KINDS[liveRec.kind] || 'Gig';
   if (!ids.length) {
     if (!confirm('Stop the live? No songs were opened, so nothing will be saved.')) return;
-    liveRec = null; saveLiveRec(); liveNowStopped();
+    liveRec = null; saveLiveRec(); liveNowStopped(); liveAutoOpen(false);
     toast('Live stopped — nothing recorded');
     return;
   }
@@ -4635,6 +4638,7 @@ async function stopLiveRec() {
   activeSetId = sl.id;
   save();
   liveRec = null; saveLiveRec(); liveNowStopped();
+  await liveAutoOpen(false);          // the live is over: requests close (Fine serata, below, keeps them closed)
   renderSets(); renderSetDetail();
   toast(`Saved "${name}"`);
   // Offer 🌙 Fine serata: the audience page thanks people and lists tonight's songs to heart.
@@ -5665,7 +5669,7 @@ async function doPull(cfg) {
 // ─────────────────────────────────────────
 // App build stamp (Italian time), shown at the bottom of the header ⋯ menu so a reload can be
 // checked against the latest deploy. Bump it in every commit that changes the app.
-const APP_BUILD = '2026-11-30 11:30';
+const APP_BUILD = '2026-11-30 12:40';
 document.getElementById('app-build').textContent = 'Build ' + APP_BUILD;
 
 const UG_TYPES = ['ukulele-chords','bass-tabs','drum-tabs','power-tab','chords','tabs','tab','official','pro'];
@@ -6411,7 +6415,7 @@ async function livePublish() {
     const likeRound = liveLikeRound();
     if (likeRound) patch.likeRound = likeRound;
     patch.now = liveNowPayload();
-    if (!wasPub || !liveInfo) patch.open = true;
+    if (!wasPub || !liveInfo) patch.open = !!liveRec && !liveInfo?.end;   // requests open only during a live
     await fbReq('PATCH', 'info', patch);
   } catch (e) { toast('Publish failed: ' + e.message, 4500); return; }
   try { await livePushImg(); }
@@ -6419,7 +6423,7 @@ async function livePublish() {
   setLivePub(songs.map(s => s.id));
   liveNowLast = JSON.stringify(patch.now ?? null);
   if (!getVenueLoc()) liveCaptureVenue(false);
-  toast(wasPub ? 'Audience page updated' : `Published "${sl.name}" — requests are open`);
+  toast(wasPub ? 'Audience page updated' : `Published "${sl.name}" — ${liveRec ? 'requests are open' : 'requests open when you ● Start the live'}`);
   if (!wasPub || liveESState !== 'live') liveConnect(); else liveFetchInfo();
 }
 // Audience page layout, picked next to Publish: tag bubbles, or every song title in random order.
@@ -6436,6 +6440,15 @@ async function liveUnpublish() {
   catch (e) { toast('Unpublish failed: ' + e.message, 4500); return; }
   setLivePub(null); liveInfo = null; liveBoardLast = null; liveNowLast = null; liveDisconnect();
   renderLive(); toast('Audience page cleared');
+}
+// Audience states (Phase 2 step 8, Andrea 2026-11-29): requests follow the live — ● Start opens them,
+// ■ Stop and 🌙 Fine serata close them, Publish opens them only while a live runs. The Live tab's
+// Requests open switch (liveSetOpen) is the manual override, e.g. closing them for a break.
+async function liveAutoOpen(open) {
+  if (!liveSignedIn() || !livePublished() || !liveInfo || liveInfo.open === open) return;
+  try { await fbReq('PATCH', 'info', { open, updatedAt: Date.now() }); liveInfo.open = open; }
+  catch (e) { toast('Couldn\'t ' + (open ? 'open' : 'close') + ' requests: ' + e.message, 4000); }
+  renderLive();
 }
 async function liveSetOpen(open) {
   try { await fbReq('PATCH', 'info', { open, updatedAt: Date.now() }); }
@@ -7003,9 +7016,11 @@ async function liveSetEnd(on, quiet) {
     const songs = liveEndSongs();
     end = { at: Date.now(), songs: songs.map(s => ({ id: s.id, k: fbKey(s.id), t: s.title || '' })) };
   }
-  try { await fbReq('PUT', 'info/end', end); }
+  // On: requests close. Off: they're open again only while a live runs.
+  const open = on ? false : !!liveRec;
+  try { await fbReq('PATCH', 'info', { end, open, updatedAt: Date.now() }); }
   catch (e) { if (!quiet) toast('Failed: ' + e.message, 4500); return; }
-  if (liveInfo) { if (end) liveInfo.end = end; else delete liveInfo.end; }
+  if (liveInfo) { if (end) liveInfo.end = end; else delete liveInfo.end; liveInfo.open = open; }
   renderLive();
   if (!quiet) toast(on ? `🌙 Fine serata on — ${end.songs.length} song${end.songs.length === 1 ? '' : 's'} listed for hearts` : 'Fine serata off — the normal audience page is back');
 }
@@ -7787,6 +7802,7 @@ function renderLive() {
         </select>
         <button class="btn btn-primary btn-sm" onclick="livePublish()" ${setId || liveNoSet() ? '' : 'disabled'}>${pub ? '↻ Update' : '📣 Publish'}</button>
         ${pub ? `<button class="btn btn-${liveInfo?.end ? 'primary' : 'secondary'} btn-sm" onclick="liveSetEnd(${!liveInfo?.end})" title="${liveInfo?.end ? 'Fine serata is on: the audience page thanks people and lists tonight\'s songs. Tap to show the normal page again' : 'End of the night: the audience page says È tutto per stasera, grazie! and lists tonight\'s played songs to heart and comment on (requests and Now playing hidden). Nothing is cleared'}">🌙 Fine serata${liveInfo?.end ? ': on' : ''}</button>` : ''}
+        ${pub ? `<label class="tune-toggle" title="Requests open by themselves on ● Start and close on ■ Stop and 🌙 Fine serata; this switch overrides that, e.g. for a break"><input type="checkbox" ${open ? 'checked' : ''} onchange="liveSetOpen(this.checked)"> Requests open</label>` : ''}
         ${pub ? `<button class="btn btn-secondary btn-sm" onclick="liveUnpublish()">Unpublish</button>` : ''}
         <span class="live-status" id="live-status"></span></span>
       <span class="live-grp"><span class="live-grp-l">Archive</span>
@@ -8005,7 +8021,8 @@ function renderRequestsTab() {
   el.innerHTML = `
     <div class="live-bar">
       <h3 class="live-req-h">Requests <span class="live-box-sum" id="live-req-count"></span></h3>
-      ${pub ? `<label class="tune-toggle"><input type="checkbox" ${open ? 'checked' : ''} onchange="liveSetOpen(this.checked)"> Requests open</label>` : ''}
+      <button class="btn btn-${liveRec ? 'secondary' : 'primary'} btn-sm" onclick="liveRecButton()" title="${liveRec ? 'End the live: save the songs as a live setlist and push; requests and Now playing close on the audience page' : 'Start the live: requests open and Now playing shows the songs you open'}">${liveRec ? '■ Stop' : '● Start'}</button>
+      ${pub ? `<span class="live-box-sum">${open ? 'Requests open' : 'Requests closed'}</span>` : ''}
       <select class="profile-select" onchange="liveSetReqSort(this.value)" title="Group requests by song (most requested first), or list each one by the time it was sent">
         ${[['top', 'Most requested'], ['person', 'By person'], ['relevant', 'Most relevant'], ['oldest', 'Oldest first'], ['newest', 'Newest first']]
           .map(([v, l]) => `<option value="${v}" ${liveReqSortMode() === v ? 'selected' : ''}>${l}</option>`).join('')}
