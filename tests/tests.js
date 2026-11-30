@@ -60,6 +60,38 @@ const TESTS = {
     eq(out.mine.songs[cp.id].title, f.cat.songs.a1.title, 'in the mine file');
     eq(app.proposalOps({ cat: clone(f.cat), band: clone(f.band) }, { cat: clone(f.cat), band: clone(f.band) }, new Set()).length, 0, 'not proposed');
   },
+  'a proposed 👤 copy edits the band song, no duplicate'(app, eq) {
+    const f = fixture();
+    app.db = app.composeDb(clone(f.cat), clone(f.band), clone(f.user), null);
+    const cp = app.songMineCopy(app.db.songs.find(s => s.id === 'a1'));
+    eq(app.mineSource(cp)?.id, 'a1', 'linked to the band song');
+    const base = { cat: clone(f.cat), band: clone(f.band) };
+    eq(app.proposalOps(base, base, new Set()).length, 0, 'not proposed: nothing');
+    cp.propose = true;
+    eq(app.proposalOps(base, base, new Set()).length, 0, 'proposed but unchanged: nothing');
+    cp.tags = 'Artist A, folk'; cp.crd = cp.crd.replace('Hello there friend', 'Hello my friend');
+    const ops = app.proposalOps(base, base, new Set());
+    eq(ops.length, 1, 'one op');
+    eq(ops[0].type + ' ' + ops[0].id + ' ' + ops[0].copy, 'editSong a1 ' + cp.id, 'an edit of a1');
+    eq(Object.keys(ops[0].changes).sort().join(','), 'crd,tags', 'only what changed');
+    eq(ops[0].changes.crd.to.includes('Hello my friend') && ops[0].changes.crd.to.includes('G       C       D'), true, 'sheet in the original key');
+    const out = app.decomposeDb(app.db, clone(f.cat), clone(f.band), clone(f.user), 'me');
+    eq(out.mine.songs[cp.id].from, 'a1', 'link saved');
+    const d2 = app.composeDb(clone(f.cat), clone(f.band), clone(f.user), out.mine);
+    eq(d2.songs.find(s => s.id === cp.id).from, 'a1', 'link read back');
+  },
+  'catalogue song reused with its id'(app, eq) {
+    const f = fixture();
+    const s = app.catSong('c3', f.cat.songs.c3, true, false);
+    eq(s.id + ' ' + s.key, 'c3 C', 'same id, original key');
+    eq(s.crd, app.crdInKey('C', 'C', app.playKeyFor(s, true)), 'sheet as played');
+    app.db = app.composeDb(clone(f.cat), clone(f.band), clone(f.user), null);
+    app.db.songs.push(s);
+    const out = app.decomposeDb(app.db, clone(f.cat), clone(f.band), clone(f.user), 'me');
+    eq(!!out.band.songs.c3, true, 'in the band');
+    eq(Object.keys(out.cat.songs).length, 3, 'no new catalogue song');
+    eq(out.cat.songs.c3.crd, 'C', 'catalogue sheet unchanged');
+  },
   'My setlists go to the user file'(app, eq) {
     const f = fixture(), u = clone(f.user); u.setlists = [{ id: 'my1', name: 'Mine', type: 'generic', items: [] }];
     const d = app.composeDb(clone(f.cat), clone(f.band), u, null);

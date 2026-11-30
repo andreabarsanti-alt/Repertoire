@@ -1060,6 +1060,11 @@ select.fi { cursor: pointer; }
   .live-cols { grid-template-columns: 1fr; }
   .live-bar-right { margin-left: 0; }
 }
+  .cat-hits { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
+  .cat-hits:empty { display: none; }
+  .cat-hits-h { font-size: 12px; color: var(--text-dim); }
+  .cat-hit { text-align: left; background: var(--surface2, rgba(127,127,127,.1)); border: 1px solid var(--border, rgba(127,127,127,.3)); border-radius: 6px; padding: 6px 8px; color: inherit; cursor: pointer; font: inherit; }
+  .cat-hit:hover { border-color: var(--accent); }
 </style>
 </head>
 <body>
@@ -1270,7 +1275,8 @@ select.fi { cursor: pointer; }
       <button class="btn btn-secondary" onclick="closeModal('song-modal')">Cancel</button>
       <button class="btn btn-primary"   onclick="saveSong()">Save</button>
     </div>
-    <div class="fg"><label>Title *</label><input class="fi" id="f-title" type="text" placeholder="Song title"></div>
+    <div class="fg"><label>Title *</label><input class="fi" id="f-title" type="text" placeholder="Song title" oninput="catHitsRender()" autocomplete="off">
+      <div id="f-cat-hits" class="cat-hits"></div></div>
     <div class="fg"><label>Tags (comma separated)</label><input class="fi" id="f-tags" type="text" placeholder="Neil Young, rock, acoustic"></div>
     <div class="fg-row">
       <div class="fg"><label title="The key the song was originally recorded in. The chord sheet is saved in this key">Original key</label><input class="fi" id="f-orig" type="text" placeholder="A" onchange="formOrigChanged('f-')"></div>
@@ -1674,6 +1680,10 @@ const BAND_FILE   = 'band_' + PROFILE + '.json';
 // Andrea 2026-11-30): every read and write needs a token that can reach it, and there is no
 // anonymous path any more. The app repo (this one) only holds the app.
 const DATA_OWNER = 'repertoire-bands', DATA_REPO = 'Repertoire-data';
+// Each person's own files (user_*, mine_*, proposals/) live in a second repo, one branch per person:
+// mates get write access there and only read access to DATA_REPO, so GitHub itself keeps them off
+// the band files (teams leads / mates in the org).
+const PERSONAL_REPO = 'Repertoire-personal';
 
 // ─────────────────────────────────────────
 // PROFILE REGISTRY (add/delete via the header dropdown's "Edit profiles…")
@@ -2186,6 +2196,8 @@ function kchBadges(s) {
   if (s.lyricsOnly) parts.push(`<span class="kch lyrics">🎤 Lyrics only</span>`);
   if (s.mine) parts.push(`<span class="kch mine" title="My songs: only you see it">👤 Mine</span>`);
   if (s.propose) parts.push(`<span class="kch prop" title="Proposed to the band with your next ⬆ Push">📤 Proposed</span>`);
+  { const src = mineSource(s);
+    if (src && s.fromSig && followSig(src) !== s.fromSig && followSig(src) !== followSig(s)) parts.push(`<span class="kch prop" title="The band's song changed since you copied it">🔄 Band changed</span>`); }
   return parts.join('');
 }
 
@@ -2418,8 +2430,8 @@ function songDisplayRow(s, likes, reqs) {
       <label class="row-tryout" title="🎤 Lyrics only" onclick="event.stopPropagation()">
         <input type="checkbox" ${s.lyricsOnly ? 'checked' : ''} onchange="toggleSongLyricsOnly(${jsq(s.id)})"> <span class="lyrics-icon">🎤</span>
       </label>
-      ${s.mine ? (iAmLead() ? `<button class="btn btn-secondary btn-sm" onclick="event.stopPropagation();mineToBand(${jsq(s.id)})" title="Add this song of yours to the band (with your next ⬆ Push)">➜ Band</button>`
-                            : `<button class="btn btn-secondary btn-sm" onclick="event.stopPropagation();mineProposeToggle(${jsq(s.id)})" title="${s.propose ? 'Withdraw the proposal' : 'Propose this song to the band (sent with your next ⬆ Push)'}">${s.propose ? '↩ Withdraw' : '📤 Propose'}</button>`)
+      ${s.mine ? (iAmLead() ? `<button class="btn btn-secondary btn-sm" onclick="event.stopPropagation();mineToBand(${jsq(s.id)})" title="${mineSource(s) ? 'Put your version into the band\'s song (with your next ⬆ Push)' : 'Add this song of yours to the band (with your next ⬆ Push)'}">➜ Band</button>`
+                            : `<button class="btn btn-secondary btn-sm" onclick="event.stopPropagation();mineProposeToggle(${jsq(s.id)})" title="${s.propose ? 'Withdraw the proposal' : mineSource(s) ? 'Propose your changes to the band\'s song (sent with your next ⬆ Push)' : 'Propose this song to the band (sent with your next ⬆ Push)'}">${s.propose ? '↩ Withdraw' : '📤 Propose'}</button>`)
                : `<button class="btn btn-secondary btn-sm btn-icon" onclick="event.stopPropagation();songCopyToMine(${jsq(s.id)})" title="Copy to 👤 My songs: your own version, only you see it (the band's stays as it is)">👤+</button>`}
       <button class="btn btn-secondary btn-sm btn-icon" onclick="startInlineEdit(${jsq(s.id)})" title="Edit">✎</button>
       <button class="btn btn-danger btn-sm btn-icon"    onclick="deleteSong(${jsq(s.id)})"      title="${s.mine ? 'Delete this song of yours' : 'Hide from this band (🙈 Hidden songs brings it back)'}">✕</button>
@@ -2522,6 +2534,44 @@ function openSongModal() {
   resetSongForm();
   openModal('song-modal');
   document.getElementById('f-title').focus();
+  catLoad();
+}
+// ── Add from the catalogue (Phase 7): Add Song searches songs.json as you type the title, so a song
+// another band (or nobody) plays is reused — same id — instead of typed in again. A lead's pick joins
+// the band, anyone's 👤 Only for me pick goes to My songs; a mate's band pick is proposed on ⬆ Push.
+let catCache = null;   // {at, songs}
+async function catLoad() {
+  const cfg = getGithubConfig();
+  if (!cfg?.token || (catCache && Date.now() - catCache.at < 300000)) return catHitsRender();
+  try { const c = await repoGetFile(cfg, SONGS_FILE); catCache = { at: Date.now(), songs: c?.songs || {} }; } catch {}
+  catHitsRender();
+}
+function catHitsRender() {
+  const box = document.getElementById('f-cat-hits'); if (!box) return;
+  const q = (document.getElementById('f-title').value || '').trim().toLowerCase();
+  if (!catCache || q.length < 2) { box.innerHTML = ''; return; }
+  const have = new Map(db.songs.map(x => [x.id, x]));
+  const hits = Object.entries(catCache.songs).filter(([id, c]) => (c.title || '').toLowerCase().includes(q) && !(have.has(id) && !have.get(id).hidden))
+    .sort((a, b) => (a[1].title || '').localeCompare(b[1].title || '')).slice(0, 6);
+  box.innerHTML = hits.length ? `<div class="cat-hits-h">Already in the catalogue — use it instead of typing it again:</div>` + hits.map(([id, c]) =>
+    `<button type="button" class="cat-hit" onclick="catPick(${jsq(id)})"><b>${esc(c.title || '')}</b>${c.tags ? ` <span class="adm-dim">${esc(c.tags)}</span>` : ''}${have.get(id)?.hidden ? ' <span class="adm-dim">· 🙈 hidden here: bring back</span>' : ''}${c.crd ? ' 🎸' : ''}</button>`).join('') : '';
+}
+function catPick(id) {
+  const c = catCache?.songs?.[id]; if (!c) return;
+  const hid = db.songs.find(x => x.id === id && x.hidden);
+  if (hid) { closeModal('song-modal'); restoreHiddenSong(id); return; }
+  const mine = document.getElementById('f-mine').checked;
+  const s = catSong(id, c, db.tuneUp, mine);
+  db.songs.push(s); save(); renderAll(); closeModal('song-modal');
+  toast(mine ? `"${s.title}" is in 👤 My songs` : iAmLead() ? `"${s.title}" added to the band — ⬆ Push to share it` : `"${s.title}" added — ⬆ Push proposes it to the band`, 3500);
+}
+// A catalogue entry as a song on this device: in its original key, no capo, the sheet as played.
+function catSong(id, c, tuneUp, mine) {
+  const s = { id, title: c.title || '', tags: c.tags || '', ugLink: c.ugLink || '', origKey: c.origKey || '', key: c.origKey || '', capo: '', harp: '' };
+  const play = playKeyFor(s, tuneUp);
+  s.crd = (c.crdKey && play) ? crdInKey(c.crd || '', c.crdKey, play) : (c.crd || '');
+  if (mine) s.mine = true;
+  return s;
 }
 
 function saveSong() {
@@ -2617,6 +2667,11 @@ function iAmLead() {
 }
 function mineToBand(id) {
   const s = db.songs.find(x => x.id === id); if (!s?.mine) return;
+  const src = mineSource(s);
+  if (src) {
+    if (!confirm(`Replace the band's "${src.title}" with your version? Everyone gets it after your next ⬆ Push; your 👤 copy goes.`)) return;
+    mineCopyToBand(s, src); save(); renderAll(); toast('The band\'s song has your version now — ⬆ Push to share it', 3500); return;
+  }
   if (!confirm(`Add "${s.title}" to the band? Everyone in the band sees it after your next ⬆ Push.`)) return;
   delete s.mine; delete s.propose;
   save(); renderAll(); toast('In the band now — ⬆ Push to share it');
@@ -2632,7 +2687,15 @@ function songCopyToMine(id) {
 }
 function songMineCopy(s) {
   const { hidden, propose, ...rest } = JSON.parse(JSON.stringify(s));
-  const c = { ...rest, id: uid(), mine: true }; db.songs.push(c); return c;
+  const c = { ...rest, id: uid(), mine: true, from: s.id, fromSha: db.baseSha || null, fromSig: followSig(s) }; db.songs.push(c); return c;
+}
+// The band song a 👤 copy came from (still in this band), or null.
+function mineSource(s) { return s?.mine && s.from ? db.songs.find(x => x.id === s.from && !x.mine && !x.hidden) || null : null; }
+// A lead's ➜ Band on a copy: the band's song takes the copy's version (fields, sheet, key, capo), the copy goes.
+function mineCopyToBand(c, b) {
+  const skip = ['id', 'mine', 'propose', 'hidden', ...MINE_LINK];
+  for (const [f, v] of Object.entries(JSON.parse(JSON.stringify(c)))) if (!skip.includes(f)) b[f] = v;
+  db.songs = db.songs.filter(x => x !== c);
 }
 function mineProposeToggle(id) {
   const s = db.songs.find(x => x.id === id); if (!s?.mine) return;
@@ -2644,32 +2707,47 @@ const propNorm = v => (v === undefined || v === null || v === false) ? '' : v;
 const propEq = (a, b) => JSON.stringify(propNorm(a)) === JSON.stringify(propNorm(b));
 // The song changes on this device against the base (the files at db.baseSha), minus anything the
 // band already has (cur) or a lead already refused (refused: Set of "id|field|to").
-function proposalOps(base, cur, refused) {
+// fromBase: {<data commit>: {cat, band}} — the files a 👤 copy was made from (proposalWrite reads them).
+function proposalOps(base, cur, refused, fromBase) {
   const ops = [], bc = base.cat?.songs || {}, bb = base.band?.songs || {}, cc = cur.cat?.songs || {}, cb = cur.band?.songs || {};
   for (const s of db.songs) {
     if (s.mine) {
-      if (s.propose && !cb[s.id]) ops.push({ type: 'addSong', id: s.id, song: mineEntry(s, db.tuneUp) });
+      if (!s.propose) continue;
+      if (s.from && cb[s.from] && cc[s.from]) {   // a copy of a band song: its changes, as an edit of that song
+        const fb = (s.fromSha && fromBase?.[s.fromSha]) || base;
+        const c0 = fb.cat?.songs?.[s.from] || bc[s.from] || cc[s.from], b0 = fb.band?.songs?.[s.from] || bb[s.from] || cb[s.from];
+        const op = songEditOp(s, s.from, c0, b0, cc, cb, refused, ['hidden']);
+        if (op) ops.push({ ...op, copy: s.id });
+        continue;
+      }
+      if (!cb[s.id]) ops.push({ type: 'addSong', id: s.id, song: mineEntry(s, db.tuneUp) });
       continue;
     }
     const c0 = bc[s.id], b0 = bb[s.id];
     if (!c0 || !b0) { if (!cb[s.id]) ops.push({ type: 'addSong', id: s.id, song: mineEntry(s, db.tuneUp) }); continue; }
-    const changes = {};
-    const add = (f, from, to, now, extra) => {
-      if (propEq(from, to) || propEq(now, to) || refused.has(`${s.id}|${f}|${JSON.stringify(propNorm(to))}`)) return;
-      changes[f] = { from: propNorm(from), to: propNorm(to), ...extra };
-    };
-    [...V2_CAT_FIELDS, 'origKey'].forEach(f => add(f, c0[f] || '', s[f] || '', cc[s.id]?.[f] || ''));
-    const play = playKeyFor(s, db.tuneUp);
-    if (c0.crdKey && play) {
-      if (crdInKey(c0.crd || '', c0.crdKey, play) !== (s.crd || '')) {
-        const to = crdInKey(s.crd || '', play, c0.crdKey), now = cc[s.id] ? crdInKey(cc[s.id].crd || '', cc[s.id].crdKey || c0.crdKey, c0.crdKey) : '';
-        add('crd', c0.crd || '', to, now, { key: c0.crdKey });
-      }
-    } else add('crd', c0.crd || '', s.crd || '', cc[s.id]?.crd || '', { key: play || null });
-    V2_BAND_SONG_FIELDS.forEach(f => add(f, b0[f], s[f], cb[s.id]?.[f]));
-    if (Object.keys(changes).length) ops.push({ type: 'editSong', id: s.id, title: s.title, changes });
+    const op = songEditOp(s, s.id, c0, b0, cc, cb, refused, []);
+    if (op) ops.push(op);
   }
   return [...ops, ...setlistOps(base, cur, refused)];
+}
+// One song's changes on this device (s) against its base entries (c0 catalogue, b0 band), as the
+// band song id: an editSong op, or null.
+function songEditOp(s, id, c0, b0, cc, cb, refused, skip) {
+  const changes = {};
+  const add = (f, from, to, now, extra) => {
+    if (propEq(from, to) || propEq(now, to) || refused.has(`${id}|${f}|${JSON.stringify(propNorm(to))}`)) return;
+    changes[f] = { from: propNorm(from), to: propNorm(to), ...extra };
+  };
+  [...V2_CAT_FIELDS, 'origKey'].forEach(f => add(f, c0[f] || '', s[f] || '', cc[id]?.[f] || ''));
+  const play = playKeyFor(s, db.tuneUp);
+  if (c0.crdKey && play) {
+    if (crdInKey(c0.crd || '', c0.crdKey, play) !== (s.crd || '')) {
+      const to = crdInKey(s.crd || '', play, c0.crdKey), now = cc[id] ? crdInKey(cc[id].crd || '', cc[id].crdKey || c0.crdKey, c0.crdKey) : '';
+      add('crd', c0.crd || '', to, now, { key: c0.crdKey });
+    }
+  } else add('crd', c0.crd || '', s.crd || '', cc[id]?.crd || '', { key: play || null });
+  V2_BAND_SONG_FIELDS.filter(f => !skip.includes(f)).forEach(f => add(f, b0[f], s[f], cb[id]?.[f]));
+  return Object.keys(changes).length ? { type: 'editSong', id, title: s.title, changes } : null;
 }
 // ── Setlist proposals (Phase 6 step 21) ──
 const SL_FIELDS = ['name', 'type', 'date', 'liveType', 'img'];
@@ -2730,11 +2808,11 @@ function setlistApply(sl, op, picks = {}) {
 }
 function propDir(branch) { return `proposals/${PROFILE}`; }
 async function propList(cfg, branch, headers, sub = '') {
-  const r = await fetch(`https://api.github.com/repos/${DATA_OWNER}/${DATA_REPO}/contents/${propDir()}${sub}?ref=${encodeURIComponent(branch)}&_=${Date.now()}`, { headers, cache: 'no-store' });
+  const r = await fetch(`https://api.github.com/repos/${DATA_OWNER}/${PERSONAL_REPO}/contents/${propDir()}${sub}?ref=${encodeURIComponent(branch)}&_=${Date.now()}`, { headers, cache: 'no-store' });
   if (r.status === 404) return [];
   if (!r.ok) throw new Error(`proposals ${r.status}`);
   const files = (await r.json()).filter(f => /\.json$/.test(f.name));
-  return Promise.all(files.map(async f => ({ branch, path: f.path, sha: f.sha, data: await repoGetFile(cfg, f.path, branch).catch(() => null) })));
+  return Promise.all(files.map(async f => ({ branch, path: f.path, sha: f.sha, data: await repoGetFile(cfg, f.path, branch, PERSONAL_REPO).catch(() => null) })));
 }
 // Called by a mate's ⬆ Push: writes (or rewrites) their open proposal. Returns how many songs it covers.
 async function proposalWrite(cfg, ucfg, headers, curCat, curBand) {
@@ -2742,7 +2820,11 @@ async function proposalWrite(cfg, ucfg, headers, curCat, curBand) {
   if (!db.baseSha) { toast('To propose changes, ⬇ Pull once first (edits not pushed yet are replaced)', 6000); return 0; }
   const [bc, bb] = await Promise.all([repoGetFile(cfg, SONGS_FILE, db.baseSha).catch(() => null), repoGetFile(cfg, BAND_FILE, db.baseSha).catch(() => null)]);
   if (!bc || !bb) { toast('Couldn\'t read the version this copy came from — ⬇ Pull, then push again', 6000); return 0; }
-  const base = { cat: bc, band: bb };
+  const base = { cat: bc, band: bb }, fromBase = { [db.baseSha]: base };
+  for (const sha of new Set(db.songs.filter(s => s.mine && s.propose && s.fromSha && !fromBase[s.fromSha]).map(s => s.fromSha))) {
+    const [c, b] = await Promise.all([repoGetFile(cfg, SONGS_FILE, sha).catch(() => null), repoGetFile(cfg, BAND_FILE, sha).catch(() => null)]);
+    if (c && b) fromBase[sha] = { cat: c, band: b };
+  }
   const mine = [...await propList(cfg, ucfg.branch, headers), ...await propList(cfg, ucfg.branch, headers, '/done')].filter(p => p.data);
   const open = mine.find(p => p.data.status === 'open');
   const refused = new Set();
@@ -2753,11 +2835,11 @@ async function proposalWrite(cfg, ucfg, headers, curCat, curBand) {
   }));
   // The open proposal's earlier changes stay unless this push changes the same thing again (a Pull
   // meanwhile replaced them on this device), or a 👤 song's proposal was withdrawn here.
-  const ops = proposalMerge(proposalOps(base, { cat: curCat, band: curBand }, refused), open?.data.ops || [], curBand);
+  const ops = proposalMerge(proposalOps(base, { cat: curCat, band: curBand }, refused, fromBase), open?.data.ops || [], curBand);
   if (!ops.length) {
     if (open) {
       await repoPutFile(ucfg, open.path.replace(/\/([^/]+)$/, '/done/$1'), JSON.stringify({ ...open.data, status: 'withdrawn', at: new Date().toISOString() }, null, 1), null, headers);
-      await fetch(`https://api.github.com/repos/${DATA_OWNER}/${DATA_REPO}/contents/${open.path}`, { method: 'DELETE', headers, body: JSON.stringify({ message: 'Proposal withdrawn', sha: open.sha, branch: ucfg.branch }) }).catch(() => {});
+      await fetch(`https://api.github.com/repos/${DATA_OWNER}/${PERSONAL_REPO}/contents/${open.path}`, { method: 'DELETE', headers, body: JSON.stringify({ message: 'Proposal withdrawn', sha: open.sha, branch: ucfg.branch }) }).catch(() => {});
     }
     return 0;
   }
@@ -2768,6 +2850,12 @@ async function proposalWrite(cfg, ucfg, headers, curCat, curBand) {
   setTimeout(() => proposalsRefresh(true), 0);
   return ops.length;
 }
+async function proposalAuthor(cfg, p, headers) {
+  const r = await fetch(`https://api.github.com/repos/${DATA_OWNER}/${PERSONAL_REPO}/commits?sha=${encodeURIComponent(p.branch)}&path=${encodeURIComponent(p.path)}&per_page=1&_=${Date.now()}`, { headers, cache: 'no-store' });
+  if (!r.ok) return null;
+  const c = (await r.json())[0];
+  return c?.author?.login || null;
+}
 function proposalMerge(ops, old, curBand) {
   const out = ops.map(o => JSON.parse(JSON.stringify(o)));
   for (const o of old) {
@@ -2775,6 +2863,7 @@ function proposalMerge(ops, old, curBand) {
       const s = db.songs.find(x => x.id === o.id);
       if ((s?.mine && !s.propose) || curBand?.songs?.[o.id]) continue;             // withdrawn, or already in
     }
+    if (o.copy) { const c = db.songs.find(x => x.id === o.copy); if (!c?.mine || !c.propose) continue; }   // a 👤 copy's, withdrawn
     const n = out.find(x => x.type === o.type && x.id === o.id);
     if (!n) { out.push(o); continue; }
     if (o.type === 'editSong') for (const [f, ch] of Object.entries(o.changes || {})) if (!(f in n.changes)) n.changes[f] = ch;
@@ -2790,7 +2879,7 @@ async function proposalsRefresh(quiet) {
     await ghLoginEnsure(cfg);
     let branches = [userBranch(cfg)];
     if (iAmLead()) {
-      const r = await fetch(`https://api.github.com/repos/${DATA_OWNER}/${DATA_REPO}/git/matching-refs/heads/${DATA_NS ? 'user-next/' : 'user/'}`, { headers, cache: 'no-store' });
+      const r = await fetch(`https://api.github.com/repos/${DATA_OWNER}/${PERSONAL_REPO}/git/matching-refs/heads/${DATA_NS ? 'user-next/' : 'user/'}`, { headers, cache: 'no-store' });
       if (r.ok) branches = (await r.json()).map(x => x.ref.replace(/^refs\/heads\//, ''));
     }
     // Open proposals sit in proposals/<band>/, decided ones in .../done/ (only the mate's own list reads those).
@@ -2922,6 +3011,12 @@ async function proposalDecide(k, accept) {
   if (!accept && !confirm(`Reject ${d.by}'s proposal?`)) return;
   propBusy = true;
   try {
+    // Everyone can write the personal repo, so check the proposal really is the mate's own: on
+    // their branch, and last written by their GitHub login.
+    if (accept) {
+      const who = await proposalAuthor(cfg, p, headers);
+      if (who !== d.by || p.branch !== (DATA_NS ? 'user-next/' : 'user/') + d.by) throw new Error(`it says it's from ${d.by} but ${who ? 'was written by ' + who : 'its author can\'t be checked'} — not applied`);
+    }
     const done = [];
     if (picked.length) {
       const [cat, band] = await Promise.all([repoGetWithSha(cfg, SONGS_FILE, headers), repoGetWithSha(cfg, BAND_FILE, headers)]);
@@ -2997,9 +3092,9 @@ async function proposalDecide(k, accept) {
     const status = !accept ? 'rejected' : done.length === d.ops.length ? 'accepted' : done.length ? 'partly' : 'rejected';
     const out = { ...d, status, reply, decided: { by: dataLogin(cfg), at: new Date().toISOString(), ops: done } };
     // Decided: into done/ (written first, then the open file removed), so leads only read open ones.
-    const doneCfg = { ...cfg, branch: p.branch }, donePath = p.path.replace(/\/([^/]+)$/, '/done/$1');
+    const doneCfg = { ...cfg, repo: PERSONAL_REPO, branch: p.branch }, donePath = p.path.replace(/\/([^/]+)$/, '/done/$1');
     await repoPutFile(doneCfg, donePath, JSON.stringify(out, null, 1), null, headers);
-    await fetch(`https://api.github.com/repos/${DATA_OWNER}/${DATA_REPO}/contents/${p.path}`, { method: 'DELETE', headers,
+    await fetch(`https://api.github.com/repos/${DATA_OWNER}/${PERSONAL_REPO}/contents/${p.path}`, { method: 'DELETE', headers,
       body: JSON.stringify({ message: `Proposal decided: ${status}`, sha: p.sha, branch: p.branch }) }).catch(() => {});
     save(); renderAll();
     toast(status === 'rejected' ? 'Proposal rejected' : `Accepted ${done.length} song${done.length > 1 ? 's' : ''} — in the band now`, 3500);
@@ -6383,6 +6478,7 @@ function getGithubConfig() {
 const V2_BAND_SONG_FIELDS = ['key', 'harp', 'tryOut', 'attrs', 'hidden'];   // hidden: the band's 🗑 (Phase 3 step 14)
 const V2_USER_SONG_FIELDS = ['capo', 'autoSpeed', 'lyricsOnly'];
 const V2_CAT_FIELDS = ['title', 'tags', 'ugLink'];
+const MINE_LINK = ['from', 'fromSha', 'fromSig'];   // a 👤 copy of a band song: its id, the data commit and its signature then
 const V2_DB_SKIP = ['songs', 'setlists', 'tuneUp', 'chordsAsPlayed', 'userSettings', 'baseSha'];   // db keys not copied as-is
 const V2_BAND_SKIP = ['songs', 'members', 'rev', 'setlists', 'tuneUp', 'name']; // band keys not copied as-is (name: set in the Admin tab)
 
@@ -6404,16 +6500,24 @@ function userFileName(cfg) { return 'user_' + PROFILE + '_' + dataLogin(cfg) + '
 // for the dev copy). A file not there yet is read from the data branch, where the user files were
 // before; the first push writes it to the branch (made from data then, if it doesn't exist).
 function userBranch(cfg) { return (DATA_NS ? 'user-next/' : 'user/') + dataLogin(cfg); }
-async function userFileGet(cfg) {
-  return (await repoGetFile(cfg, userFileName(cfg), userBranch(cfg)).catch(() => null)) || repoGetFile(cfg, userFileName(cfg));
+// Since the personal repo (Phase 7): the branch is there. A file not there yet is read from where it
+// was before (the same branch in DATA_REPO, then the data branch); the next push writes it across.
+function personalCfg(cfg) { return { ...cfg, owner: DATA_OWNER, repo: PERSONAL_REPO, branch: userBranch(cfg) }; }
+async function personalGet(cfg, path) {
+  const now = await repoGetFile(cfg, path, userBranch(cfg), PERSONAL_REPO).catch(() => null);
+  if (now) return now;
+  return (await repoGetFile(cfg, path, userBranch(cfg)).catch(() => null)) || (/^user_/.test(path) ? repoGetFile(cfg, path).catch(() => null) : null);
 }
-async function ensureBranch(cfg, name, headers) {
-  const base = `https://api.github.com/repos/${DATA_OWNER}/${DATA_REPO}/git`;
+async function userFileGet(cfg) { return personalGet(cfg, userFileName(cfg)); }
+async function ensureBranch(cfg, name, headers, inRepo) {
+  const repo = inRepo || DATA_REPO, from = repo === PERSONAL_REPO ? 'main' : DATA_BRANCH;
+  const base = `https://api.github.com/repos/${DATA_OWNER}/${repo}/git`;
   const r = await fetch(`${base}/ref/heads/${name}`, { headers, cache: 'no-store' });
   if (r.ok) return;
   if (r.status !== 404) throw new Error(`branch ${name}: ${r.status}`);
-  const d = await fetch(`${base}/ref/heads/${DATA_BRANCH}`, { headers, cache: 'no-store' });
-  if (!d.ok) throw new Error(`branch ${DATA_BRANCH}: ${d.status}`);
+  const d = await fetch(`${base}/ref/heads/${from}`, { headers, cache: 'no-store' });
+  if (d.status === 404 && repo === PERSONAL_REPO) throw new Error(`your GitHub token can't reach ${DATA_OWNER}/${PERSONAL_REPO} — add that repo to the token (Contents: read and write)`);
+  if (!d.ok) throw new Error(`branch ${from}: ${d.status}`);
   const sha = (await d.json()).object.sha;
   const c = await fetch(`${base}/refs`, { method: 'POST', headers, body: JSON.stringify({ ref: `refs/heads/${name}`, sha }) });
   if (!c.ok && c.status !== 422) throw new Error(`make branch ${name}: ${c.status}`);   // 422 = made meanwhile
@@ -6468,6 +6572,7 @@ function composeDb(cat, band, user, mine) {
     if (s.key === undefined) s.key = '';
     if (s.capo === undefined) s.capo = '';
     if (m.propose) s.propose = true;
+    MINE_LINK.forEach(f => { if (m[f]) s[f] = m[f]; });
     const play = playKeyFor(s, d.tuneUp);
     s.crd = (m.crdKey && play) ? crdInKey(m.crd, m.crdKey, play) : (m.crd || '');
     d.songs.push(s);
@@ -6540,6 +6645,7 @@ function mineEntry(s, tuneUp) {
   V2_CAT_FIELDS.forEach(f => { m[f] = s[f] || ''; });
   [...V2_BAND_SONG_FIELDS, ...V2_USER_SONG_FIELDS].forEach(f => { const v = s[f]; if (v !== undefined && v !== '' && v !== false && v !== null) m[f] = v; });
   if (s.propose) m.propose = true;
+  MINE_LINK.forEach(f => { if (s[f]) m[f] = s[f]; });
   return m;
 }
 // Setlist items carry an id (iid, Phase 6 step 21) so a proposal's edits survive reordering. Items
@@ -6550,8 +6656,8 @@ function mineFileName(cfg) { return 'mine_' + dataLogin(cfg) + '.json'; }
 
 // One file from the repo: parsed JSON, or null for a 404. With a token: authenticated Contents
 // API (raw media type) on the private data repo; a token is required (fetchRepoData checks).
-async function repoGetFile(cfg, path, onBranch) {
-  const { owner, repo } = dataRepoOf(cfg), branch = onBranch || DATA_BRANCH;
+async function repoGetFile(cfg, path, onBranch, inRepo) {
+  const { owner } = dataRepoOf(cfg), repo = inRepo || DATA_REPO, branch = onBranch || DATA_BRANCH;
   const headers = { 'Accept': 'application/vnd.github.raw+json' };
   if (cfg?.token) headers['Authorization'] = `token ${cfg.token}`;
   const apiUrl = `https://api.github.com/repos/${owner}/${repo}/contents/${path}?ref=${encodeURIComponent(branch)}&_=${Date.now()}`;
@@ -6577,7 +6683,7 @@ async function fetchRepoData(cfg) {
   const head = await dataHead(cfg).catch(() => null);
   const [band, cat, user, mine] = await Promise.all([
     repoGetFile(cfg, BAND_FILE, head || undefined), repoGetFile(cfg, SONGS_FILE, head || undefined), userFileGet(cfg),
-    repoGetFile(cfg, mineFileName(cfg), userBranch(cfg)).catch(() => null),
+    personalGet(cfg, mineFileName(cfg)),
   ]);
   if (!band) return null;
   const d = composeDb(cat, band, user, mine);
@@ -6678,23 +6784,26 @@ async function doPush(cfg) {
       'Accept':        'application/vnd.github.v3+json',
     };
     await ghLoginEnsure(cfg);          // the user file is named after the token's GitHub login
-    const userPath = userFileName(cfg), ucfg = { ...cfg, branch: userBranch(cfg) };
-    await ensureBranch(cfg, ucfg.branch, headers);
+    const userPath = userFileName(cfg), ucfg = personalCfg(cfg);
+    await ensureBranch(cfg, ucfg.branch, headers, PERSONAL_REPO);
     const minePath = mineFileName(cfg);
     const [cat, band, user, mine] = await Promise.all([
       repoGetWithSha(cfg, SONGS_FILE, headers), repoGetWithSha(cfg, BAND_FILE, headers), repoGetWithSha(ucfg, userPath, headers),
       repoGetWithSha(ucfg, minePath, headers),
     ]);
+    // Not in the personal repo yet: start from where the file was before (written across below).
+    if (!user.json) user.from = await personalGet(cfg, userPath);
+    if (!mine.json) mine.from = await personalGet(cfg, minePath);
     // Only the band's leads (and the admin) write songs.json and the band file (Phase 3 step 16);
     // everyone writes their own file, on their own branch. A mate's song and setlist edits stay on
     // the device (proposals come later).
     // A Firebase sign-in that's a mate (or not in the band) caps it too: the lower role wins.
     const fbCaps = liveSignedIn() && fbIsAdmin === false && fbRole !== null && fbRole !== 'lead';
     const lead = (band.json?.members?.[dataLogin(cfg)] === 'lead' || isAdmin()) && !fbCaps;
-    const out = decomposeDb(db, cat.json, band.json, user.json, dataLogin(cfg));
+    const out = decomposeDb(db, cat.json, band.json, user.json || user.from, dataLogin(cfg));
     // rev only moves when something else in the file changed.
     const files = [[SONGS_FILE, out.cat, cat, cfg, true], [BAND_FILE, out.band, band, cfg, true], [userPath, out.user, user, ucfg, false]];
-    if (mine.json || Object.keys(out.mine.songs).length) files.push([minePath, out.mine, mine, ucfg, false]);
+    if (mine.json || mine.from || Object.keys(out.mine.songs).length) files.push([minePath, out.mine, mine, ucfg, false]);
     let wrote = 0, held = 0;
     for (const [path, obj, prev, c, shared] of files) {
       if (prev.json) {
@@ -6844,7 +6953,7 @@ async function doPull(cfg) {
 // ─────────────────────────────────────────
 // App build stamp (Italian time), shown at the bottom of the header ⋯ menu so a reload can be
 // checked against the latest deploy. Bump it in every commit that changes the app.
-const APP_BUILD = '2026-12-01 06:15';
+const APP_BUILD = '2026-12-01 07:00';
 document.getElementById('app-build').textContent = 'Build ' + APP_BUILD;
 
 const UG_TYPES = ['ukulele-chords','bass-tabs','drum-tabs','power-tab','chords','tabs','tab','official','pro'];
