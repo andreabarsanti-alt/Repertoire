@@ -2,7 +2,7 @@
 
 A single-page web app for managing a musical repertoire — built to run on an iPad via GitHub Pages, with no backend or build step required. Export and Import live behind the header's `⋯` button. Also usable on a phone: under 600px wide, the header folds all its less-used controls behind `⋯`.
 
-**Version 2.0.0** (2026-12-01): bandmates — roles, your own data, My songs, proposals, Follow lead, setlist copy/move.
+**Version 3.0.0** (2026-12-01, tag `v3.0.0`): bandmates — roles, your own data, My songs, proposals, Follow lead, setlist copy/move.
 
 ## Features
 
