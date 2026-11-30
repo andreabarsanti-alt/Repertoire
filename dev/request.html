@@ -407,6 +407,7 @@ async function poll() {
       else if (pid) loadPast();
       loadPoster();
       checkMine();
+      countLiveVisit(i.liveRound);
       render();
     }
   } catch {
@@ -453,6 +454,31 @@ async function countVisit() {
     });
     if (w.ok) try { localStorage.setItem(VISIT_KEY, String(Date.now())); } catch {}
   } catch {} finally { visitBusy = false; }
+}
+
+// ── This live's visits (Phase 2 step 10): while the band's live runs (info.liveRound, set by ● Start),
+// a visit is also counted in gigs/<gig>/liveVisits/<phone id> (same shape and rules as visits),
+// which ● Start empties. The phone remembers { r: round, last } so a new live counts straight away.
+const LVISIT_KEY = 'rq_lvisit_' + GIG;
+let lvisitBusy = false;
+async function countLiveVisit(round) {
+  if (lvisitBusy || !round || !DB_BASE || !GIG) return;
+  let m = {};
+  try { m = JSON.parse(localStorage.getItem(LVISIT_KEY) || '{}') || {}; } catch {}
+  if (m.r === round && Date.now() - (+m.last || 0) < VISIT_GAP_MS) return;
+  lvisitBusy = true;
+  const url = `${DB_BASE}/gigs/${encodeURIComponent(GIG)}/liveVisits/${phoneId()}.json`;
+  try {
+    const r = await fetch(url, { cache: 'no-store' });
+    if (!r.ok) return;          // rules from before live visits: nothing to do
+    const cur = await r.json();
+    const ts = { '.sv': 'timestamp' };
+    const w = await fetch(url, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ first: cur && typeof cur.first === 'number' ? cur.first : ts, last: ts, n: (cur && +cur.n || 0) + 1 }),
+    });
+    if (w.ok) try { localStorage.setItem(LVISIT_KEY, JSON.stringify({ r: round, last: Date.now() })); } catch {}
+  } catch {} finally { lvisitBusy = false; }
 }
 
 // ── Likes (hearts): gigs/<gig>/likes/<song key>/<phone id> = true ──
