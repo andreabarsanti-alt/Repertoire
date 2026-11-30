@@ -2513,8 +2513,8 @@ async function adminLoad() {
     // Firebase side (step 15): who has an account (people) and each band's members by uid.
     if (liveSignedIn()) {
       try {
-        const [people, members] = await Promise.all([fbRoot('GET', 'people'), fbRoot('GET', 'members')]);
-        adminData.people = people || {}; adminData.fbMembers = members || {};
+        const [people, members, admins] = await Promise.all([fbRoot('GET', 'people'), fbRoot('GET', 'members'), fbRoot('GET', 'admins')]);
+        adminData.people = people || {}; adminData.fbMembers = members || {}; adminData.admins = admins || {};
       } catch (e) { adminData.fbErr = /permission/i.test(e.message) ? 'Firebase: paste the new rules (accounts by uid)' : 'Firebase: ' + e.message; }
     } else adminData.fbErr = 'Sign in to Firebase (Live tab) to manage Firebase members too';
     // Every band in the repo is in this device's band dropdown, with its name.
@@ -2562,7 +2562,10 @@ function renderAdminTab() {
       </div>
       ${open ? `<div class="adm-members">
         ${members.map(m => `<div class="adm-member"><span>👤 ${esc(m.email || m.login)}${m.email && m.login ? ` <span class="adm-dim">@${esc(m.login)}</span>` : ''}
-            ${!m.uid ? '<span class="adm-warn" title="In the band file, but no Firebase account linked yet (they sign in once in the Live tab)">no Firebase</span>' : !m.login ? '<span class="adm-warn" title="Firebase account, but no GitHub login yet (they enter their token once)">no GitHub</span>' : ''}</span>
+            ${m.admin ? '<span class="adm-dim">· admin</span>' : ''}
+            ${!m.uid ? '<span class="adm-warn" title="No Firebase account linked yet: they sign in once in the Live tab">hasn\'t signed in</span>'
+              : !m.inFb && !m.admin ? '<span class="adm-warn" title="Signed in, but not on this band\'s Firebase list yet: change the role (or remove and add) to put them there">not on Firebase yet</span>' : ''}
+            ${!m.login ? '<span class="adm-warn" title="No GitHub login yet: they enter their token once">no GitHub</span>' : ''}</span>
           <select class="profile-select" onchange="adminSetRole(${jsq(id)}, ${jsq(m.key)}, this.value)">
             <option value="lead" ${m.role === 'lead' ? 'selected' : ''}>Lead</option><option value="mate" ${m.role !== 'lead' ? 'selected' : ''}>Mate</option></select>
           <button class="btn btn-secondary btn-sm btn-icon" onclick="adminRemoveMember(${jsq(id)}, ${jsq(m.key)})" title="Remove from this band">✕</button></div>`).join('') || '<div class="adm-dim">No members yet</div>'}
@@ -2630,11 +2633,14 @@ async function adminRenameBand(id) {
 function adminGig(id) { return id + DATA_NS; }
 function adminMemberRows(id) {
   const file = adminData.bands[id]?.json?.members || {}, fb = adminData.fbMembers?.[adminGig(id)] || {}, people = adminData.people || {};
-  const rows = Object.entries(fb).map(([uid, role]) => ({ uid, role, email: people[uid]?.email || '', login: people[uid]?.login || '' }));
+  const rows = Object.entries(fb).map(([uid, role]) => ({ uid, role, inFb: true, email: people[uid]?.email || '', login: people[uid]?.login || '' }));
   Object.entries(file).forEach(([login, role]) => {
     const r = rows.find(x => x.login === login);
-    if (r) { if (role === 'lead') r.role = 'lead'; } else rows.push({ uid: '', login, role, email: '' });
+    if (r) { if (role === 'lead') r.role = 'lead'; return; }
+    const uid = Object.entries(people).find(([, p]) => p.login === login)?.[0] || '';   // signed in, not on the Firebase list yet
+    rows.push({ uid, role, inFb: false, login, email: uid ? people[uid].email || '' : '' });
   });
+  rows.forEach(r => { r.admin = !!(r.uid && adminData.admins?.[r.uid] === true); });
   rows.forEach(r => { r.key = r.uid ? 'uid:' + r.uid : 'login:' + r.login; });
   return rows.sort((a, b) => (a.role !== 'lead') - (b.role !== 'lead') || (a.email || a.login).localeCompare(b.email || b.login));
 }
@@ -2665,20 +2671,20 @@ function adminAddMember(id) {
   if (!/^[A-Za-z0-9-]{1,39}$/.test(typed)) { toast('Pick a person or type a GitHub login'); return; }
   if (rows.some(r => r.login === typed)) { toast(`${typed} is already in this band`); return; }
   const puid = Object.entries(adminData.people || {}).find(([, p]) => p.login === typed)?.[0] || '';
-  adminWriteMember(id, { uid: puid, login: typed }, role, `${typed} added as ${role}`);
+  return adminWriteMember(id, { uid: puid, login: typed }, role, `${typed} added as ${role}`);
 }
 function adminFindRow(id, key) { return adminMemberRows(id).find(r => r.key === key); }
 function adminSetRole(id, key, role) {
   const m = adminFindRow(id, key); if (!m) return;
   role = role === 'lead' ? 'lead' : 'mate';
   if (m.role === 'lead' && role !== 'lead' && adminMemberRows(id).filter(r => r.role === 'lead').length === 1) { toast('A band needs at least one lead'); renderAdminTab(); return; }
-  adminWriteMember(id, m, role, `${m.email || m.login} is now ${role}`);
+  return adminWriteMember(id, m, role, `${m.email || m.login} is now ${role}`);
 }
 function adminRemoveMember(id, key) {
   const m = adminFindRow(id, key); if (!m) return;
   if (m.role === 'lead' && adminMemberRows(id).filter(r => r.role === 'lead').length === 1) { toast('A band needs at least one lead'); return; }
   if (!confirm(`Remove ${m.email || m.login} from ${adminBandName(id)}? Their own file in the repo stays (their capo and settings).`)) return;
-  adminWriteMember(id, m, null, `${m.email || m.login} removed`);
+  return adminWriteMember(id, m, null, `${m.email || m.login} removed`);
 }
 // Delete a song for good: out of songs.json, every band file (its entry, and its setlist items and
 // alternates) and every user file. The id is never reused (ids are random).
@@ -5981,7 +5987,7 @@ async function doPull(cfg) {
 // ─────────────────────────────────────────
 // App build stamp (Italian time), shown at the bottom of the header ⋯ menu so a reload can be
 // checked against the latest deploy. Bump it in every commit that changes the app.
-const APP_BUILD = '2026-11-30 21:10';
+const APP_BUILD = '2026-11-30 21:40';
 document.getElementById('app-build').textContent = 'Build ' + APP_BUILD;
 
 const UG_TYPES = ['ukulele-chords','bass-tabs','drum-tabs','power-tab','chords','tabs','tab','official','pro'];
