@@ -147,6 +147,14 @@ textarea.fi { resize: vertical; min-height: 70px; }
   margin: 0 0 14px; padding: 10px 14px; border-radius: 14px;
   background: linear-gradient(135deg, rgba(61,158,140,.22), rgba(61,158,140,.06)); border: 1px solid rgba(61,158,140,.55);
 }
+.mine { margin: 0 0 14px; padding: 10px 14px; border-radius: 14px; background: var(--surface); border: 1px solid var(--border); }
+.mine-h { font-size: 0.7rem; text-transform: uppercase; letter-spacing: .08em; color: var(--text-dim); margin-bottom: 4px; }
+.mine-row { display: flex; align-items: center; gap: 10px; padding: 5px 0; }
+.mine-row + .mine-row { border-top: 1px solid var(--border); }
+.mine-t { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.mine-st { flex-shrink: 0; font-size: 0.8rem; padding: 3px 9px; border-radius: 12px; border: 1px solid var(--border); color: var(--text-dim); white-space: nowrap; }
+.mine-st.played { color: #6ed4c0; border-color: rgba(61,158,140,.6); }
+.mine-st.soon { color: #ffd479; border-color: rgba(255,212,121,.6); }
 .now-row { display: flex; align-items: center; gap: 10px; padding: 4px 0; }
 .now-row + .now-row { border-top: 1px solid var(--border); margin-top: 4px; padding-top: 8px; }
 .now-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
@@ -210,6 +218,7 @@ textarea.fi { resize: vertical; min-height: 70px; }
     <span class="gig-text"><b id="gig-when"></b><span id="gig-place"></span></span>
   </div>
   <div id="now" class="now hidden"></div>
+  <div id="mine" class="mine hidden"></div>
   <a id="ig" class="ig hidden" target="_blank" rel="noopener">
     <span class="ig-icon">📸</span>
     <span class="ig-text"><b>Filmaci e taggaci!</b><span id="ig-handle"></span></span>
@@ -327,13 +336,14 @@ let mineNoId = [];
 function readMine() {
   try {
     const v = JSON.parse(localStorage.getItem(MINE_KEY) || 'null');
-    return { r: v?.r || null, reqs: (v && !Array.isArray(v) && typeof v.reqs === 'object' && v.reqs) || {}, ids: mineNoId };
-  } catch { return { r: null, reqs: {}, ids: mineNoId }; }
+    const obj = x => (x && typeof x === 'object' && !Array.isArray(x)) ? x : {};
+    return { r: v?.r || null, reqs: v && !Array.isArray(v) ? obj(v.reqs) : {}, texts: v && !Array.isArray(v) ? obj(v.texts) : {}, ids: mineNoId };
+  } catch { return { r: null, reqs: {}, texts: {}, ids: mineNoId }; }
 }
-function saveMine(m) { mineNoId = m.ids; try { localStorage.setItem(MINE_KEY, JSON.stringify({ r: m.r, reqs: m.reqs })); } catch {} }
+function saveMine(m) { mineNoId = m.ids; try { localStorage.setItem(MINE_KEY, JSON.stringify({ r: m.r, reqs: m.reqs, texts: m.texts || {} })); } catch {} }
 function mineState() {
   const m = readMine(), round = info?.reqRound || null;
-  if (round && m.r !== round) { const fresh = { r: round, reqs: {}, ids: [] }; saveMine(fresh); return fresh; }
+  if (round && m.r !== round) { const fresh = { r: round, reqs: {}, texts: {}, ids: [] }; saveMine(fresh); return fresh; }
   return m;
 }
 function getMine() { const m = mineState(); return [...new Set([...m.ids, ...Object.values(m.reqs)])]; }
@@ -350,7 +360,7 @@ let mineChecked = 0, mineCheckOff = false;
 async function checkMine() {
   if (mineCheckOff || Date.now() - mineChecked < MINE_CHECK_MS) return;
   mineChecked = Date.now();
-  const ids = Object.keys(mineState().reqs);
+  const ms = mineState(), ids = [...Object.keys(ms.reqs), ...Object.keys(ms.texts)];
   if (!ids.length) return;
   let changed = false;
   for (const id of ids) {
@@ -360,7 +370,7 @@ async function checkMine() {
       if (!r.ok) continue;
       if (await r.json() === null) {
         const m = readMine();
-        if (m.reqs[id] !== undefined) { delete m.reqs[id]; saveMine(m); changed = true; }
+        if (m.reqs[id] !== undefined || m.texts[id] !== undefined) { delete m.reqs[id]; delete m.texts[id]; saveMine(m); changed = true; }
       }
     } catch {}
   }
@@ -390,7 +400,7 @@ async function poll() {
     if (!i) {
       info = null; songs = []; songsV = null;
       document.getElementById('end').classList.add('hidden');
-      loadPoster(); renderNow();
+      loadPoster(); renderNow(); renderMineSummary();
       document.getElementById('gig').classList.add('hidden');
       renderPast();         // "Nessuna serata in corso", a comment button and the past gigs
       loadPast();
@@ -535,6 +545,26 @@ function renderNow() {
   box.classList.remove('hidden');
 }
 
+// ── Le tue richieste (Phase 2 step 11): once this phone has asked for something, a card under Now
+// playing lists its requests with what the band's app says about each (info.eta, only the requested
+// songs: 'played' | 'soon' (within the next 5) | 'later'); anything else — a song not in tonight's
+// setlist, or free text — reads "Richiesta".
+const ETA_LABEL = { played: ['Già suonata', 'played'], soon: ['Suoneremo a breve', 'soon'], later: ['Suoneremo più tardi', 'later'] };
+function renderMineSummary() {
+  const box = document.getElementById('mine');
+  const m = mineState();
+  const ids = getMine(), texts = Object.values(m.texts || {}).filter(Boolean);
+  if (!info || (!ids.length && !texts.length)) { box.classList.add('hidden'); box.innerHTML = ''; return; }
+  const eta = info.eta || {};
+  const rows = ids.map(id => songById(id)).filter(Boolean).map(s => {
+    const k = s.k || fbKey(s.id);
+    const [label, cls] = ETA_LABEL[eta[k]] || (isPlayed(s) ? ETA_LABEL.played : ['Richiesta', 'req']);
+    return `<div class="mine-row"><span class="mine-t">${esc(s.t)}</span><span class="mine-st ${cls}">${label}</span></div>`;
+  }).concat(texts.map(t => `<div class="mine-row"><span class="mine-t">💬 ${esc(t)}</span><span class="mine-st req">Richiesta</span></div>`));
+  if (!rows.length) { box.classList.add('hidden'); box.innerHTML = ''; return; }
+  box.innerHTML = `<div class="mine-h">Le tue richieste</div>${rows.join('')}`;
+  box.classList.remove('hidden');
+}
 function songById(id) { return songs.find(s => s.id === id); }
 function isPlayed(s) { return !!info?.played?.[s.k || fbKey(s.id)]; }
 function reqCount(s) { return +(info?.requested?.[s.k || fbKey(s.id)] || 0); }
@@ -564,6 +594,7 @@ function render() {
   document.getElementById('main').classList.remove('hidden');
   renderGig();
   renderNow();
+  renderMineSummary();
   const closedEl = document.getElementById('closed');
   closedEl.classList.toggle('hidden', open);
   closedEl.textContent = info.now ? 'Le richieste sono chiuse in questo momento' : 'Le richieste si aprono quando iniziamo a suonare';
@@ -865,6 +896,9 @@ async function sendRequest() {
     btn.disabled = false; btn.textContent = label; return;
   }
   setLastSent();
+  if (!formSongId && reqId && info?.open === true) {   // free text while requests are open: it shows in the summary
+    const m = mineState(); m.texts[reqId] = String(document.getElementById('rq-text')?.value || '').trim().slice(0, 80); saveMine(m);
+  }
   if (formSongId) {
     addMine(formSongId, reqId);
     // Show it as requested in the song lists straight away; the next poll brings the real count.
@@ -995,6 +1029,7 @@ function endHandedOver() {
 function renderEnd() {
   document.getElementById('main').classList.add('hidden');
   document.getElementById('now').classList.add('hidden');
+  document.getElementById('mine').classList.add('hidden');
   closeSheet('list-sheet');
   const pid = endHandedOver();
   if (pid) {
