@@ -4902,6 +4902,7 @@ function renderLiveRec() {
 
 function liveRecButton() {
   if (liveRec) stopLiveRec();
+  else if (!liveCanRun()) toast('Starting a live is for the band\'s leads', 3500);
   else openModal('live-start-modal');
 }
 
@@ -5996,7 +5997,7 @@ async function doPull(cfg) {
 // ─────────────────────────────────────────
 // App build stamp (Italian time), shown at the bottom of the header ⋯ menu so a reload can be
 // checked against the latest deploy. Bump it in every commit that changes the app.
-const APP_BUILD = '2026-11-30 22:00';
+const APP_BUILD = '2026-11-30 22:40';
 document.getElementById('app-build').textContent = 'Build ' + APP_BUILD;
 
 const UG_TYPES = ['ukulele-chords','bass-tabs','drum-tabs','power-tab','chords','tabs','tab','official','pro'];
@@ -6506,7 +6507,32 @@ async function fbToken() {
 // rules were set up with), members/<band>/<uid> = 'lead'|'mate' (the Live nodes of gigs/<band> are
 // written by admins and that band's leads), people/<uid> = {email, login, at}: each app writes its
 // own on sign-in (liveWhoAmI), so the Admin tab can pick people — the browser can't look accounts up.
-let fbUid = null, fbIsAdmin = null;
+let fbUid = null, fbIsAdmin = null, fbRole = null;   // fbRole: this account's role in this band (members/<LIVE_GIG>/<uid>)
+// Live, Requests and Past gigs are for the admin and the band's leads. null = not known yet (still
+// checking), false = signed in but not a lead. Signed out of Firebase there's nothing to gate.
+function liveCanRun() {
+  if (!liveSignedIn()) return true;
+  if (fbIsAdmin === true || fbRole === 'lead') return true;
+  return fbIsAdmin === null ? null : false;
+}
+function liveRoleNote(what) {
+  const ok = liveCanRun();
+  if (ok === null) return `<div class="empty" style="padding:40px 10px">Checking your role in this band…</div>`;
+  const who = esc(getFbConfig()?.email || 'this account');
+  const band = esc(getProfiles().find(p => p.id === PROFILE)?.name || PROFILE);
+  return `<div class="empty" style="padding:40px 10px">${what} is for ${band}'s leads.<br>You're signed in as <b>${who}</b>${fbRole === 'mate' ? ', a mate in this band' : ', not a member of this band'}.<br><br>
+    <button class="btn btn-secondary btn-sm" onclick="liveSignOut()">Sign out</button></div>`;
+}
+// Everything loaded from Firebase for one account: dropped when the account changes, so a mate
+// signing in after a lead never sees the lead's requests, likes or totals.
+function liveForgetAccount() {
+  liveDisconnect();
+  liveReqs = {}; liveSeen = null; liveFresh.clear(); liveInfo = null; liveBoardLast = null; liveNowLast = null; liveEtaLast = null;
+  liveLikes = null; liveVisits = null; liveLiveVisits = null; liveFriends = null; liveState = null;
+  livePg = null; livePgLikes = null; livePgNotes = null; livePgGeneral = null; livePgAt = 0; liveVisitsAt = 0;
+  adminData = null; fbIsAdmin = null; fbRole = null;
+  renderLiveBadge();
+}
 function fbMyUid() { return fbUid || getFbConfig()?.uid || null; }
 async function fbRoot(method, path, body) {   // like fbReq, but from the database root
   const cfg = getFbConfig();
@@ -6527,11 +6553,17 @@ async function liveWhoAmI() {
     if (admins === null) {   // no admin yet: the account the rules were set up for becomes the first
       try { await fbRoot('PUT', 'admins/' + uid, true); fbIsAdmin = true; } catch { fbIsAdmin = false; }
     } else fbIsAdmin = !!(admins && admins[uid] === true);
+    fbRole = await fbRoot('GET', `members/${LIVE_GIG}/${uid}`).catch(() => null) || false;
     const me = { email: String(getFbConfig()?.email || '').toLowerCase().slice(0, 120), at: { '.sv': 'timestamp' } };
     const login = getGithubConfig()?.login; if (login) me.login = login;
     await fbRoot('PUT', 'people/' + uid, me).catch(() => {});
   } catch {}
+  if (fbIsAdmin === null) fbIsAdmin = false;
   renderAdminTabBtn();
+  // Now the role is known: connect (leads) or show the note (everyone else).
+  if (liveCanRun()) { if (livePublished()) liveConnect(); else liveFetchInfo(); }
+  renderLive(); renderRequestsTab();
+  if (document.getElementById('tab-pastgigs')?.classList.contains('active')) renderPgTab();
 }
 
 // ── Realtime Database (REST) ── path is relative to gigs/<profile>
@@ -6788,16 +6820,17 @@ async function liveDoSignIn() {
   err.textContent = 'Signing in…';
   try { await fbSignIn(email, pw); }
   catch (e) { err.textContent = e.message; return; }
+  liveForgetAccount();
   toast('Signed in to Firebase');
   renderLive();
-  if (livePublished()) liveConnect(); else liveFetchInfo();
-  liveStateRefresh(); liveWhoAmI();
+  await liveWhoAmI();                 // role first: only the admin and leads connect
+  if (liveCanRun()) liveStateRefresh();
 }
 function liveSignOut() {
   if (!confirm('Sign out of Firebase on this device? The audience page stays as it is; you will not get requests here until you sign in again.')) return;
   const cfg = getFbConfig();
   saveFbConfig({ ...cfg, refreshToken: null, uid: null });
-  fbIdToken = null; fbUid = null; fbIsAdmin = null; liveDisconnect(); renderLive(); renderAdminTabBtn();
+  fbIdToken = null; fbUid = null; liveForgetAccount(); renderLive(); renderAdminTabBtn();
 }
 
 async function livePublish() {
@@ -7798,6 +7831,7 @@ function renderPgTab() {
     root.innerHTML = `<div class="empty" style="padding:40px 10px">Set up and sign in on the <a href="#" onclick="event.preventDefault();document.querySelector('.tab-btn[data-tab=live]').click()">Live</a> tab to manage past gigs</div>`;
     return;
   }
+  if (!liveCanRun()) { root.innerHTML = liveRoleNote('Past gigs'); return; }
   root.innerHTML = `<div class="live-bar pg-bar">
       <button class="btn btn-primary btn-sm" onclick="livePgEditOpen(null)" title="Make a past gig from a setlist (its songs, name and image), and add likes, requests and comments from a 📸 snapshot or the live">+ New past gig</button>
       <span class="live-status">✎ on a gig edits it — setlist, name, date, or add likes, requests and comments from a snapshot or tonight</span>
@@ -8261,6 +8295,7 @@ function renderLive() {
     </div>`;
     return;
   }
+  if (!liveCanRun()) { el.innerHTML = liveRoleNote('Live'); return; }
   const pub = livePublished();
   const setId = liveSetId();
   const open = liveInfo ? liveInfo.open === true : true;
@@ -8489,6 +8524,7 @@ function renderRequestsTab() {
     el.innerHTML = `<div class="empty" style="padding:40px 10px">Set up and sign in on the <a href="#" onclick="event.preventDefault();document.querySelector('.tab-btn[data-tab=live]').click()">Live</a> tab to take audience requests</div>`;
     return;
   }
+  if (!liveCanRun()) { el.innerHTML = liveRoleNote('Requests'); return; }
   const pub = livePublished();
   const open = liveInfo ? liveInfo.open === true : true;
   el.innerHTML = `
@@ -8693,9 +8729,8 @@ function renderLiveLists() {
 
 function liveInit() {
   renderLive(); renderLiveBadge();
-  if (liveSignedIn() && livePublished()) liveConnect();
-  else if (liveSignedIn()) liveFetchInfo();
-  if (liveSignedIn()) { liveStateRefresh(); liveWhoAmI(); }
+  // Signed in: liveWhoAmI learns the role first, then connects only for the admin and leads.
+  if (liveSignedIn()) liveWhoAmI().then(() => { if (liveCanRun()) liveStateRefresh(); });
 }
 
 boot();
