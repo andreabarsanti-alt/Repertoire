@@ -964,6 +964,35 @@ select.fi { cursor: pointer; }
 .live-count { font-family: var(--fm); font-size: 0.72rem; padding: 1px 7px; border-radius: 999px; background: rgba(196,90,90,.2); color: #ff9a9a; border: 1px solid rgba(196,90,90,.45); }
 .live-played-btn { min-width: 36px; }
 .live-likes { font-family: var(--fm); font-size: 0.72rem; padding: 1px 7px; border-radius: 999px; background: rgba(221,42,123,.16); color: #ff8fc0; border: 1px solid rgba(221,42,123,.4); white-space: nowrap; }
+/* A mate's Requests tab: read-only (no actions, no Start/Stop, no Clear, no archive) */
+#requests-root.ro .live-req-actions, #requests-root.ro button[onclick*="liveDeleteReq"], #requests-root.ro button[onclick*="liveMarkReq"],
+#requests-root.ro button[onclick*="liveSetPlayed"], #requests-root.ro button[onclick*="liveClearRequests"], #requests-root.ro button[onclick*="liveRecButton"],
+#requests-root.ro button[onclick*="livePastOpen"], #requests-root.ro input[onchange*="liveSetOpen"] { display: none !important; }
+.adm-sec { margin: 14px 0; }
+.adm-sec-h { font-weight: 700; margin-bottom: 8px; display: flex; align-items: center; gap: 10px; }
+.adm-band { border: 1px solid var(--border); border-radius: 10px; padding: 8px 10px; margin-bottom: 8px; background: var(--surface); }
+.adm-band-h { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.adm-band-h code { font-size: .75rem; color: var(--text-dim); }
+.adm-btns { margin-left: auto; display: flex; gap: 6px; }
+.adm-members { margin: 8px 0 2px 34px; display: flex; flex-direction: column; gap: 6px; }
+.adm-member { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
+.adm-dim { color: var(--text-dim); font-size: .78rem; }
+.adm-warn { color: #e0a85c; font-size: .72rem; margin-left: 6px; }
+.adm-song { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-top: 1px solid var(--border); flex-wrap: wrap; }
+.adm-song-t { flex: 1; min-width: 180px; display: flex; flex-direction: column; }
+.adm-song-t small { color: var(--text-dim); font-size: .72rem; }
+.acc-sec { padding: 10px 0; border-top: 1px solid var(--border); }
+.acc-sec:first-child { border-top: none; }
+.acc-h { font-weight: 700; margin-bottom: 6px; }
+.acc-row { display: flex; gap: 6px; flex-wrap: wrap; }
+.acc-row .fi { flex: 1; min-width: 140px; }
+.acc-band { padding: 3px 0; }
+.acc-warn { border: 1px solid #e0a85c; color: #e0a85c; border-radius: 8px; padding: 8px 10px; margin-bottom: 8px; font-size: .85rem; }
+.hidden-row { display: flex; align-items: center; gap: 8px; padding: 7px 0; border-top: 1px solid var(--border); }
+.hidden-row span { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.hidden-row small { color: var(--text-dim); font-size: .72rem; }
+.sl-row.sl-hidden { opacity: .45; }
+.sl-row.sl-hidden .sl-title::after { content: ' 🙈 hidden'; font-size: .7rem; color: var(--text-dim); }
 .live-friend { display: flex; align-items: center; gap: 6px; padding: 6px 0; border-top: 1px solid var(--border); }
 .live-friend-l { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .live-friend-l small { color: var(--text-dim); font-size: 0.7rem; overflow-wrap: anywhere; }
@@ -1026,6 +1055,7 @@ select.fi { cursor: pointer; }
     <button class="tab-btn" data-tab="live" title="Gig, audience page, now playing, likes">Live</button>
     <button class="tab-btn" data-tab="requests" title="Audience song requests">Requests<span class="tab-badge hidden" id="live-badge"></span></button>
     <button class="tab-btn" data-tab="pastgigs" title="Past gigs on the audience page: upload, likes, comments">Past gigs</button>
+    <button class="tab-btn" data-tab="admin" id="admin-tab-btn" style="display:none" title="Bands, leads and members, deleting songs for good (admins only)">Admin</button>
   </nav>
   <div class="hdr-actions">
     <div class="hdr-more" id="hdr-more">
@@ -1042,6 +1072,7 @@ select.fi { cursor: pointer; }
       </div>
       <button class="btn btn-secondary btn-sm" onclick="pasteUGLink()" id="btn-paste-ug" title="New song from Ultimate Guitar: copy the song's link in the UG app (Share → Copy link), then tap this">📋 Paste UG</button>
       <div class="hdr-more-file">
+        <button class="btn btn-secondary btn-sm" onclick="openAccountModal()" title="Your GitHub and Firebase sign-ins, your bands and roles">👤 Account</button>
         <button class="btn btn-secondary btn-sm" onclick="exportJSON()">Export</button>
         <label class="btn btn-secondary btn-sm" style="cursor:pointer">
           Import <input type="file" accept=".json,application/json" style="display:none" onchange="importJSON(event)">
@@ -1084,6 +1115,7 @@ select.fi { cursor: pointer; }
         <option value="tryout">❓ Not ready</option>
       </select>
     </div>
+    <button class="btn btn-secondary btn-sm" id="songs-hidden-btn" onclick="openHiddenModal()" style="display:none" title="Songs this band hid with ✕ — bring them back">🙈 Hidden</button>
     <button class="btn btn-secondary btn-sm" id="songs-likes-btn" onclick="toggleSongsLikes()" title="Show or hide every song's audience likes, added up over all past gigs and tonight">❤ Likes · 🙋 Requests</button>
     <button class="btn btn-secondary btn-sm" id="songs-tally-clear" style="display:none" onclick="clearSongTotals()" title="Set every song's ❤ and 🙋 totals, and the all-time visits, back to zero">Clear totals</button>
     <input class="search-box" id="songs-search" type="search" placeholder="Search…" oninput="renderSongs()">
@@ -1116,9 +1148,28 @@ select.fi { cursor: pointer; }
 <div id="tab-pastgigs" class="tab">
   <div id="pastgigs-root"></div>
 </div>
+<!-- ══ ADMIN (Phase 3 step 14: bands, members, delete for good; admins only) ══ -->
+<div id="tab-admin" class="tab">
+  <div id="admin-root"></div>
+</div>
 <!-- ══ REQUESTS (audience song requests, split out of the Live tab) ══ -->
 <div id="tab-requests" class="tab">
   <div id="requests-root"></div>
+</div>
+<div class="overlay hidden" id="account-modal">
+  <div class="modal" style="max-width:560px">
+    <h2>👤 Account</h2>
+    <div id="account-body"></div>
+    <div class="modal-footer"><button class="btn btn-secondary" onclick="closeModal('account-modal')">Close</button></div>
+  </div>
+</div>
+<div class="overlay hidden" id="hidden-modal">
+  <div class="modal" style="max-width:520px">
+    <h2>🙈 Hidden songs</h2>
+    <p class="hint" style="font-size:.8rem;color:var(--text-dim);margin-bottom:10px">Songs this band hid with ✕. They're still in the catalogue and other bands.</p>
+    <div id="hidden-list" style="max-height:60vh;overflow:auto"></div>
+    <div class="modal-footer"><button class="btn btn-secondary" onclick="closeModal('hidden-modal')">Close</button></div>
+  </div>
 </div>
 <div class="overlay hidden" id="friend-qr-modal">
   <div class="modal" style="max-width:420px;text-align:center">
@@ -1592,10 +1643,12 @@ function slugifyProfile(name) {
 // persisted — it only joins the registry for real via addProfile().
 function renderProfileSelect() {
   const sel = document.getElementById('profile-select');
-  let list = getProfiles();
-  if (!list.some(p => p.id === PROFILE)) list = [{ id: PROFILE, name: PROFILE }, ...list];
+  // Your bands (step 16) once they're known; the device's list until then.
+  const mine = typeof myBandList === 'function' ? myBandList() : null;
+  let list = mine || getProfiles();
+  if (!list.some(p => p.id === PROFILE)) list = [{ id: PROFILE, name: getProfiles().find(p => p.id === PROFILE)?.name || PROFILE }, ...list];
   sel.innerHTML = list.map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('')
-    + `<option value="__manage__">✎ Edit profiles…</option>`;
+    + (!mine || isAdmin() ? `<option value="__manage__">✎ Edit profiles…</option>` : '');
   sel.value = PROFILE;
 }
 
@@ -1763,6 +1816,8 @@ async function boot() {
   }
   if (!db.tagMeta) db.tagMeta = {};
   renderProfileSelect();
+  { const g = getGithubConfig(), v = myBands();   // your bands: re-read hourly, or when the login changed
+    if (g?.token && (!v || Date.now() - v.at > 3600000 || (g.login && v.login !== g.login))) myBandsRefresh(true); }
   renderAll();
   // The dev copy (DATA_NS set, served at dev/) runs the Live tab on its own gig node and keys
   // (LIVE_GIG = <profile>_next, every rep_live_* key + DATA_NS), so it never touches the real one.
@@ -2037,9 +2092,10 @@ document.querySelectorAll('.tab-btn').forEach(btn => btn.addEventListener('click
   document.getElementById('tab-' + btn.dataset.tab).classList.add('active');
   if (btn.dataset.tab === 'live' || btn.dataset.tab === 'requests') renderLive();
   if (btn.dataset.tab === 'pastgigs') renderPgTab();
+  if (btn.dataset.tab === 'admin') renderAdminTab();
 }));
 
-function renderAll() { renderSongs(); renderSets(); if (activeSetId) renderSetDetail(); syncTuneToggles(); renderLiveLists(); }
+function renderAll() { renderAdminTabBtn(); renderSongs(); renderSets(); if (activeSetId) renderSetDetail(); syncTuneToggles(); renderLiveLists(); }
 
 let _resizeTimer;
 window.addEventListener('resize', () => {
@@ -2204,7 +2260,8 @@ function setSlCrdFilter(f) {
 
 function renderSongs() {
   const q  = (document.getElementById('songs-search').value || '').toLowerCase();
-  let rows = db.songs.filter(s =>
+  renderHiddenBtn();
+  let rows = db.songs.filter(s => !s.hidden &&
     (!q ||
       (s.title || '').toLowerCase().includes(q) ||
       (s.tags  || '').toLowerCase().includes(q) ||
@@ -2280,7 +2337,7 @@ function songDisplayRow(s, likes, reqs) {
         <input type="checkbox" ${s.lyricsOnly ? 'checked' : ''} onchange="toggleSongLyricsOnly(${jsq(s.id)})"> <span class="lyrics-icon">🎤</span>
       </label>
       <button class="btn btn-secondary btn-sm btn-icon" onclick="startInlineEdit(${jsq(s.id)})" title="Edit">✎</button>
-      <button class="btn btn-danger btn-sm btn-icon"    onclick="deleteSong(${jsq(s.id)})"      title="Delete">✕</button>
+      <button class="btn btn-danger btn-sm btn-icon"    onclick="deleteSong(${jsq(s.id)})"      title="Hide from this band (🙈 Hidden songs brings it back)">✕</button>
     </div></td>
   </tr>`;
 }
@@ -2416,17 +2473,366 @@ function toggleSongLyricsOnly(id) {
   save(); renderAll();
 }
 
+// A band's 🗑 only hides the song (Phase 3 step 14, Andrea 2026-11-30): `hidden: true` on the band
+// entry. The band no longer sees it in Songs, the pickers or the audience page; setlist items that
+// point to it stay, greyed; the catalogue and other bands keep it. 🙈 Hidden songs brings it back.
+// Deleting a song for good is the admin's (Admin tab).
 function deleteSong(id) {
-  if (!confirm('Delete this song?')) return;
-  db.songs = db.songs.filter(s => s.id !== id);
-  db.setlists.forEach(sl => {
-    sl.items = (sl.items||[]).filter(it => it.type !== 'song' || it.songId !== id);
-    sl.items.forEach(it => {
-      if (it.type === 'song' && it.altSongId === id) { delete it.altSongId; delete it.useAlt; }
-    });
-  });
-  save(); renderAll(); toast('Song deleted');
+  const s = db.songs.find(x => x.id === id); if (!s) return;
+  if (!confirm(`Hide "${s.title}" from this band? It stays in the catalogue (and in other bands), setlists that use it show it greyed, and you can bring it back from 🙈 Hidden songs.`)) return;
+  s.hidden = true;
+  save(); renderAll(); toast('Song hidden — 🙈 Hidden songs brings it back');
   liveSongDeleted(id);
+}
+function visibleSongs() { return db.songs.filter(s => !s.hidden); }
+function renderHiddenBtn() {
+  const b = document.getElementById('songs-hidden-btn'); if (!b) return;
+  const n = db.songs.filter(s => s.hidden).length;
+  b.textContent = `🙈 Hidden (${n})`; b.style.display = n ? '' : 'none';
+}
+function openHiddenModal() {
+  const list = db.songs.filter(s => s.hidden).sort((a, b) => (a.title || '').localeCompare(b.title || ''));
+  document.getElementById('hidden-list').innerHTML = list.length ? list.map(s => `<div class="hidden-row"><span>${esc(s.title)}<small>${esc(songArtist(s) || '')}</small></span>
+      <button class="btn btn-secondary btn-sm" onclick="restoreHiddenSong(${jsq(s.id)})">Bring back</button></div>`).join('')
+    : '<div class="empty" style="padding:20px">No hidden songs</div>';
+  openModal('hidden-modal');
+}
+function restoreHiddenSong(id) {
+  const s = db.songs.find(x => x.id === id); if (!s) return;
+  delete s.hidden;
+  save(); renderAll(); openHiddenModal(); toast(`"${s.title}" is back`);
+}
+
+// ─────────────────────────────────────────
+// ACCOUNT and YOUR BANDS (Phase 3 step 16, Andrea 2026-11-30). One 👤 Account panel (header ⋯)
+// holds both sign-ins — the GitHub token (the data repo; its login names your files and your
+// branch) and the Firebase account (Live; admin and band roles) — and shows your roles. The band
+// dropdown lists your bands: those whose band file has your GitHub login in `members` (every band
+// for the admin), read from the data repo and cached per device in rep_my_bands.
+// ─────────────────────────────────────────
+const MY_BANDS_KEY = 'rep_my_bands' + DATA_NS;   // {login, at, admin, bands: [{id, name, role}]}
+function myBands() { try { return JSON.parse(localStorage.getItem(MY_BANDS_KEY) || 'null'); } catch { return null; } }
+async function myBandsRefresh(quiet) {
+  const cfg = getGithubConfig();
+  if (!cfg?.token) return null;
+  try {
+    await ghLoginEnsure(cfg);
+    const h = { 'Authorization': `token ${cfg.token}`, 'Accept': 'application/vnd.github.v3+json' };
+    const r = await fetch(`https://api.github.com/repos/${DATA_OWNER}/${DATA_REPO}/contents/?ref=${encodeURIComponent(DATA_BRANCH)}&_=${Date.now()}`, { headers: h, cache: 'no-store' });
+    if (!r.ok) throw new Error(`list ${r.status}`);
+    const ids = (await r.json()).map(f => /^band_(.+)\.json$/.exec(f.name)?.[1]).filter(Boolean);
+    const bands = await Promise.all(ids.map(async id => {
+      const b = await repoGetFile(cfg, `band_${id}.json`).catch(() => null);
+      return { id, name: b?.name || getProfiles().find(p => p.id === id)?.name || id, role: b?.members?.[cfg.login] || '' };
+    }));
+    const v = { login: cfg.login, at: Date.now(), admin: isAdmin(), bands };
+    localStorage.setItem(MY_BANDS_KEY, JSON.stringify(v));
+    renderProfileSelect(); renderAccount(); renderLiveTabs(); identityCheck();
+    return v;
+  } catch (e) { if (!quiet) toast('Couldn\'t read your bands: ' + e.message, 4000); return null; }
+}
+// The bands this device offers: yours (or all, for the admin), once known; the old list until then.
+function myBandList() {
+  const v = myBands(), login = getGithubConfig()?.login;
+  if (!v || !login || v.login !== login) return null;
+  return v.bands.filter(b => isAdmin() || v.admin || b.role).map(b => ({ id: b.id, name: b.name, role: b.role }));
+}
+function myBandRole(id = PROFILE) { return myBandList()?.find(b => b.id === id)?.role || ''; }
+function openAccountModal() { renderAccount(); openModal('account-modal'); myBandsRefresh(true); }
+function renderAccount() {
+  const el = document.getElementById('account-body'); if (!el) return;
+  const gh = getGithubConfig(), fb = getFbConfig();
+  const bands = myBandList();
+  const roleWord = r => r === 'lead' ? 'Lead' : r === 'mate' ? 'Mate' : '—';
+  const clash = identityClash();
+  el.innerHTML = (clash ? `<div class="acc-warn">⚠ <b>These sign-ins look like two different people.</b> ${esc(clash)}<br>Until they match, the app uses the lower role.
+      <div class="acc-row" style="margin-top:6px"><button class="btn btn-secondary btn-sm" onclick="closeModal('account-modal');liveSignOut()">Sign out of Firebase</button>
+      <button class="btn btn-secondary btn-sm" onclick="closeModal('account-modal');openGithubConfigModal('none')">Change token</button>
+      ${fbLogin && fbLogin !== gh?.login ? `<button class="btn btn-secondary btn-sm" onclick="identityLink()">Link to ${esc(gh?.login || '')}</button>` : ''}</div></div>` : '') + `
+    <div class="acc-sec"><div class="acc-h">GitHub <span class="adm-dim">(songs and setlists, private repo ${esc(DATA_OWNER)}/${esc(DATA_REPO)})</span></div>
+      ${gh?.token ? `<div>Signed in as <b>${esc(gh.login || '…')}</b> <button class="btn btn-secondary btn-sm" onclick="closeModal('account-modal');openGithubConfigModal('none')">Change token</button></div>`
+                  : `<div>No token yet. <button class="btn btn-primary btn-sm" onclick="closeModal('account-modal');openGithubConfigModal('none')">Add your token</button></div>`}</div>
+    <div class="acc-sec"><div class="acc-h">Firebase <span class="adm-dim">(Live: audience page, requests)</span></div>
+      ${liveSignedIn() ? `<div>Signed in as <b>${esc(fb.email || '')}</b>${fbIsAdmin ? ' · <b>admin</b>' : ''} <button class="btn btn-secondary btn-sm" onclick="closeModal('account-modal');liveSignOut()">Sign out</button></div>`
+        : fb?.apiKey ? `<div class="acc-row"><input class="fi" id="acc-email" type="email" autocomplete="username" autocapitalize="off" placeholder="Email" value="${esc(fb.email || '')}">
+            <input class="fi" id="acc-password" type="password" autocomplete="current-password" placeholder="Password" onkeydown="if(event.key==='Enter')accountSignIn()">
+            <button class="btn btn-primary btn-sm" onclick="accountSignIn()">Sign in</button></div><div class="live-err" id="acc-err"></div>`
+        : `<div>Not set up on this device — the <a href="#" onclick="event.preventDefault();closeModal('account-modal');document.querySelector('.tab-btn[data-tab=live]').click()">Live</a> tab sets it up.</div>`}</div>
+    <div class="acc-sec"><div class="acc-h">Your bands</div>
+      ${bands ? (bands.length ? bands.map(b => `<div class="acc-band">${b.id === PROFILE ? '▸ ' : ''}<a href="?profile=${encodeURIComponent(b.id)}">${esc(b.name)}</a> <span class="adm-dim">${roleWord(b.role)}${b.id === PROFILE && fbRole ? ' · Live: ' + roleWord(fbRole) : ''}</span></div>`).join('')
+                           : '<div class="adm-dim">You aren\'t in any band yet — ask the admin.</div>')
+              : `<div class="adm-dim">${gh?.token ? 'Reading your bands…' : 'Add your GitHub token to see your bands.'}</div>`}</div>`;
+}
+async function accountSignIn() {
+  const email = document.getElementById('acc-email').value.trim(), pw = document.getElementById('acc-password').value;
+  const err = document.getElementById('acc-err');
+  if (!email || !pw) { err.textContent = 'Enter your email and password'; return; }
+  err.textContent = 'Signing in…';
+  try { await fbSignIn(email, pw); } catch (e) { err.textContent = e.message; return; }
+  liveForgetAccount(); toast('Signed in to Firebase'); renderLive();
+  await liveWhoAmI(); if (liveCanRun()) liveStateRefresh();
+  renderAccount(); myBandsRefresh(true);
+}
+
+// ─────────────────────────────────────────
+// ADMIN TAB (Phase 3 step 14, Andrea 2026-11-30): bands, leads and members, deleting a song for
+// good. Shown only to admins: for now the GitHub logins in ADMIN_LOGINS (the org's owner); step 15
+// moves this to Firebase admins/<uid>. It works straight on the data repo's files (the dev copy's
+// data-next), each write a Contents API PUT with the sha it read, so a file changed meanwhile is
+// refused (409) and the tab reloads instead of overwriting.
+// ─────────────────────────────────────────
+const ADMIN_LOGINS = ['andreabarsanti-alt'];
+const ADMIN_ORG_PEOPLE = `https://github.com/orgs/${DATA_OWNER}/people`;
+const ADMIN_FB_USERS = 'https://console.firebase.google.com/project/two-of-us-live/authentication/users';
+// Signed in to Firebase: Firebase admins/<uid> decides (step 15). Only while signed out of Firebase
+// does a GitHub login in ADMIN_LOGINS (the org's owner) count, so test1 with Andrea's token isn't admin.
+function isAdmin() {
+  if (liveSignedIn()) return fbIsAdmin === true;
+  const l = getGithubConfig()?.login; return !!l && ADMIN_LOGINS.includes(l);
+}
+function renderAdminTabBtn() { const b = document.getElementById('admin-tab-btn'); if (b) b.style.display = isAdmin() ? '' : 'none'; }
+let adminData = null, adminErr = '', adminBusy = false, adminQ = '', adminOrphans = false;
+const adminOpen = new Set();
+function adminHeaders(cfg) { return { 'Authorization': `token ${cfg.token}`, 'Content-Type': 'application/json', 'Accept': 'application/vnd.github.v3+json' }; }
+async function adminLoad() {
+  const cfg = getGithubConfig();
+  if (!cfg?.token) { adminErr = NO_TOKEN; renderAdminTab(); return; }
+  adminBusy = true; renderAdminTab();
+  try {
+    const h = adminHeaders(cfg);
+    const r = await fetch(`https://api.github.com/repos/${DATA_OWNER}/${DATA_REPO}/contents/?ref=${encodeURIComponent(DATA_BRANCH)}&_=${Date.now()}`, { headers: h, cache: 'no-store' });
+    if (!r.ok) throw new Error(`list ${r.status}`);
+    const names = (await r.json()).map(f => f.name);
+    const bandIds = names.map(n => /^band_(.+)\.json$/.exec(n)?.[1]).filter(Boolean);
+    const users = names.filter(n => /^user_.+\.json$/.test(n));
+    const [cat, ...bands] = await Promise.all([repoGetWithSha(cfg, SONGS_FILE, h), ...bandIds.map(id => repoGetWithSha(cfg, `band_${id}.json`, h))]);
+    adminData = { cat, bands: Object.fromEntries(bandIds.map((id, i) => [id, bands[i]])), users, people: {}, fbMembers: {}, fbErr: '' };
+    adminErr = '';
+    // Firebase side (step 15): who has an account (people) and each band's members by uid.
+    if (liveSignedIn()) {
+      try {
+        const [people, members, admins] = await Promise.all([fbRoot('GET', 'people'), fbRoot('GET', 'members'), fbRoot('GET', 'admins')]);
+        adminData.people = people || {}; adminData.fbMembers = members || {}; adminData.admins = admins || {};
+      } catch (e) { adminData.fbErr = /permission/i.test(e.message) ? 'Firebase: paste the new rules (accounts by uid)' : 'Firebase: ' + e.message; }
+    } else adminData.fbErr = 'Sign in to Firebase (Live tab) to manage Firebase members too';
+    // Every band in the repo is in this device's band dropdown, with its name.
+    const reg = getProfiles().slice(); let changed = false;
+    bandIds.forEach(id => {
+      const name = adminData.bands[id].json?.name, p = reg.find(x => x.id === id);
+      if (!p) { reg.push({ id, name: name || id }); changed = true; }
+      else if (name && p.name !== name) { p.name = name; changed = true; }
+    });
+    if (changed) { saveProfiles(reg); renderProfileSelect(); }
+  } catch (e) { adminErr = e.message; }
+  adminBusy = false; renderAdminTab();
+}
+// Writes one repo file from what was loaded (sha-checked), then reloads the tab.
+async function adminPut(path, obj, sha, what) {
+  const cfg = getGithubConfig();
+  try { await repoPutFile(cfg, path, JSON.stringify(obj, null, 1), sha, adminHeaders(cfg)); }
+  catch (e) {
+    toast(/does not match|expected|409|conflict/i.test(e.message) ? 'Changed meanwhile — reloaded, try again' : `${what} failed: ${e.message}`, 5000);
+    await adminLoad(); return false;
+  }
+  return true;
+}
+function adminBandName(id) { return adminData?.bands[id]?.json?.name || getProfiles().find(p => p.id === id)?.name || id; }
+function renderAdminTab() {
+  const root = document.getElementById('admin-root');
+  if (!root) return;
+  if (!isAdmin()) { root.innerHTML = '<div class="empty" style="padding:40px 10px">Admins only</div>'; return; }
+  if (!adminData) {
+    root.innerHTML = `<div class="empty" style="padding:40px 10px">${adminErr ? esc(adminErr) : adminBusy ? 'Loading the data repo…' : ''}</div>`;
+    if (!adminBusy && !adminErr) adminLoad();
+    return;
+  }
+  const bands = Object.entries(adminData.bands);
+  const bandRows = bands.map(([id, b]) => {
+    const j = b.json || {}, members = adminMemberRows(id);
+    const open = adminOpen.has(id);
+    return `<div class="adm-band">
+      <div class="adm-band-h">
+        <button class="btn btn-secondary btn-sm btn-icon" onclick="adminToggle(${jsq(id)})">${open ? '▾' : '▸'}</button>
+        <b>${esc(adminBandName(id))}</b> <code>${esc(id)}</code>
+        <span class="adm-dim">${Object.keys(j.songs || {}).length} songs · ${members.length} member${members.length === 1 ? '' : 's'}</span>
+        <span class="adm-btns"><button class="btn btn-secondary btn-sm" onclick="adminRenameBand(${jsq(id)})">✎ Rename</button>
+        <a class="btn btn-secondary btn-sm" href="?profile=${encodeURIComponent(id)}">Open</a></span>
+      </div>
+      ${open ? `<div class="adm-members">
+        ${members.map(m => `<div class="adm-member"><span>👤 ${esc(m.email || m.login)}${m.email && m.login ? ` <span class="adm-dim">@${esc(m.login)}</span>` : ''}
+            ${m.admin ? '<span class="adm-dim">· admin</span>' : ''}
+            ${!m.uid ? '<span class="adm-warn" title="No Firebase account linked yet: they sign in once in the Live tab">hasn\'t signed in</span>'
+              : !m.inFb && !m.admin ? '<span class="adm-warn" title="Signed in, but not on this band\'s Firebase list yet: change the role (or remove and add) to put them there">not on Firebase yet</span>' : ''}
+            ${!m.login ? '<span class="adm-warn" title="No GitHub login yet: they enter their token once">no GitHub</span>' : ''}
+            ${m.dupLogin ? '<span class="adm-warn" title="Another Firebase account recorded the same GitHub login: someone signed in to Firebase as one person with another person\'s GitHub token on the same device">same GitHub login as another account</span>' : ''}</span>
+          <select class="profile-select" onchange="adminSetRole(${jsq(id)}, ${jsq(m.key)}, this.value)">
+            <option value="lead" ${m.role === 'lead' ? 'selected' : ''}>Lead</option><option value="mate" ${m.role !== 'lead' ? 'selected' : ''}>Mate</option></select>
+          <button class="btn btn-secondary btn-sm btn-icon" onclick="adminRemoveMember(${jsq(id)}, ${jsq(m.key)})" title="Remove from this band">✕</button></div>`).join('') || '<div class="adm-dim">No members yet</div>'}
+        <div class="adm-member">
+          <select class="profile-select" id="adm-person-${esc(id)}"><option value="">Add a person…</option>${Object.entries(adminData.people || {}).filter(([uid]) => !members.some(m => m.uid === uid)).map(([uid, p]) => `<option value="${esc(uid)}">${esc(p.email || uid)}${p.login ? ' · @' + esc(p.login) : ''}</option>`).join('')}</select>
+          <span class="adm-dim">or</span><input class="fi" id="adm-add-${esc(id)}" placeholder="GitHub login" style="max-width:160px">
+          <select class="profile-select" id="adm-role-${esc(id)}"><option value="mate">Mate</option><option value="lead">Lead</option></select>
+          <button class="btn btn-primary btn-sm" onclick="adminAddMember(${jsq(id)})">+ Add</button></div>
+        ${adminData.fbErr ? `<div class="adm-warn">${esc(adminData.fbErr)}</div>` : ''}
+        <div class="adm-dim">Invite them to the organization on <a href="${ADMIN_ORG_PEOPLE}" target="_blank" rel="noopener">GitHub</a> and make their sign-in in the <a href="${ADMIN_FB_USERS}" target="_blank" rel="noopener">Firebase console</a> first.</div>
+      </div>` : ''}
+    </div>`;
+  }).join('');
+  // Catalogue: each song with the bands that have it (🙈 = hidden there) and the setlists using it.
+  const cat = adminData.cat.json?.songs || {};
+  const use = id => bands.filter(([, b]) => b.json?.songs?.[id]).map(([bid, b]) => ({ bid, hidden: !!b.json.songs[id].hidden,
+    sets: (b.json.setlists || []).filter(sl => (sl.items || []).some(it => it.songId === id || it.altSongId === id)).map(sl => sl.name) }));
+  const q = adminQ.trim().toLowerCase();
+  const songs = Object.entries(cat).map(([id, c]) => ({ id, c, u: use(id) }))
+    .filter(x => !adminOrphans || !x.u.length || x.u.every(u => u.hidden))
+    .filter(x => !q || (x.c.title || '').toLowerCase().includes(q) || (x.c.tags || '').toLowerCase().includes(q))
+    .sort((a, b) => (a.c.title || '').localeCompare(b.c.title || ''));
+  const songRows = songs.slice(0, 200).map(({ id, c, u }) => `<div class="adm-song">
+      <span class="adm-song-t">${esc(c.title || id)}<small>${esc((c.tags || '').split(',')[0] || '')}</small></span>
+      <span class="adm-dim">${u.length ? u.map(x => `${esc(adminBandName(x.bid))}${x.hidden ? ' 🙈' : ''}`).join(' · ') : 'no band'}</span>
+      <button class="btn btn-danger btn-sm" onclick="adminDeleteSong(${jsq(id)})" title="Remove from the catalogue and every band, for good">🗑 Delete for good</button></div>`).join('');
+  root.innerHTML = `<div class="live-bar">
+      <h3 class="live-req-h">Admin</h3>
+      <span class="live-status">${esc(DATA_OWNER)}/${esc(DATA_REPO)} · ${esc(DATA_BRANCH)}</span>
+      <span class="live-bar-right"><button class="btn btn-secondary btn-sm btn-icon" onclick="adminData=null;adminLoad()" title="Reload">↻</button></span>
+    </div>
+    <div class="adm-sec"><div class="adm-sec-h">Bands <button class="btn btn-primary btn-sm" onclick="adminCreateBand()">+ New band</button></div>${bandRows}</div>
+    <div class="adm-sec"><div class="adm-sec-h">Catalogue <span class="adm-dim">${Object.keys(cat).length} songs</span></div>
+      <div class="adm-member"><input class="fi" placeholder="Search title or artist" value="${esc(adminQ)}" oninput="adminSearch(this.value)" style="max-width:280px">
+        <label class="tune-toggle"><input type="checkbox" ${adminOrphans ? 'checked' : ''} onchange="adminOrphans=this.checked;renderAdminTab()"> Only songs no band plays or hidden everywhere</label></div>
+      ${songRows || '<div class="adm-dim">No songs match</div>'}${songs.length > 200 ? `<div class="adm-dim">… ${songs.length - 200} more — search to narrow</div>` : ''}</div>`;
+}
+function adminSearch(v) {
+  adminQ = v; renderAdminTab();
+  const el = document.querySelector('#admin-root .adm-sec:last-child input.fi');
+  if (el) { el.focus(); el.setSelectionRange(v.length, v.length); }
+}
+function adminToggle(id) { adminOpen.has(id) ? adminOpen.delete(id) : adminOpen.add(id); renderAdminTab(); }
+async function adminCreateBand() {
+  const name = (prompt('New band name:') || '').trim(); if (!name) return;
+  let id = slugifyProfile(name);
+  const taken = new Set([...Object.keys(adminData.bands), ...getProfiles().map(p => p.id)]);
+  for (let n = 2; taken.has(id); n++) id = slugifyProfile(name) + '_' + n;
+  const login = getGithubConfig()?.login;
+  const band = { name, tuneUp: false, songs: {}, members: login ? { [login]: 'lead' } : {}, rev: 1, setlists: [], tagMeta: {} };
+  if (!await adminPut(`band_${id}.json`, band, undefined, 'Create')) return;
+  const reg = getProfiles().slice(); if (!reg.some(p => p.id === id)) { reg.push({ id, name }); saveProfiles(reg); renderProfileSelect(); }
+  toast(`Band "${name}" created (${id})`); adminOpen.add(id); await adminLoad();
+}
+async function adminRenameBand(id) {
+  const b = adminData.bands[id]; const cur = adminBandName(id);
+  const name = (prompt(`New name for "${cur}":`, cur) || '').trim(); if (!name || name === cur) return;
+  if (!await adminPut(`band_${id}.json`, { ...b.json, name }, b.sha, 'Rename')) return;
+  const reg = getProfiles().slice(); const p = reg.find(x => x.id === id); if (p) p.name = name; else reg.push({ id, name });
+  saveProfiles(reg); renderProfileSelect(); toast('Band renamed'); await adminLoad();
+}
+// A band's members as one list: the band file's members (by GitHub login) joined with Firebase
+// members/<band> (by uid; the dev copy uses <band>_next) through people/<uid>.login. key = 'uid:…'
+// or 'login:…' for the select/✕ handlers.
+function adminGig(id) { return id + DATA_NS; }
+function adminMemberRows(id) {
+  const file = adminData.bands[id]?.json?.members || {}, fb = adminData.fbMembers?.[adminGig(id)] || {}, people = adminData.people || {};
+  const rows = Object.entries(fb).map(([uid, role]) => ({ uid, role, inFb: true, email: people[uid]?.email || '', login: people[uid]?.login || '' }));
+  // A login on several accounts (test accounts used with the admin's token) is matched to the
+  // admin's account, or to none, so a band file entry never shows up under a test account.
+  const pick = list => list.length === 1 ? list[0] : list.find(u => adminData.admins?.[u] === true) || '';
+  Object.entries(file).forEach(([login, role]) => {
+    const ru = pick(rows.filter(x => x.login === login).map(x => x.uid));
+    const r = ru && rows.find(x => x.uid === ru);
+    if (r) { if (role === 'lead') r.role = 'lead'; return; }
+    const uid = pick(Object.entries(people).filter(([, p]) => p.login === login).map(([u]) => u));   // signed in, not on the Firebase list yet
+    rows.push({ uid, role, inFb: false, login, email: uid ? people[uid].email || '' : '' });
+  });
+  rows.forEach(r => {
+    r.admin = !!(r.uid && adminData.admins?.[r.uid] === true);
+    // The same GitHub login on two accounts means one device mixed two people's sign-ins (a test).
+    r.dupLogin = !!(r.login && Object.entries(people).some(([u, p]) => p.login === r.login && u !== r.uid && r.uid));
+  });
+  rows.forEach(r => { r.key = r.uid ? 'uid:' + r.uid : 'login:' + r.login; });
+  return rows.sort((a, b) => (a.role !== 'lead') - (b.role !== 'lead') || (a.email || a.login).localeCompare(b.email || b.login));
+}
+// One change to a member, written to both places it lives: the band file (when the GitHub login is
+// known) and Firebase members/<band> (when the uid is known). role null = remove.
+async function adminWriteMember(id, m, role, what) {
+  if (m.login) {
+    const b = adminData.bands[id]; const members = { ...(b.json.members || {}) };
+    if (role) members[m.login] = role; else delete members[m.login];
+    if (JSON.stringify(members) !== JSON.stringify(b.json.members || {}) && !await adminPut(`band_${id}.json`, { ...b.json, members }, b.sha, what)) return;
+  }
+  if (m.uid && liveSignedIn()) {
+    try { await fbRoot(role ? 'PUT' : 'DELETE', `members/${adminGig(id)}/${m.uid}`, role || undefined); }
+    catch (e) { toast(`${what}: the band file is done, Firebase failed (${/permission/i.test(e.message) ? 'paste the new rules' : e.message})`, 5000); await adminLoad(); return; }
+  }
+  toast(what); await adminLoad(); myBandsRefresh(true);   // your own role may have changed
+}
+function adminAddMember(id) {
+  const role = document.getElementById('adm-role-' + id)?.value === 'lead' ? 'lead' : 'mate';
+  const uid = document.getElementById('adm-person-' + id)?.value || '';
+  const typed = (document.getElementById('adm-add-' + id)?.value || '').trim().replace(/^@/, '');
+  const rows = adminMemberRows(id);
+  if (uid) {
+    const p = adminData.people[uid] || {};
+    if (rows.some(r => r.uid === uid || (p.login && r.login === p.login))) { toast('Already in this band'); return; }
+    return adminWriteMember(id, { uid, login: p.login || '' }, role, `${p.email || p.login || 'Person'} added as ${role}`);
+  }
+  if (!/^[A-Za-z0-9-]{1,39}$/.test(typed)) { toast('Pick a person or type a GitHub login'); return; }
+  if (rows.some(r => r.login === typed)) { toast(`${typed} is already in this band`); return; }
+  const puid = Object.entries(adminData.people || {}).find(([, p]) => p.login === typed)?.[0] || '';
+  return adminWriteMember(id, { uid: puid, login: typed }, role, `${typed} added as ${role}`);
+}
+function adminFindRow(id, key) { return adminMemberRows(id).find(r => r.key === key); }
+function adminSetRole(id, key, role) {
+  const m = adminFindRow(id, key); if (!m) return;
+  role = role === 'lead' ? 'lead' : 'mate';
+  if (m.role === 'lead' && role !== 'lead' && adminMemberRows(id).filter(r => r.role === 'lead').length === 1) { toast('A band needs at least one lead'); renderAdminTab(); return; }
+  return adminWriteMember(id, m, role, `${m.email || m.login} is now ${role}`);
+}
+function adminRemoveMember(id, key) {
+  const m = adminFindRow(id, key); if (!m) return;
+  if (m.role === 'lead' && adminMemberRows(id).filter(r => r.role === 'lead').length === 1) { toast('A band needs at least one lead'); return; }
+  if (!confirm(`Remove ${m.email || m.login} from ${adminBandName(id)}? Their own file in the repo stays (their capo and settings).`)) return;
+  return adminWriteMember(id, m, null, `${m.email || m.login} removed`);
+}
+// Delete a song for good: out of songs.json, every band file (its entry, and its setlist items and
+// alternates) and every user file. The id is never reused (ids are random).
+async function adminDeleteSong(id) {
+  const c = adminData.cat.json?.songs?.[id]; if (!c) return;
+  const bands = Object.entries(adminData.bands).filter(([, b]) => b.json?.songs?.[id] || (b.json?.setlists || []).some(sl => (sl.items || []).some(it => it.songId === id || it.altSongId === id)));
+  const detail = bands.map(([bid, b]) => {
+    const sets = (b.json.setlists || []).filter(sl => (sl.items || []).some(it => it.songId === id || it.altSongId === id)).map(sl => sl.name);
+    return `• ${adminBandName(bid)}${b.json.songs?.[id]?.hidden ? ' (hidden there)' : ''}${sets.length ? ' — setlists: ' + sets.join(', ') : ''}`;
+  }).join('\n');
+  if (!confirm(`Delete "${c.title}" for good? It goes from the catalogue, every band and every setlist, and can't be brought back from the app.${detail ? '\n\nStill used by:\n' + detail : '\n\nNo band uses it.'}`)) return;
+  const cfg = getGithubConfig(), h = adminHeaders(cfg);
+  // Bands and users first, the catalogue last: a stop halfway leaves the song in the catalogue, not
+  // a band pointing at a song that's gone.
+  for (const [bid, b] of bands) {
+    const j = JSON.parse(JSON.stringify(b.json));
+    delete j.songs?.[id];
+    (j.setlists || []).forEach(sl => {
+      sl.items = (sl.items || []).filter(it => it.type !== 'song' || it.songId !== id);
+      sl.items.forEach(it => { if (it.altSongId === id) { delete it.altSongId; delete it.useAlt; } });
+    });
+    if (!await adminPut(`band_${bid}.json`, j, b.sha, 'Delete')) return;
+  }
+  for (const name of adminData.users) {
+    let u; try { u = await repoGetWithSha(cfg, name, h); } catch { continue; }
+    if (!u.json?.songs?.[id]) continue;
+    const j = JSON.parse(JSON.stringify(u.json)); delete j.songs[id];
+    if (!await adminPut(name, j, u.sha, 'Delete')) return;
+  }
+  const cat = JSON.parse(JSON.stringify(adminData.cat.json)); delete cat.songs[id]; cat.rev = (cat.rev || 0) + 1;
+  if (!await adminPut(SONGS_FILE, cat, adminData.cat.sha, 'Delete')) return;
+  // This device's copy of the open band too, or its next ⬆ Push would put the song back.
+  if (db.songs.some(s => s.id === id)) {
+    db.songs = db.songs.filter(s => s.id !== id);
+    db.setlists.forEach(sl => {
+      sl.items = (sl.items || []).filter(it => it.type !== 'song' || it.songId !== id);
+      sl.items.forEach(it => { if (it.altSongId === id) { delete it.altSongId; delete it.useAlt; } });
+    });
+    save(); renderAll(); liveSongDeleted(id);
+  }
+  toast(`"${c.title}" deleted for good`); await adminLoad();
 }
 
 // ─────────────────────────────────────────
@@ -4013,7 +4419,7 @@ function slRow(item, i, total, nested, num) {
   const selected = i === selectedItemIdx;
   // kchBadges already appends a small "❓ Try out" chip, but that's easy to miss scanning a
   // long setlist -- tint the whole row too so a try-out slipping into a real setlist stands out.
-  return `<div class="sl-row drag-item${nested?' sl-nested':''}${selected?' selected':''}${s.tryOut?' sl-tryout':''}" data-idx="${i}" onclick="selectItem(${i})" title="Click to select — new songs and sections are inserted right after the selected item">
+  return `<div class="sl-row drag-item${nested?' sl-nested':''}${selected?' selected':''}${s.tryOut?' sl-tryout':''}${s.hidden?' sl-hidden':''}" data-idx="${i}" onclick="selectItem(${i})" title="Click to select — new songs and sections are inserted right after the selected item">
     <span class="drag-handle">⠿</span>
     <span class="sl-num">${num}.</span>
     <div class="sl-info">
@@ -4291,7 +4697,7 @@ function renderAltPickList(q) {
   const hideExisting = document.getElementById('alt-hide-existing')?.checked !== false;
   const hideTryout    = !!document.getElementById('alt-hide-tryout')?.checked;
   const ql = q.toLowerCase();
-  const list = db.songs.filter(s => s.id !== item.songId &&
+  const list = db.songs.filter(s => !s.hidden && s.id !== item.songId &&
     (!hideExisting || !have.has(s.id) || s.id === item.altSongId) &&
     !(hideTryout && s.tryOut) &&
     (!ql || s.title.toLowerCase().includes(ql) || (s.tags||'').toLowerCase().includes(ql)));
@@ -4594,6 +5000,7 @@ function renderLiveRec() {
 
 function liveRecButton() {
   if (liveRec) stopLiveRec();
+  else if (!liveCanRun()) toast('Starting a live is for the band\'s leads', 3500);
   else openModal('live-start-modal');
 }
 
@@ -4724,7 +5131,7 @@ function songTagList(s) { return (s.tags || '').split(',').map(t => t.trim()).fi
 // below as "Other tags". Each shows its song count.
 function renderPickArtists() {
   const count = new Map(), first = new Set();
-  db.songs.forEach(s => songTagList(s).forEach((t, i) => {
+  visibleSongs().forEach(s => songTagList(s).forEach((t, i) => {
     count.set(t, (count.get(t) || 0) + 1);
     if (i === 0) first.add(t);
   }));
@@ -4747,7 +5154,7 @@ function bulkAddSongs(match, what) {
   sl.items = sl.items || [];
   const have = setlistSongIds(sl);
   const hideTryout = !!document.getElementById('pick-hide-tryout')?.checked;
-  const pool = db.songs.filter(s => match(s) && !(hideTryout && s.tryOut));
+  const pool = db.songs.filter(s => !s.hidden && match(s) && !(hideTryout && s.tryOut));
   const add  = pool.filter(s => !have.has(s.id))
     .sort((a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: 'base' }));
   const skipped = pool.length - add.length;
@@ -4784,7 +5191,7 @@ function renderPickList(q) {
   const hideTryout    = !!document.getElementById('pick-hide-tryout')?.checked;
   const ql   = q.toLowerCase();
   const list = db.songs
-    .filter(s => (!hideExisting || !have.has(s.id)) && !(hideTryout && s.tryOut) &&
+    .filter(s => !s.hidden && (!hideExisting || !have.has(s.id)) && !(hideTryout && s.tryOut) &&
       (!ql || s.title.toLowerCase().includes(ql) || (s.tags||'').toLowerCase().includes(ql)));
 
   const el = document.getElementById('pick-list');
@@ -4891,7 +5298,7 @@ function buildPrintSheet(inclCapo, inclHarp) {
     }
     return { title: sl.name, rows };
   }
-  const songs = [...db.songs].sort((a, b) => a.title.localeCompare(b.title));
+  const songs = visibleSongs().sort((a, b) => a.title.localeCompare(b.title));
   return { title: 'Songs', rows: songs.map((s, i) => song(s, i + 1, false, null)) };
 }
 
@@ -5327,11 +5734,11 @@ function getGithubConfig() {
 // settings, own setlists). The app itself keeps working on today's flat db (one song list, chord
 // sheets as played): composeDb joins the three files into it on every read, decomposeDb splits it
 // back on ⬆ Push. Nothing else in the app reads the files.
-const V2_BAND_SONG_FIELDS = ['key', 'harp', 'tryOut', 'attrs'];
+const V2_BAND_SONG_FIELDS = ['key', 'harp', 'tryOut', 'attrs', 'hidden'];   // hidden: the band's 🗑 (Phase 3 step 14)
 const V2_USER_SONG_FIELDS = ['capo', 'autoSpeed', 'lyricsOnly'];
 const V2_CAT_FIELDS = ['title', 'tags', 'ugLink'];
 const V2_DB_SKIP = ['songs', 'setlists', 'tuneUp', 'chordsAsPlayed'];   // db keys not copied as-is
-const V2_BAND_SKIP = ['songs', 'members', 'rev', 'setlists', 'tuneUp']; // band keys not copied as-is
+const V2_BAND_SKIP = ['songs', 'members', 'rev', 'setlists', 'tuneUp', 'name']; // band keys not copied as-is (name: set in the Admin tab)
 
 function dataRepoOf(cfg) { return { owner: DATA_OWNER, repo: DATA_REPO, branch: DATA_BRANCH }; }
 // Whose user file this device reads and writes: the GitHub login the token belongs to (it used to
@@ -5342,10 +5749,29 @@ async function ghLoginEnsure(cfg) {
   const r = await fetch('https://api.github.com/user', { headers: { 'Authorization': `token ${cfg.token}`, 'Accept': 'application/vnd.github+json' }, cache: 'no-store' });
   if (!r.ok) throw new Error(r.status === 401 ? 'the GitHub token was refused' : `GitHub user ${r.status}`);
   cfg.login = (await r.json()).login;
+  if (typeof renderAdminTabBtn === 'function') setTimeout(renderAdminTabBtn, 0);
   try { const saved = JSON.parse(localStorage.getItem(GH_CFG_KEY) || 'null'); if (saved && saved.token === cfg.token) { saved.login = cfg.login; localStorage.setItem(GH_CFG_KEY, JSON.stringify(saved)); } } catch {}
   return cfg;
 }
 function userFileName(cfg) { return 'user_' + PROFILE + '_' + dataLogin(cfg) + '.json'; }
+// Each person's own files live on their own branch (Phase 3 step 16): user/<login> (user-next/<login>
+// for the dev copy). A file not there yet is read from the data branch, where the user files were
+// before; the first push writes it to the branch (made from data then, if it doesn't exist).
+function userBranch(cfg) { return (DATA_NS ? 'user-next/' : 'user/') + dataLogin(cfg); }
+async function userFileGet(cfg) {
+  return (await repoGetFile(cfg, userFileName(cfg), userBranch(cfg)).catch(() => null)) || repoGetFile(cfg, userFileName(cfg));
+}
+async function ensureBranch(cfg, name, headers) {
+  const base = `https://api.github.com/repos/${DATA_OWNER}/${DATA_REPO}/git`;
+  const r = await fetch(`${base}/ref/heads/${name}`, { headers, cache: 'no-store' });
+  if (r.ok) return;
+  if (r.status !== 404) throw new Error(`branch ${name}: ${r.status}`);
+  const d = await fetch(`${base}/ref/heads/${DATA_BRANCH}`, { headers, cache: 'no-store' });
+  if (!d.ok) throw new Error(`branch ${DATA_BRANCH}: ${d.status}`);
+  const sha = (await d.json()).object.sha;
+  const c = await fetch(`${base}/refs`, { method: 'POST', headers, body: JSON.stringify({ ref: `refs/heads/${name}`, sha }) });
+  if (!c.ok && c.status !== 422) throw new Error(`make branch ${name}: ${c.status}`);   // 422 = made meanwhile
+}
 
 // Semitones from one key to another, in −5…+6 (only the pitch matters).
 function keyShift(fromKey, toKey) {
@@ -5394,6 +5820,7 @@ function composeDb(cat, band, user) {
 function decomposeDb(d, cat, band, user, login) {
   const catOut = { rev: (cat?.rev || 0) + 1, songs: { ...(cat?.songs || {}) } };
   const bandOut = { tuneUp: !!d.tuneUp, songs: {}, members: band?.members || { [login]: 'lead' }, rev: (band?.rev || 0) + 1 };
+  if (band?.name) bandOut.name = band.name;   // the band's name is the Admin tab's, never the device's
   const userOut = { songs: {}, settings: user?.settings || {}, setlists: user?.setlists || [] };
   for (const s of d.songs || []) {
     const prev = cat?.songs?.[s.id];
@@ -5426,8 +5853,8 @@ function decomposeDb(d, cat, band, user, login) {
 
 // One file from the repo: parsed JSON, or null for a 404. With a token: authenticated Contents
 // API (raw media type) on the private data repo; a token is required (fetchRepoData checks).
-async function repoGetFile(cfg, path) {
-  const { owner, repo, branch } = dataRepoOf(cfg);
+async function repoGetFile(cfg, path, onBranch) {
+  const { owner, repo } = dataRepoOf(cfg), branch = onBranch || DATA_BRANCH;
   const headers = { 'Accept': 'application/vnd.github.raw+json' };
   if (cfg?.token) headers['Authorization'] = `token ${cfg.token}`;
   const apiUrl = `https://api.github.com/repos/${owner}/${repo}/contents/${path}?ref=${encodeURIComponent(branch)}&_=${Date.now()}`;
@@ -5449,7 +5876,7 @@ async function fetchRepoData(cfg) {
   if (!cfg?.token) throw new Error(NO_TOKEN);
   await ghLoginEnsure(cfg);
   const [band, cat, user] = await Promise.all([
-    repoGetFile(cfg, BAND_FILE), repoGetFile(cfg, SONGS_FILE), repoGetFile(cfg, userFileName(cfg)),
+    repoGetFile(cfg, BAND_FILE), repoGetFile(cfg, SONGS_FILE), userFileGet(cfg),
   ]);
   if (!band) return null;
   return composeDb(cat, band, user);
@@ -5473,8 +5900,8 @@ function openGithubConfigModal(intent) {
   const cfg = getGithubConfig() || {};
   document.getElementById('gh-token').value  = cfg.token  || '';
   document.getElementById('gh-repo-label').textContent = `${DATA_OWNER}/${DATA_REPO} · ${DATA_BRANCH}`;
-  document.getElementById('github-modal-title').textContent = ghConfigIntent === 'pull' ? 'Pull from GitHub' : 'Push to GitHub';
-  document.getElementById('gh-save-btn').textContent = ghConfigIntent === 'pull' ? 'Save & Pull' : 'Save & Push';
+  document.getElementById('github-modal-title').textContent = ghConfigIntent === 'pull' ? 'Pull from GitHub' : ghConfigIntent === 'none' ? 'GitHub token' : 'Push to GitHub';
+  document.getElementById('gh-save-btn').textContent = ghConfigIntent === 'pull' ? 'Save & Pull' : ghConfigIntent === 'none' ? 'Save' : 'Save & Push';
   openModal('github-modal');
   document.getElementById('gh-token').focus();
 }
@@ -5493,7 +5920,8 @@ async function saveGithubConfig() {
   } catch (e) { toast('Not saved: ' + e.message, 5000); return; }
   localStorage.setItem(GH_CFG_KEY, JSON.stringify(cfg));
   closeModal('github-modal');
-  if (ghConfigIntent === 'pull') doPull(cfg); else doPush(cfg);
+  myBandsRefresh(true); renderAdminTabBtn();
+  if (ghConfigIntent === 'pull') doPull(cfg); else if (ghConfigIntent === 'none') toast('Token saved'); else doPush(cfg);
 }
 
 async function pushToGithub() {
@@ -5541,27 +5969,37 @@ async function doPush(cfg) {
       'Accept':        'application/vnd.github.v3+json',
     };
     await ghLoginEnsure(cfg);          // the user file is named after the token's GitHub login
-    const userPath = userFileName(cfg);
+    const userPath = userFileName(cfg), ucfg = { ...cfg, branch: userBranch(cfg) };
+    await ensureBranch(cfg, ucfg.branch, headers);
     const [cat, band, user] = await Promise.all([
-      repoGetWithSha(cfg, SONGS_FILE, headers), repoGetWithSha(cfg, BAND_FILE, headers), repoGetWithSha(cfg, userPath, headers),
+      repoGetWithSha(cfg, SONGS_FILE, headers), repoGetWithSha(cfg, BAND_FILE, headers), repoGetWithSha(ucfg, userPath, headers),
     ]);
+    // Only the band's leads (and the admin) write songs.json and the band file (Phase 3 step 16);
+    // everyone writes their own file, on their own branch. A mate's song and setlist edits stay on
+    // the device (proposals come later).
+    // A Firebase sign-in that's a mate (or not in the band) caps it too: the lower role wins.
+    const fbCaps = liveSignedIn() && fbIsAdmin === false && fbRole !== null && fbRole !== 'lead';
+    const lead = (band.json?.members?.[dataLogin(cfg)] === 'lead' || isAdmin()) && !fbCaps;
     const out = decomposeDb(db, cat.json, band.json, user.json, dataLogin(cfg));
     // rev only moves when something else in the file changed.
-    const files = [[SONGS_FILE, out.cat, cat], [BAND_FILE, out.band, band], [userPath, out.user, user]];
-    let wrote = 0;
-    for (const [path, obj, prev] of files) {
+    const files = [[SONGS_FILE, out.cat, cat, cfg, true], [BAND_FILE, out.band, band, cfg, true], [userPath, out.user, user, ucfg, false]];
+    let wrote = 0, held = 0;
+    for (const [path, obj, prev, c, shared] of files) {
       if (prev.json) {
         const same = { ...obj }; if ('rev' in same) same.rev = prev.json.rev;
         if (JSON.stringify(same) === JSON.stringify(prev.json)) continue;
       }
-      await repoPutFile(cfg, path, JSON.stringify(obj, null, 1), prev.sha, headers);
+      if (shared && !lead) { held++; continue; }
+      await repoPutFile(c, path, JSON.stringify(obj, null, 1), prev.sha, headers);
       wrote++;
     }
 
-    toast(wrote ? 'Pushed to GitHub!' : 'Nothing to push: the repo already matches');
-    document.getElementById('sync-banner').classList.add('hidden');
-    await liveArchiveFlush();          // any live snapshot still waiting on this iPad (dev copy: on data-next)
-    fbBackupPush(cfg);                 // Firebase backup (signed in only; silent otherwise)
+    toast(held ? `${wrote ? 'Your settings pushed. ' : ''}Song and setlist changes stay on this device: only the band's leads push them` : wrote ? 'Pushed to GitHub!' : 'Nothing to push: the repo already matches', held ? 5000 : 2600);
+    if (!held) document.getElementById('sync-banner').classList.add('hidden');
+    if (lead && liveCanRun() === true) {
+      await liveArchiveFlush();        // any live snapshot still waiting on this iPad (dev copy: on data-next)
+      fbBackupPush(cfg);               // Firebase backup (signed in only; silent otherwise)
+    }
   } catch (err) {
     toast('Push failed: ' + err.message, 4000);
   } finally {
@@ -5686,7 +6124,7 @@ async function doPull(cfg) {
 // ─────────────────────────────────────────
 // App build stamp (Italian time), shown at the bottom of the header ⋯ menu so a reload can be
 // checked against the latest deploy. Bump it in every commit that changes the app.
-const APP_BUILD = '2026-11-30 18:40';
+const APP_BUILD = '2026-12-01 01:10';
 document.getElementById('app-build').textContent = 'Build ' + APP_BUILD;
 
 const UG_TYPES = ['ukulele-chords','bass-tabs','drum-tabs','power-tab','chords','tabs','tab','official','pro'];
@@ -6168,8 +6606,8 @@ async function fbSignIn(email, password) {
   });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(fbAuthError(j));
-  fbIdToken = j.idToken; fbIdExp = Date.now() + (+j.expiresIn || 3600) * 1000;
-  saveFbConfig({ ...cfg, email, refreshToken: j.refreshToken });
+  fbIdToken = j.idToken; fbIdExp = Date.now() + (+j.expiresIn || 3600) * 1000; fbUid = j.localId || null; fbIsAdmin = null;
+  saveFbConfig({ ...cfg, email, refreshToken: j.refreshToken, uid: fbUid });
 }
 // A fresh ID token (they last an hour), from the saved refresh token. A refused refresh token
 // (password changed, user deleted) signs out; a network failure just throws.
@@ -6186,9 +6624,128 @@ async function fbToken() {
     if (r.status === 400) { saveFbConfig({ ...cfg, refreshToken: null }); liveDisconnect(); renderLive(); toast('Live: signed out of Firebase — sign in again'); }
     throw new Error(fbAuthError(j));
   }
-  fbIdToken = j.id_token; fbIdExp = Date.now() + (+j.expires_in || 3600) * 1000;
-  if (j.refresh_token && j.refresh_token !== cfg.refreshToken) saveFbConfig({ ...cfg, refreshToken: j.refresh_token });
+  fbIdToken = j.id_token; fbIdExp = Date.now() + (+j.expires_in || 3600) * 1000; fbUid = j.user_id || fbUid;
+  if ((j.refresh_token && j.refresh_token !== cfg.refreshToken) || (fbUid && cfg.uid !== fbUid))
+    saveFbConfig({ ...cfg, refreshToken: j.refresh_token || cfg.refreshToken, uid: fbUid });
   return fbIdToken;
+}
+// ── Accounts by uid (Phase 3 step 15, review R#7): the rules no longer name an email. admins/<uid> =
+// true (the admin; the very first one may add themselves while the list is empty, with the email the
+// rules were set up with), members/<band>/<uid> = 'lead'|'mate' (the Live nodes of gigs/<band> are
+// written by admins and that band's leads), people/<uid> = {email, login, at}: each app writes its
+// own on sign-in (liveWhoAmI), so the Admin tab can pick people — the browser can't look accounts up.
+let fbUid = null, fbIsAdmin = null, fbRole = null, fbLogin = null;   // fbLogin: the GitHub login this Firebase account is linked to (people/<uid>/login, set once)   // fbRole: this account's role in this band (members/<LIVE_GIG>/<uid>)
+// Live, Requests and Past gigs are for the admin and the band's leads. null = not known yet (still
+// checking), false = signed in but not a lead. Signed out of Firebase there's nothing to gate.
+function liveCanRun() {
+  if (!liveSignedIn()) return true;
+  if (fbIsAdmin === true) return true;
+  if (fbRole === 'lead' && ghCapsLead() !== true) return true;
+  return fbIsAdmin === null ? null : false;
+}
+// The two sign-ins must be the same person (Andrea, 2026-11-30): GitHub decides your bands and
+// pushes, Firebase decides Live. When they disagree the app acts on the lower role of the two.
+// ghRole(): the token's role in the open band from the band files ('' = not a member, null = unknown).
+function ghRole() {
+  const l = getGithubConfig()?.login, v = myBands();
+  if (!l || !v || v.login !== l) return null;
+  return v.bands.find(b => b.id === PROFILE)?.role || '';
+}
+// true when GitHub says this device's token is NOT a lead here (so a Firebase lead is capped).
+function ghCapsLead() { const r = ghRole(); return r !== null && r !== 'lead' && !(getGithubConfig()?.login && ADMIN_LOGINS.includes(getGithubConfig().login)); }
+// '' when the sign-ins agree; otherwise a sentence saying how they differ.
+function identityClash() {
+  if (!liveSignedIn()) return '';
+  const l = getGithubConfig()?.login; if (!l) return '';
+  if (fbLogin && fbLogin !== l) return `This Firebase account belongs to GitHub user ${fbLogin}, but the token here is ${l}'s.`;
+  if (fbIsAdmin !== false || fbRole === null) return '';
+  const g = ghRole(); if (g === null) return '';
+  const word = r => r === 'lead' ? 'a lead' : r === 'mate' ? 'a mate' : 'not a member';
+  if ((g || '') !== (fbRole || '')) return `GitHub (${l}) says you're ${word(g)} in this band, Firebase says ${word(fbRole)}.`;
+  return '';
+}
+let identityWarned = '';
+function identityCheck() {
+  const c = identityClash();
+  if (c && c !== identityWarned) toast('⚠ Your GitHub and Firebase sign-ins don\'t match — see ⋯ → 👤 Account', 5000);
+  identityWarned = c;
+}
+async function identityLink() {
+  const l = getGithubConfig()?.login, uid = fbMyUid(); if (!l || !uid) return;
+  if (!confirm(`Link this Firebase account (${getFbConfig()?.email || ''}) to GitHub user ${l}?`)) return;
+  try {
+    await fbRoot('PUT', 'people/' + uid, { email: String(getFbConfig()?.email || '').toLowerCase().slice(0, 120), login: l, at: { '.sv': 'timestamp' } });
+    fbLogin = l; toast('Linked'); identityWarned = '';
+  } catch (e) { toast('Couldn\'t link: ' + e.message, 4000); }
+  renderAccount(); renderLiveTabs();
+}
+// A mate sees the Requests tab read-only (Andrea, 2026-11-30); Live and Past gigs are hidden from
+// anyone who isn't a lead (or the admin).
+function liveIsMate() { return liveSignedIn() && fbIsAdmin === false && (fbRole === 'mate' || (fbRole === 'lead' && ghCapsLead() && ghRole() === 'mate')); }
+function renderLiveTabs() {
+  const lead = liveCanRun() !== false, member = lead || liveIsMate();
+  const show = (tab, on) => { const b = document.querySelector(`.tab-btn[data-tab="${tab}"]`); if (b) b.style.display = on ? '' : 'none'; return on; };
+  const okLive = show('live', lead), okPg = show('pastgigs', lead), okReq = show('requests', member);
+  const active = document.querySelector('.tab-btn.active')?.dataset.tab;
+  if ((active === 'live' && !okLive) || (active === 'pastgigs' && !okPg) || (active === 'requests' && !okReq))
+    document.querySelector('.tab-btn[data-tab="songs"]')?.click();
+}
+function liveRoleNote(what) {
+  const ok = liveCanRun();
+  if (ok === null) return `<div class="empty" style="padding:40px 10px">Checking your role in this band…</div>`;
+  const who = esc(getFbConfig()?.email || 'this account');
+  const band = esc(getProfiles().find(p => p.id === PROFILE)?.name || PROFILE);
+  return `<div class="empty" style="padding:40px 10px">${what} is for ${band}'s leads.<br>You're signed in as <b>${who}</b>${fbRole === 'mate' ? ', a mate in this band' : ', not a member of this band'}.<br><br>
+    <button class="btn btn-secondary btn-sm" onclick="liveSignOut()">Sign out</button></div>`;
+}
+// Everything loaded from Firebase for one account: dropped when the account changes, so a mate
+// signing in after a lead never sees the lead's requests, likes or totals.
+function liveForgetAccount() {
+  liveDisconnect();
+  liveReqs = {}; liveSeen = null; liveFresh.clear(); liveInfo = null; liveBoardLast = null; liveNowLast = null; liveEtaLast = null;
+  liveLikes = null; liveVisits = null; liveLiveVisits = null; liveFriends = null; liveState = null;
+  livePg = null; livePgLikes = null; livePgNotes = null; livePgGeneral = null; livePgAt = 0; liveVisitsAt = 0;
+  adminData = null; fbIsAdmin = null; fbRole = null; fbLogin = null;
+  renderLiveBadge();
+}
+function fbMyUid() { return fbUid || getFbConfig()?.uid || null; }
+async function fbRoot(method, path, body) {   // like fbReq, but from the database root
+  const cfg = getFbConfig();
+  const token = await fbToken();
+  const opts = { method, cache: 'no-store' };
+  if (body !== undefined) { opts.headers = { 'Content-Type': 'application/json' }; opts.body = JSON.stringify(body); }
+  const r = await fetch(`${cfg.dbUrl}/${path}.json?auth=${encodeURIComponent(token)}`, opts);
+  const j = await r.json().catch(() => null);
+  if (!r.ok) throw new Error((j && j.error) || `${method} ${r.status}`);
+  return j;
+}
+async function liveWhoAmI() {
+  if (!liveSignedIn()) return;
+  try {
+    await fbToken();
+    const uid = fbMyUid(); if (!uid) return;
+    const admins = await fbRoot('GET', 'admins').catch(() => undefined);
+    if (admins === null) {   // no admin yet: the account the rules were set up for becomes the first
+      try { await fbRoot('PUT', 'admins/' + uid, true); fbIsAdmin = true; } catch { fbIsAdmin = false; }
+    } else fbIsAdmin = !!(admins && admins[uid] === true);
+    fbRole = await fbRoot('GET', `members/${LIVE_GIG}/${uid}`).catch(() => null) || false;
+    // people/<uid>/login links the account to a GitHub login the first time; later sign-ins keep
+    // it, so a token from someone else on this device shows up as a mismatch instead of relinking.
+    const prev = await fbRoot('GET', 'people/' + uid).catch(() => null);
+    const me = { email: String(getFbConfig()?.email || '').toLowerCase().slice(0, 120), at: { '.sv': 'timestamp' } };
+    // The admin's own token on a test account's sign-in doesn't link it (Andrea tests that way).
+    const gl = getGithubConfig()?.login, adminToken = gl && ADMIN_LOGINS.includes(gl) && !fbIsAdmin;
+    const login = prev?.login || (adminToken ? '' : gl); if (login) me.login = login;
+    fbLogin = login || null;
+    await fbRoot('PUT', 'people/' + uid, me).catch(() => {});
+  } catch {}
+  if (fbIsAdmin === null) fbIsAdmin = false;
+  renderAdminTabBtn(); renderLiveTabs(); renderProfileSelect();
+  // Now the role is known: leads connect, mates connect to read the requests, others see nothing.
+  if (liveIsMate()) { liveFetchInfo(); liveConnect(); }          // the page's state and the requests, to read
+  else if (liveCanRun()) { if (livePublished()) liveConnect(); else liveFetchInfo(); }
+  renderLive(); renderRequestsTab(); renderAccount(); identityCheck();
+  if (document.getElementById('tab-pastgigs')?.classList.contains('active')) renderPgTab();
 }
 
 // ── Realtime Database (REST) ── path is relative to gigs/<profile>
@@ -6366,13 +6923,13 @@ function liveEtaMap() {
   return out;
 }
 async function liveSyncEta() {
-  if (!livePublished() || !liveSignedIn()) return;
+  if (!livePublished() || !liveSignedIn() || liveCanRun() !== true) return;
   const eta = liveEtaMap(), sig = JSON.stringify(eta);
   if (sig === liveEtaLast) return;
   try { await fbReq('PUT', 'info/eta', Object.keys(eta).length ? eta : null); liveEtaLast = sig; } catch {}
 }
 async function liveSyncBoard() {
-  if (!livePublished() || !liveSignedIn()) return;
+  if (!livePublished() || !liveSignedIn() || liveCanRun() !== true) return;
   liveSyncEta();
   const counts = {};
   liveReqList().forEach(r => { if (r.songId && !r.status) counts[fbKey(r.songId)] = (counts[fbKey(r.songId)] || 0) + 1; });
@@ -6397,8 +6954,8 @@ function liveChooseSet(id) { localStorage.setItem(LIVE_SET_KEY, id); renderLive(
 // What the audience page offers: the chosen setlist, plus every other song in the library that
 // isn't marked Not ready (s.tryOut). Setlist songs go in even if Not ready, since they're planned.
 function liveAudienceSongs(sl) {
-  const out = liveSetSongs(sl), seen = new Set(out.map(s => s.id));
-  db.songs.forEach(s => { if (!s.tryOut && !seen.has(s.id)) { seen.add(s.id); out.push(s); } });
+  const out = liveSetSongs(sl).filter(s => !s.hidden), seen = new Set(out.map(s => s.id));
+  db.songs.forEach(s => { if (!s.tryOut && !s.hidden && !seen.has(s.id)) { seen.add(s.id); out.push(s); } });
   return out;
 }
 // The Live tab's setlist column as rows (Phase 2 step 9): section headers — empty ones too — and
@@ -6445,16 +7002,17 @@ async function liveDoSignIn() {
   err.textContent = 'Signing in…';
   try { await fbSignIn(email, pw); }
   catch (e) { err.textContent = e.message; return; }
+  liveForgetAccount();
   toast('Signed in to Firebase');
   renderLive();
-  if (livePublished()) liveConnect(); else liveFetchInfo();
-  liveStateRefresh();
+  await liveWhoAmI();                 // role first: only the admin and leads connect
+  if (liveCanRun()) liveStateRefresh();
 }
 function liveSignOut() {
   if (!confirm('Sign out of Firebase on this device? The audience page stays as it is; you will not get requests here until you sign in again.')) return;
   const cfg = getFbConfig();
-  saveFbConfig({ ...cfg, refreshToken: null });
-  fbIdToken = null; liveDisconnect(); renderLive();
+  saveFbConfig({ ...cfg, refreshToken: null, uid: null });
+  fbIdToken = null; fbUid = null; liveForgetAccount(); renderLive(); renderAdminTabBtn(); renderLiveTabs();
 }
 
 async function livePublish() {
@@ -7455,6 +8013,7 @@ function renderPgTab() {
     root.innerHTML = `<div class="empty" style="padding:40px 10px">Set up and sign in on the <a href="#" onclick="event.preventDefault();document.querySelector('.tab-btn[data-tab=live]').click()">Live</a> tab to manage past gigs</div>`;
     return;
   }
+  if (!liveCanRun()) { root.innerHTML = liveRoleNote('Past gigs'); return; }
   root.innerHTML = `<div class="live-bar pg-bar">
       <button class="btn btn-primary btn-sm" onclick="livePgEditOpen(null)" title="Make a past gig from a setlist (its songs, name and image), and add likes, requests and comments from a 📸 snapshot or the live">+ New past gig</button>
       <span class="live-status">✎ on a gig edits it — setlist, name, date, or add likes, requests and comments from a snapshot or tonight</span>
@@ -7918,6 +8477,7 @@ function renderLive() {
     </div>`;
     return;
   }
+  if (!liveCanRun()) { el.innerHTML = liveRoleNote('Live'); return; }
   const pub = livePublished();
   const setId = liveSetId();
   const open = liveInfo ? liveInfo.open === true : true;
@@ -8146,7 +8706,10 @@ function renderRequestsTab() {
     el.innerHTML = `<div class="empty" style="padding:40px 10px">Set up and sign in on the <a href="#" onclick="event.preventDefault();document.querySelector('.tab-btn[data-tab=live]').click()">Live</a> tab to take audience requests</div>`;
     return;
   }
-  const pub = livePublished();
+  const ro = liveIsMate();                 // a mate: the list, read-only
+  el.classList.toggle('ro', ro);
+  if (!liveCanRun() && !ro) { el.innerHTML = liveRoleNote('Requests'); return; }
+  const pub = livePublished() || (ro && !!liveInfo);
   const open = liveInfo ? liveInfo.open === true : true;
   el.innerHTML = `
     <div class="live-bar">
@@ -8350,9 +8913,8 @@ function renderLiveLists() {
 
 function liveInit() {
   renderLive(); renderLiveBadge();
-  if (liveSignedIn() && livePublished()) liveConnect();
-  else if (liveSignedIn()) liveFetchInfo();
-  if (liveSignedIn()) liveStateRefresh();
+  // Signed in: liveWhoAmI learns the role first, then connects only for the admin and leads.
+  if (liveSignedIn()) liveWhoAmI().then(() => { if (liveCanRun()) liveStateRefresh(); });
 }
 
 boot();
