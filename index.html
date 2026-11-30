@@ -5702,7 +5702,7 @@ async function doPull(cfg) {
 // ─────────────────────────────────────────
 // App build stamp (Italian time), shown at the bottom of the header ⋯ menu so a reload can be
 // checked against the latest deploy. Bump it in every commit that changes the app.
-const APP_BUILD = '2026-11-30 16:10';
+const APP_BUILD = '2026-11-30 16:50';
 document.getElementById('app-build').textContent = 'Build ' + APP_BUILD;
 
 const UG_TYPES = ['ukulele-chords','bass-tabs','drum-tabs','power-tab','chords','tabs','tab','official','pro'];
@@ -7048,7 +7048,7 @@ function liveAutoPlayed(id) {
   if (!liveSignedIn()) return;
   const ids = livePubIds();   // published songs; one missing (new since Publish) is added by liveSetPlayed
   if (!ids || liveInfo?.played?.[fbKey(id)] || !db.songs.some(s => s.id === id)) return;
-  liveSetPlayed(id, true).catch(() => {});
+  liveSetPlayed(id, true).catch(e => toast('Couldn\'t mark it played: ' + e.message, 4500));
 }
 
 // ── 🌙 Fine serata (Andrea, 2026-11-28): info.end = { at, songs: [{id, k, t}], pastId? } ──
@@ -7139,11 +7139,13 @@ function liveNowPayload() {
 let liveNowLast = null;
 async function liveNowPush() {
   renderLiveNow();
-  if (!liveSignedIn() || !livePublished()) return;
+  if (!liveSignedIn()) { if (liveRec) toast('Now playing not sent: signed out of Firebase (Live tab)', 4000); return; }
+  if (!livePublished()) return;
   const now = liveNowPayload();
   const sig = JSON.stringify(now && { cur: now.cur, prevs: now.prevs });
   if (sig === liveNowLast) return;
-  try { await fbReq('PUT', 'info/now', now); liveNowLast = sig; if (liveInfo) liveInfo.now = now; } catch {}
+  try { await fbReq('PUT', 'info/now', now); liveNowLast = sig; if (liveInfo) liveInfo.now = now; }
+  catch (e) { toast('Now playing not sent: ' + e.message, 4500); }
 }
 function liveNowOpen(id) {
   const v = getLiveNow();
