@@ -1077,6 +1077,13 @@ select.fi { cursor: pointer; }
   .cat-hits-h { font-size: 12px; color: var(--text-dim); }
   .cat-hit { text-align: left; background: var(--surface2, rgba(127,127,127,.1)); border: 1px solid var(--border, rgba(127,127,127,.3)); border-radius: 6px; padding: 6px 8px; color: inherit; cursor: pointer; font: inherit; }
   .cat-hit:hover { border-color: var(--accent); }
+  .cat-row { display: flex; gap: 10px; align-items: center; justify-content: space-between; padding: 7px 0; border-bottom: 1px solid var(--border); }
+  .cat-row-t { min-width: 0; } .cat-row-b { display: flex; gap: 6px; flex-shrink: 0; }
+  .help-tabs { display: flex; gap: 4px; margin-bottom: 8px; }
+  .help-sec h3 { font-size: 0.9rem; margin: 14px 0 6px; color: var(--accent); }
+  .help-sec ul, .help-sec ol { margin: 0; padding-left: 20px; font-size: 0.84rem; line-height: 1.5; }
+  .help-sec li { margin-bottom: 4px; }
+  .help-sec.hidden { display: none; }
 </style>
 </head>
 <body>
@@ -1112,6 +1119,7 @@ select.fi { cursor: pointer; }
       <button class="btn btn-secondary btn-sm" onclick="pasteUGLink()" id="btn-paste-ug" title="New song from Ultimate Guitar: copy the song's link in the UG app (Share → Copy link), then tap this">📋 Paste UG</button>
       <div class="hdr-more-file">
         <button class="btn btn-secondary btn-sm" onclick="openAccountModal()" title="Your GitHub and Firebase sign-ins, your bands and roles">👤 Account</button>
+        <button class="btn btn-secondary btn-sm" onclick="openModal('help-modal')" title="Setting up GitHub and Firebase (leads) and using the app (everyone)">❓ Help</button>
         <button class="btn btn-secondary btn-sm" onclick="exportJSON()">Export</button>
         <label class="btn btn-secondary btn-sm" style="cursor:pointer">
           Import <input type="file" accept=".json,application/json" style="display:none" onchange="importJSON(event)">
@@ -1141,6 +1149,7 @@ select.fi { cursor: pointer; }
 <div id="tab-songs" class="tab active">
   <div class="toolbar">
     <button class="btn btn-primary" onclick="openSongModal()">+ Add Song</button>
+    <button class="btn btn-secondary btn-sm" onclick="openCatModal()" title="Songs other bands play, or no band: add one here or to 👤 My songs">📚 Other songs</button>
     <button class="btn btn-secondary btn-sm" onclick="openPrintModal('songs')" title="Print song list">⎙ Print</button>
     <div id="songs-filters">
       <select class="profile-select" id="songs-crd-select" onchange="setSongsCrdFilter(this.value)" title="Filter by chord sheet">
@@ -1201,6 +1210,67 @@ select.fi { cursor: pointer; }
 <div id="tab-requests" class="tab">
   <div id="requests-root"></div>
 </div>
+<div class="overlay hidden" id="cat-modal">
+  <div class="modal" style="max-width:640px">
+    <h2>📚 Other songs</h2>
+    <div style="font-size:0.8rem;color:var(--text-dim);margin-bottom:10px">Songs in the catalogue that this band doesn't have: other bands' songs and songs no band plays. Adding one reuses it, with its chords — no typing it again.</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+      <input class="fi" id="cat-q" type="search" placeholder="Search title or artist" oninput="renderCatModal()" style="flex:1;min-width:160px">
+      <select class="profile-select" id="cat-where" onchange="renderCatModal()"></select>
+    </div>
+    <div id="cat-body" style="max-height:55vh;overflow-y:auto"></div>
+    <div class="modal-footer"><button class="btn btn-secondary" onclick="closeModal('cat-modal')">Close</button></div>
+  </div>
+</div>
+
+<div class="overlay hidden" id="help-modal">
+  <div class="modal help-modal" style="max-width:640px">
+    <h2>❓ Help</h2>
+    <div class="help-tabs"><button class="tab-btn active" data-h="mate" onclick="helpTab('mate')">Using the app</button><button class="tab-btn" data-h="lead" onclick="helpTab('lead')">Setup (leads)</button></div>
+    <div id="help-mate" class="help-sec">
+      <h3>Getting started (once per device)</h3>
+      <ol>
+        <li><b>GitHub token</b>: on github.com → Settings → Developer settings → Fine-grained tokens → Generate. Resource owner <code>repertoire-bands</code>, repositories <code>Repertoire-data</code> and <code>Repertoire-personal</code>, permission <b>Contents: Read and write</b>. Paste it under <b>⬆ Push</b>.</li>
+        <li><b>Live sign-in</b>: Live tab → sign in with the email and password your lead gave you.</li>
+        <li>Pick your band in the dropdown next to the title. <b>⋯ → 👤 Account</b> shows who you are and your role.</li>
+      </ol>
+      <h3>Every day</h3>
+      <ul>
+        <li><b>⬇ Pull</b> gets the band's latest songs and setlists. <b>⬆ Push</b> saves your own things: capos, speeds, settings, 👤 songs and setlists.</li>
+        <li><b>Your capo, tuning and speed are yours</b>: changing them never changes the band.</li>
+        <li><b>👤 My songs</b>: tick <i>Only for me</i> when adding a song, tap <b>👤+</b> on a band song for your own copy, or add one from <b>📚 Other songs</b>. Only you see them.</li>
+        <li><b>Changing the band's songs or setlists</b>: just edit them and ⬆ Push — as a mate your changes go to the leads as a <b>proposal</b>. <b>📤 Propose</b> on a 👤 song sends it too. <b>📤 My proposals</b> shows what the leads decided.</li>
+        <li><b>📡 Follow</b>: the header's 📡 → Follow, and songs open on your device when the lead opens them.</li>
+        <li>Filters: <i>Band + mine / Band only / 👤 Mine only</i> in the Songs toolbar.</li>
+      </ul>
+    </div>
+    <div id="help-lead" class="help-sec hidden">
+      <h3>GitHub (the songs and setlists)</h3>
+      <ul>
+        <li>Organization <code>repertoire-bands</code> (free plan). Repos: <code>Repertoire-data</code> (catalogue and band files) and <code>Repertoire-personal</code> (everyone's own data and proposals, a branch per person).</li>
+        <li>Teams: <b>leads</b> write both repos, <b>mates</b> write only <code>Repertoire-personal</code>; everyone reads <code>Repertoire-data</code>. So GitHub itself stops mates from changing the band files.</li>
+        <li><b>Adding someone</b>: they make a free GitHub account; invite them on the org's People page into <i>leads</i> or <i>mates</i>; they make the token (see Using the app). If the org asks to approve tokens: org Settings → Personal access tokens.</li>
+        <li>Everyone uses <b>their own</b> GitHub account: their data goes on their own branch and their proposals carry their name.</li>
+      </ul>
+      <h3>Firebase (Live, Requests, Follow lead)</h3>
+      <ul>
+        <li>Firebase console → Authentication → <b>Add user</b> (email + password) for each person, then they sign in once in the Live tab.</li>
+        <li>The database rules (in <code>FIREBASE_SETUP.md</code>) let leads run the gig and mates read it; you paste them in the console when they change.</li>
+      </ul>
+      <h3>The band (Admin tab, admins only)</h3>
+      <ul>
+        <li><b>+ New band</b>, rename, and per band <b>+ Add</b> a person as <b>Lead</b> or <b>Mate</b>: it updates GitHub and Firebase at once, no push.</li>
+        <li>The lower role wins: a lead signed in to Live as a mate acts as a mate.</li>
+      </ul>
+      <h3>Reviewing proposals</h3>
+      <ul>
+        <li><b>📥 Proposals (N)</b> in the Songs toolbar. Each change shows proposed vs now; where the band changed it meanwhile you pick (chords can <i>combine both</i>). Accept the ticked ones or reject, with a reply.</li>
+      </ul>
+    </div>
+    <div class="modal-footer"><button class="btn btn-secondary" onclick="closeModal('help-modal')">Close</button></div>
+  </div>
+</div>
+
 <div class="overlay hidden" id="account-modal">
   <div class="modal" style="max-width:560px">
     <h2>👤 Account</h2>
@@ -2568,14 +2638,62 @@ function catHitsRender() {
   box.innerHTML = hits.length ? `<div class="cat-hits-h">Already in the catalogue — use it instead of typing it again:</div>` + hits.map(([id, c]) =>
     `<button type="button" class="cat-hit" onclick="catPick(${jsq(id)})"><b>${esc(c.title || '')}</b>${c.tags ? ` <span class="adm-dim">${esc(c.tags)}</span>` : ''}${have.get(id)?.hidden ? ' <span class="adm-dim">· 🙈 hidden here: bring back</span>' : ''}${c.crd ? ' 🎸' : ''}</button>`).join('') : '';
 }
-function catPick(id) {
+function catPick(id, as) {
   const c = catCache?.songs?.[id]; if (!c) return;
   const hid = db.songs.find(x => x.id === id && x.hidden);
-  if (hid) { closeModal('song-modal'); restoreHiddenSong(id); return; }
-  const mine = document.getElementById('f-mine').checked;
+  if (hid) { delete hid.hidden; save(); renderAll(); closeModal('song-modal'); renderCatModal(); toast(`"${hid.title}" is back${iAmLead() ? '' : ' — ⬆ Push proposes it'}`); return; }
+  if (db.songs.some(x => x.id === id)) return;
+  const mine = as ? as === 'mine' : document.getElementById('f-mine').checked;
   const s = catSong(id, c, db.tuneUp, mine);
-  db.songs.push(s); save(); renderAll(); closeModal('song-modal');
+  db.songs.push(s); save(); renderAll(); closeModal('song-modal'); renderCatModal();
   toast(mine ? `"${s.title}" is in 👤 My songs` : iAmLead() ? `"${s.title}" added to the band — ⬆ Push to share it` : `"${s.title}" added — ⬆ Push proposes it to the band`, 3500);
+}
+// 📚 Other songs: the catalogue songs this band doesn't show, with the other bands that play each.
+let catBands = null;   // {at, list: [{id, name, songs: Set}]}
+async function openCatModal() {
+  openModal('cat-modal'); document.getElementById('cat-q').value = '';
+  document.getElementById('cat-body').innerHTML = '<div class="adm-dim">Loading…</div>';
+  const cfg = getGithubConfig();
+  if (!cfg?.token) { document.getElementById('cat-body').innerHTML = `<div class="adm-dim">${esc(NO_TOKEN)}</div>`; return; }
+  await catLoad();
+  if (!catBands || Date.now() - catBands.at > 300000) {
+    try {
+      const h = { 'Authorization': `token ${cfg.token}`, 'Accept': 'application/vnd.github.v3+json' };
+      const r = await fetch(`https://api.github.com/repos/${DATA_OWNER}/${DATA_REPO}/contents/?ref=${encodeURIComponent(DATA_BRANCH)}&_=${Date.now()}`, { headers: h, cache: 'no-store' });
+      const ids = r.ok ? (await r.json()).map(f => /^band_(.+)\.json$/.exec(f.name)?.[1]).filter(Boolean) : [];
+      const files = await Promise.all(ids.map(id => repoGetFile(cfg, `band_${id}.json`).catch(() => null)));
+      catBands = { at: Date.now(), list: ids.map((id, i) => ({ id, name: files[i]?.name || id, songs: new Set(Object.entries(files[i]?.songs || {}).filter(([, b]) => !b.hidden).map(([k]) => k)) })) };
+    } catch { catBands = { at: Date.now(), list: [] }; }
+  }
+  const sel = document.getElementById('cat-where');
+  sel.innerHTML = `<option value="">Every other song</option><option value="-">No band plays it</option>` +
+    catBands.list.filter(b => b.id !== PROFILE).map(b => `<option value="${esc(b.id)}">In ${esc(b.name)}</option>`).join('');
+  renderCatModal();
+}
+function renderCatModal() {
+  const box = document.getElementById('cat-body');
+  if (!box || document.getElementById('cat-modal').classList.contains('hidden') || !catCache) return;
+  const q = (document.getElementById('cat-q').value || '').trim().toLowerCase(), where = document.getElementById('cat-where').value;
+  const have = new Map(db.songs.map(x => [x.id, x])), others = (catBands?.list || []).filter(b => b.id !== PROFILE);
+  const rows = Object.entries(catCache.songs).filter(([id, c]) => {
+    if (have.has(id) && !have.get(id).hidden) return false;
+    if (q && !((c.title || '') + ' ' + (c.tags || '')).toLowerCase().includes(q)) return false;
+    const inB = others.filter(b => b.songs.has(id));
+    return !where || (where === '-' ? !inB.length : inB.some(b => b.id === where));
+  }).sort((a, b) => (a[1].title || '').localeCompare(b[1].title || ''));
+  const lead = iAmLead();
+  box.innerHTML = rows.length ? rows.slice(0, 200).map(([id, c]) => {
+    const inB = others.filter(b => b.songs.has(id)).map(b => b.name), hid = have.get(id)?.hidden;
+    return `<div class="cat-row"><div class="cat-row-t"><b>${esc(c.title || '')}</b>${c.crd ? ' 🎸' : ''}<div class="adm-dim">${esc(c.tags || '')}${c.tags ? ' · ' : ''}${hid ? '🙈 hidden in this band' : inB.length ? 'in ' + esc(inB.join(', ')) : 'no band'}</div></div>
+      <div class="cat-row-b">${hid ? `<button class="btn btn-secondary btn-sm" onclick="catPick(${jsq(id)},'band')">${lead ? 'Bring back' : '📤 Propose bringing back'}</button>`
+        : `<button class="btn btn-secondary btn-sm" onclick="catPick(${jsq(id)},'band')" title="${lead ? 'Add it to this band (⬆ Push to share)' : 'Propose it to this band (sent with your next ⬆ Push)'}">${lead ? '+ Band' : '📤 Propose'}</button>
+           <button class="btn btn-secondary btn-sm" onclick="catPick(${jsq(id)},'mine')" title="Add it to 👤 My songs: only you see it">👤 Mine</button>`}</div></div>`;
+  }).join('') + (rows.length > 200 ? `<div class="adm-dim">…and ${rows.length - 200} more: search to narrow</div>` : '') : '<div class="adm-dim">No songs here</div>';
+}
+function helpTab(t) {
+  document.querySelectorAll('#help-modal .help-tabs .tab-btn').forEach(b => b.classList.toggle('active', b.dataset.h === t));
+  document.getElementById('help-mate').classList.toggle('hidden', t !== 'mate');
+  document.getElementById('help-lead').classList.toggle('hidden', t !== 'lead');
 }
 // A catalogue entry as a song on this device: in its original key, no capo, the sheet as played.
 function catSong(id, c, tuneUp, mine) {
@@ -6965,7 +7083,7 @@ async function doPull(cfg) {
 // ─────────────────────────────────────────
 // App build stamp (Italian time), shown at the bottom of the header ⋯ menu so a reload can be
 // checked against the latest deploy. Bump it in every commit that changes the app.
-const APP_BUILD = '2026-12-01 07:30';
+const APP_BUILD = '2026-12-01 08:00';
 document.getElementById('app-build').textContent = 'Build ' + APP_BUILD;
 
 const UG_TYPES = ['ukulele-chords','bass-tabs','drum-tabs','power-tab','chords','tabs','tab','official','pro'];
