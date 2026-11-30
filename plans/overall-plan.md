@@ -71,8 +71,8 @@ Status: agreed plan, nothing built yet (Andrea, 2026-11-29). This is the single 
 16. ✅ *(live 2026-12-01)* Users: sign-in by token, "your bands", `user/<login>` branches. Test accounts set up by Andrea.
 
 **Phase 4: Follow lead**
-17. The `follow` node, 📡 Lead and Follow switches, opening with the mate's own capo and scroll.
-18. Missing song request/response.
+17. 🔧 *(on dev, 2026-12-01)* The `follow` node, 📡 Lead and Follow switches, opening with the mate's own capo and scroll.
+18. 🔧 *(on dev, 2026-12-01)* Missing song request/response.
 
 **Phase 5: bandmates' own data**
 19. Capo, tuning override, speed, Keyboard Mode, My setlists and settings, pushed to their own branch.

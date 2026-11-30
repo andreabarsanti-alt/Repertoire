@@ -252,6 +252,24 @@ They also only accept requests, comments, likes and visits whose ids have the ex
         }
       }
     },
+    "follow": {
+      "$band": {
+        ".read": "auth != null && (root.child('admins').child(auth.uid).val() === true || root.child('members').child($band).child(auth.uid).exists())",
+        "cur": {
+          ".write": "auth != null && (root.child('admins').child(auth.uid).val() === true || root.child('members').child($band).child(auth.uid).val() === 'lead')"
+        },
+        "songs": {
+          ".write": "auth != null && (root.child('admins').child(auth.uid).val() === true || root.child('members').child($band).child(auth.uid).val() === 'lead')"
+        },
+        "want": {
+          ".write": "auth != null && (root.child('admins').child(auth.uid).val() === true || root.child('members').child($band).child(auth.uid).val() === 'lead')",
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid && (root.child('admins').child(auth.uid).val() === true || root.child('members').child($band).child(auth.uid).exists())",
+            ".validate": "newData.hasChildren(['id', 'at']) && newData.child('id').isString() && newData.child('id').val().length <= 64 && newData.child('at').val() === now"
+          }
+        }
+      }
+    },
     "people": {
       ".read": "auth != null && root.child('admins').child(auth.uid).val() === true",
       "$uid": {
