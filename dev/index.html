@@ -1530,7 +1530,10 @@ const PROFILE     = new URLSearchParams(location.search).get('profile') || 'two_
 // (userFileName()). While DATA_BRANCH isn't the live `data` branch (the `dev` app reads
 // `data-next`), every localStorage key of this device's data and GitHub settings gets DATA_NS, so a
 // dev copy served from the same origin never touches the live app's data or token.
-const DATA_BRANCH = 'data-next';
+// The live app (main) reads `data`; the test copy served at dev/ reads `data-next` with its own
+// `_next` storage keys and the Live tab idle (see DATA_NS).
+const IS_DEV_COPY = /\/dev\//.test(location.pathname);
+const DATA_BRANCH = IS_DEV_COPY ? 'data-next' : 'data';
 const DATA_NS     = DATA_BRANCH === 'data' ? '' : '_next';
 const STORAGE_KEY = 'rep_v2'            + (PROFILE ? '_' + PROFILE : '') + DATA_NS;
 const SEED_FILE   = 'repertoire'        + (PROFILE ? '_' + PROFILE : '') + '.json'; // export file name
@@ -5656,7 +5659,7 @@ async function doPull(cfg) {
 // ─────────────────────────────────────────
 // App build stamp (Italian time), shown at the bottom of the header ⋯ menu so a reload can be
 // checked against the latest deploy. Bump it in every commit that changes the app.
-const APP_BUILD = '2026-11-30 01:55';
+const APP_BUILD = '2026-11-30 02:00';
 document.getElementById('app-build').textContent = 'Build ' + APP_BUILD;
 
 const UG_TYPES = ['ukulele-chords','bass-tabs','drum-tabs','power-tab','chords','tabs','tab','official','pro'];
