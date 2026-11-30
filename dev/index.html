@@ -1211,6 +1211,19 @@ select.fi { cursor: pointer; }
 <div id="tab-requests" class="tab">
   <div id="requests-root"></div>
 </div>
+<div class="overlay hidden" id="tome-modal">
+  <div class="modal" style="max-width:440px">
+    <h2>👤 <span id="tome-title"></span></h2>
+    <div style="font-size:0.84rem;line-height:1.5;margin-bottom:6px"><b>Copy to me</b>: your own version in 👤 My songs; the band keeps its song.<br><b>Move to me</b>: the same, and the band's song is hidden (🙈 Hidden brings it back).</div>
+    <div id="tome-note" style="font-size:0.8rem;color:var(--text-dim)"></div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="closeModal('tome-modal')">Cancel</button>
+      <button class="btn btn-secondary" onclick="songToMineGo(false)">⧉ Copy to me</button>
+      <button class="btn btn-primary" onclick="songToMineGo(true)">➜ Move to me</button>
+    </div>
+  </div>
+</div>
+
 <div class="overlay hidden" id="cat-modal">
   <div class="modal" style="max-width:640px">
     <h2>📚 Other songs</h2>
@@ -2515,7 +2528,7 @@ function songDisplayRow(s, likes, reqs) {
       </label>
       ${s.mine ? (iAmLead() ? `<button class="btn btn-secondary btn-sm" onclick="event.stopPropagation();mineToBand(${jsq(s.id)})" title="${mineSource(s) ? 'Put your version into the band\'s song (with your next ⬆ Push)' : 'Add this song of yours to the band (with your next ⬆ Push)'}">➜ Band</button>`
                             : `<button class="btn btn-secondary btn-sm" onclick="event.stopPropagation();mineProposeToggle(${jsq(s.id)})" title="${s.propose ? 'Withdraw the proposal' : mineSource(s) ? 'Propose your changes to the band\'s song (sent with your next ⬆ Push)' : 'Propose this song to the band (sent with your next ⬆ Push)'}">${s.propose ? '↩ Withdraw' : '📤 Propose'}</button>`)
-               : `<button class="btn btn-secondary btn-sm btn-icon" onclick="event.stopPropagation();songCopyToMine(${jsq(s.id)})" title="Copy to 👤 My songs: your own version, only you see it (the band's stays as it is)">👤+</button>`}
+               : `<button class="btn btn-secondary btn-sm btn-icon" onclick="event.stopPropagation();songCopyToMine(${jsq(s.id)})" title="Copy or move to 👤 My songs: your own version, only you see it">👤+</button>`}
       <button class="btn btn-secondary btn-sm btn-icon" onclick="startInlineEdit(${jsq(s.id)})" title="Edit">✎</button>
       <button class="btn btn-danger btn-sm btn-icon"    onclick="deleteSong(${jsq(s.id)})"      title="${s.mine ? 'Delete this song of yours' : 'Hide from this band (🙈 Hidden songs brings it back)'}">✕</button>
     </div></td>
@@ -2809,12 +2822,24 @@ function mineToBand(id) {
 }
 // A band song copied into 👤 My songs (anyone, mates too): a new id, the same key, chords and
 // settings; the band's song is untouched. Saved with the next ⬆ Push (mine_<login>.json).
+// 👤+ on a band song: Copy (the band keeps it) or Move (the copy, and the band's song hidden — a
+// mate's hide is proposed). Either way your song is a new id linked to the band's (`from`).
+let toMeId = null;
 function songCopyToMine(id) {
   const s = db.songs.find(x => x.id === id); if (!s || s.mine) return;
+  toMeId = id;
   const twin = db.songs.find(x => x.mine && !x.hidden && (x.title || '').trim().toLowerCase() === (s.title || '').trim().toLowerCase());
-  if (!confirm(`Copy "${s.title}" to 👤 My songs?${twin ? ' You already have one with this title.' : ''} The band's song stays as it is; your copy is only yours.`)) return;
+  document.getElementById('tome-title').textContent = s.title || '';
+  document.getElementById('tome-note').textContent = (twin ? 'You already have a 👤 song with this title. ' : '') +
+    (iAmLead() ? '' : 'As a mate, hiding it from the band goes to the leads as a proposal.');
+  openModal('tome-modal');
+}
+function songToMineGo(move) {
+  const s = db.songs.find(x => x.id === toMeId); closeModal('tome-modal'); if (!s || s.mine) return;
   songMineCopy(s);
-  save(); renderAll(); toast('In 👤 My songs — ⬆ Push to keep it', 3500);
+  if (move) { s.hidden = true; liveSongDeleted(s.id); }
+  save(); renderAll();
+  toast(move ? `Moved to 👤 My songs, hidden from the band${iAmLead() ? '' : ' (proposed)'} — ⬆ Push to keep it` : 'In 👤 My songs — ⬆ Push to keep it', 4000);
 }
 function songMineCopy(s) {
   const { hidden, propose, ...rest } = JSON.parse(JSON.stringify(s));
@@ -7084,7 +7109,7 @@ async function doPull(cfg) {
 // ─────────────────────────────────────────
 // App build stamp (Italian time), shown at the bottom of the header ⋯ menu so a reload can be
 // checked against the latest deploy. Bump it in every commit that changes the app.
-const APP_BUILD = '2026-12-01 08:15';
+const APP_BUILD = '2026-12-01 08:30';
 document.getElementById('app-build').textContent = 'Build ' + APP_BUILD;
 
 const UG_TYPES = ['ukulele-chords','bass-tabs','drum-tabs','power-tab','chords','tabs','tab','official','pro'];
