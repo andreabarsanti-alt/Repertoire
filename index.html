@@ -1016,11 +1016,6 @@ select.fi { cursor: pointer; }
 .acc-band { padding: 3px 0; }
 #follow-btn.on { background: var(--accent); color: #fff; border-color: var(--accent); }
 #follow-btn.err { border-color: #e0a85c; color: #e0a85c; }
-.fol-opt { display: flex; gap: 10px; align-items: flex-start; padding: 8px 0; border-top: 1px solid var(--border); cursor: pointer; }
-.fol-opt:first-child { border-top: none; }
-.fol-opt small { display: block; color: var(--text-dim); font-size: .75rem; }
-.fol-opt.dis { opacity: .45; cursor: default; }
-.fol-status { margin-top: 10px; font-size: .8rem; color: var(--text-dim); }
 .acc-warn { border: 1px solid #e0a85c; color: #e0a85c; border-radius: 8px; padding: 8px 10px; margin-bottom: 8px; font-size: .85rem; }
 .hidden-row { display: flex; align-items: center; gap: 8px; padding: 7px 0; border-top: 1px solid var(--border); }
 .hidden-row span { flex: 1; min-width: 0; display: flex; flex-direction: column; }
@@ -1118,7 +1113,7 @@ select.fi { cursor: pointer; }
     </label>
     </div>
   <div class="hdr-actions">
-    <button class="btn btn-secondary btn-sm" id="follow-btn" style="display:none" onclick="openFollowModal()" title="Follow lead: the lead's app opens songs on the bandmates' devices">📡</button>
+    <button class="btn btn-secondary btn-sm" id="follow-btn" style="display:none" onclick="followToggle()" title="Follow lead: tap to switch on or off">📡</button>
     <div class="hdr-more" id="hdr-more">
       <button class="btn btn-secondary btn-sm" onclick="pasteUGLink()" id="btn-paste-ug" title="New song from Ultimate Guitar: copy the song's link in the UG app (Share → Copy link), then tap this">📋 Paste UG</button>
       <div class="hdr-more-file">
@@ -1311,13 +1306,6 @@ select.fi { cursor: pointer; }
     <h2 id="prop-title">📥 Proposals</h2>
     <div id="prop-body" style="max-height:70vh;overflow:auto"></div>
     <div class="modal-footer"><button class="btn btn-secondary" onclick="closeModal('prop-modal')">Close</button></div>
-  </div>
-</div>
-<div class="overlay hidden" id="follow-modal">
-  <div class="modal" style="max-width:480px">
-    <h2>📡 Follow lead</h2>
-    <div id="follow-body"></div>
-    <div class="modal-footer"><button class="btn btn-secondary" onclick="closeModal('follow-modal')">Close</button></div>
   </div>
 </div>
 <div class="overlay hidden" id="hidden-modal">
@@ -7146,7 +7134,7 @@ async function doPull(cfg) {
 // ─────────────────────────────────────────
 // App build stamp (Italian time), shown at the bottom of the header ⋯ menu so a reload can be
 // checked against the latest deploy. Bump it in every commit that changes the app.
-const APP_BUILD = '2026-12-01 10:00';
+const APP_BUILD = '2026-12-01 22:55';
 document.getElementById('app-build').textContent = 'Build ' + APP_BUILD;
 
 const UG_TYPES = ['ukulele-chords','bass-tabs','drum-tabs','power-tab','chords','tabs','tab','official','pro'];
@@ -8074,19 +8062,17 @@ function renderFollowBtn() {
   b.textContent = m === 'lead' ? '📡 Lead' : m === 'follow' ? '📡 Following' : '📡';
   b.classList.toggle('on', !!m && followState === 'live');
   b.classList.toggle('err', !!m && followState === 'error');
-  if (!document.getElementById('follow-modal')?.classList.contains('hidden')) renderFollowModal();
-}
-function openFollowModal() { renderFollowModal(); openModal('follow-modal'); }
-function renderFollowModal() {
-  const el = document.getElementById('follow-body'); if (!el) return;
-  const m = followModeOk() ? followMode() : '', lead = followCanLead();
-  const opt = (v, title, sub, ok = true) => `<label class="fol-opt${ok ? '' : ' dis'}"><input type="radio" name="fol" ${m === v ? 'checked' : ''} ${ok ? '' : 'disabled'} onchange="setFollowMode('${v}')"><span><b>${title}</b><small>${sub}</small></span></label>`;
+  const st = !m ? 'off' : followState === 'live' ? 'connected' : followState === 'error' ? 'not connected, retrying' : 'connecting';
   const cur = followData.cur;
-  const st = !m ? '' : followState === 'live' ? '● Connected' : followState === 'error' ? '⚠ Not connected — retrying' : 'Connecting…';
-  el.innerHTML = opt('', 'Off', 'Songs open only on this device.')
-    + opt('lead', '📡 Lead', lead ? 'Every song you open in the chord reader opens on the bandmates\' devices that follow.' : 'For the band\'s leads.', lead)
-    + opt('follow', '👂 Follow', 'Opens the songs the lead opens, with your own capo, tuning and speed.')
-    + `<div class="fol-status">${st}${cur?.title ? `${st ? ' · ' : ''}last: <b>${esc(cur.title)}</b>${cur.by ? ' (' + esc(cur.by) + ')' : ''}` : ''}</div>`;
+  b.title = (followCanLead() ? '📡 Lead' : '👂 Follow') + ': tap to switch ' + (m ? 'off' : 'on') + ' · ' + st
+    + (m && cur?.title ? ' · last: ' + cur.title + (cur.by ? ' (' + cur.by + ')' : '') : '');
+}
+// One tap toggles: a lead (or the admin) between Off and Lead, a mate between Off and Follow.
+function followToggle() {
+  const on = followModeOk() ? followMode() : '';
+  const m = on ? '' : followCanLead() ? 'lead' : followCanFollow() ? 'follow' : '';
+  setFollowMode(m);
+  toast(m === 'lead' ? '📡 Lead on: songs you open open on the followers\' devices' : m === 'follow' ? '📡 Following the lead' : 'Follow lead off');
 }
 function setFollowMode(m) {
   try { m ? localStorage.setItem(FOLLOW_KEY, m) : localStorage.removeItem(FOLLOW_KEY); } catch {}

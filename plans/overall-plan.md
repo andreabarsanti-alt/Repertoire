@@ -72,7 +72,7 @@ Status: Phases 1–7 and the clean-up are done and live (v3.0.0, 2026-12-01). Ag
 16. ✅ *(live 2026-12-01)* Users: sign-in by token, "your bands", `user/<login>` branches. Test accounts set up by Andrea.
 
 **Phase 4: Follow lead**
-17. ✅ *(live 2026-12-01, v3.0.0)* The `follow` node, 📡 Lead and Follow switches, opening with the mate's own capo and scroll.
+17. ✅ *(live 2026-12-01, v3.0.0)* The `follow` node, the 📡 button (one tap: Off ↔ Lead for leads, Off ↔ Follow for mates, no popup — 2026-12-01), opening with the mate's own capo and scroll.
 18. ✅ *(live 2026-12-01, v3.0.0)* Missing song request/response.
 
 **Phase 5: bandmates' own data**

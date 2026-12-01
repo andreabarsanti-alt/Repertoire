@@ -16,7 +16,7 @@ The code review of 2026-11-29 ([doc](https://claude.ai/artifact/HHKfoybdbj5mnpry
 - Setlists **duplicate and move** band → user and band → band.
 - **GitHub stays** the store. More tokens, branches and dedicated tokens are fine.
 - **A song exists once, with one permanent id.** **Key is per band, capo is per user.** For example, a song originally in G can be in G for Loose Ends and in F for Two of Us, with a different capo for each player.
-- **Follow lead** has its own switch, not tied to Live.
+- **Follow lead** has its own switch, not tied to Live: the header's 📡 button, one tap toggles Off ↔ Lead (leads) or Off ↔ Follow (mates), no popup.
 - Missing songs are **requested and received** by the bandmate's app. The id prevents a duplicate when the song is pulled later.
 - **Everyone sees song changes.** A band that really needs its own version duplicates the song.
 - **Harp is per band. Half-step tuning is per band, and a user can override it locally. Keyboard Mode is per user.**
