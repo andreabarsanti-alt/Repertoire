@@ -1217,7 +1217,7 @@ select.fi { cursor: pointer; }
 <div class="overlay hidden" id="tome-modal">
   <div class="modal" style="max-width:440px">
     <h2>👤 <span id="tome-title"></span></h2>
-    <div style="font-size:0.84rem;line-height:1.5;margin-bottom:6px"><b>Move to me</b>: the same song becomes yours (your key and capo); it's hidden from the band, and changes to it still reach every band once a lead accepts them.<br><b>Copy to me</b>: a separate new song in 👤 My songs, yours to change freely; the band keeps its own.</div>
+    <div style="font-size:0.84rem;line-height:1.5;margin-bottom:6px"><b>Move to me</b>: the same song becomes yours (your key and capo); it leaves the band (mates find it in 📚 Other songs), and changes to it still reach every band once a lead accepts them.<br><b>Copy to me</b>: a separate new song in 👤 My songs, yours to change freely; the band keeps its own.</div>
     <div id="tome-note" style="font-size:0.8rem;color:var(--text-dim)"></div>
     <div class="modal-footer">
       <button class="btn btn-secondary" onclick="closeModal('tome-modal')">Cancel</button>
@@ -2741,11 +2741,8 @@ function toggleSongLyricsOnly(id) {
 function deleteSong(id) {
   const s = db.songs.find(x => x.id === id); if (!s) return;
   if (s.ref) {   // a 👤 catalogue song: out of My songs only (the catalogue and other bands keep it)
-    if (!confirm(`Remove "${s.title}" from My songs? The song itself stays in the catalogue${s.bandHidden ? ' and hidden in this band' : ''}.`)) return;
-    if (s.bandHidden) {
-      if (s.bandEntry) V2_BAND_SONG_FIELDS.forEach(f => { if (s.bandEntry[f] === undefined) delete s[f]; else s[f] = s.bandEntry[f]; });
-      ['mine', 'ref', 'bandHidden', 'bandEntry', 'propose'].forEach(f => delete s[f]); s.hidden = true;
-    } else db.songs = db.songs.filter(x => x.id !== id);
+    if (!confirm(`Remove "${s.title}" from My songs? The song itself stays in the catalogue (📚 Other songs).`)) return;
+    db.songs = db.songs.filter(x => x.id !== id);
     save(); renderAll(); toast('Removed from My songs'); return;
   }
   if (s.mine) {   // a 👤 song is only yours: deleted for good (from My songs, with your next ⬆ Push)
@@ -2833,9 +2830,11 @@ function songToMineGo(move) {
   if (move) songMoveToMine(s); else songMineCopy(s);
   if (move) liveSongDeleted(s.id);
   save(); renderAll();
-  toast(move ? `Moved to 👤 My songs, hidden from the band${iAmLead() ? '' : ' (proposed)'} — ⬆ Push to keep it` : 'Copied into 👤 My songs — ⬆ Push to keep it', 4000);
+  toast(move ? `Moved to 👤 My songs, out of the band${iAmLead() ? '' : ' (proposed)'} — ⬆ Push to keep it` : 'Copied into 👤 My songs — ⬆ Push to keep it', 4000);
 }
-// Move: the same song (same id) becomes yours; the band's entry stays, hidden (a mate's hide is proposed).
+// Move: the same song (same id) becomes yours and leaves the band (Andrea, 2026-12-01): a lead's next ⬆ Push
+// drops the band entry (decomposeDb), a mate's proposes it (an editSong {hidden: true} op with `move`, which
+// proposalDecide turns into removing the band entry). The catalogue keeps it, so mates find it in 📚 Other songs.
 function songMoveToMine(s) {
   s.bandEntry = {}; V2_BAND_SONG_FIELDS.forEach(f => { if (s[f] !== undefined) s.bandEntry[f] = s[f]; });
   delete s.hidden; delete s.bandEntry.hidden;
@@ -2873,7 +2872,7 @@ function proposalOps(base, cur, refused, fromBase) {
       if (c0 && cc[s.id]) { const op = songEditOp(s, s.id, c0, {}, cc, {}, refused, V2_BAND_SONG_FIELDS); if (op) ops.push({ ...op, cat: true }); }
       if (cb[s.id]) {
         const want = s.propose ? '' : s.bandHidden ? true : null, now = propNorm(cb[s.id].hidden), was = propNorm(bb[s.id]?.hidden);
-        if (want !== null && !propEq(now, want) && !refused.has(`${s.id}|hidden|${JSON.stringify(want)}`)) ops.push({ type: 'editSong', id: s.id, title: s.title, changes: { hidden: { from: was, to: want } } });
+        if (want !== null && !propEq(now, want) && !refused.has(`${s.id}|hidden|${JSON.stringify(want)}`)) ops.push({ type: 'editSong', id: s.id, title: s.title, changes: { hidden: { from: was, to: want } }, ...(want === true ? { move: true } : {}) });
       } else if (s.propose) ops.push({ type: 'addSong', id: s.id, song: mineEntry(s, db.tuneUp) });
       continue;
     }
@@ -3246,6 +3245,7 @@ async function proposalDecide(k, accept) {
           else if (V2_BAND_SONG_FIELDS.includes(f)) { if (!B.songs[op.id]) continue; if (ch.to === '') delete B.songs[op.id][f]; else B.songs[op.id][f] = ch.to; }
           else C.songs[op.id][f] = ch.to;
         }
+        if (op.move && set.hidden?.to === true) delete B.songs[op.id];   // a mate's Move: out of the band, not just hidden
         done.push(j); propApplyLocal(op, set);
       }
       if (done.length) {
@@ -3395,6 +3395,7 @@ function propApplyLocal(op, set) {
     return;
   }
   const s = db.songs.find(x => x.id === op.id && (!x.mine || x.ref)); if (!s) return;
+  if (op.move && set?.hidden?.to === true && !s.ref) { db.songs = db.songs.filter(x => x !== s); return; }
   for (const [f, ch] of Object.entries(set || {})) {
     if (s.ref && V2_BAND_SONG_FIELDS.includes(f)) continue;   // the lead's own 👤 copy keeps its key
     if (f === 'crd') { const play = playKeyFor(s, db.tuneUp); s.crd = (ch.key && play) ? crdInKey(ch.to, ch.key, play) : ch.to; }
@@ -6787,10 +6788,7 @@ function decomposeDb(d, cat, band, user, login) {
   const mineOut = { songs: {} };
   for (const s of d.songs || []) {
     if (s.mine && !s.ref) { mineOut.songs[s.id] = mineEntry(s, d.tuneUp); continue; }
-    if (s.ref) {   // yours, same id: your key/capo in the mine file; the band keeps its (hidden) entry
-      mineOut.songs[s.id] = mineRefEntry(s);
-      if (s.bandHidden) bandOut.songs[s.id] = { ...(band?.songs?.[s.id] || s.bandEntry || { key: '' }), hidden: true };
-    }
+    if (s.ref) mineOut.songs[s.id] = mineRefEntry(s);   // yours, same id: your key/capo in the mine file, no band entry (Move takes it out of the band)
     const prev = cat?.songs?.[s.id];
     const play = playKeyFor(s, d.tuneUp);
     const orig = (s.origKey || '').trim();
@@ -7146,7 +7144,7 @@ async function doPull(cfg) {
 // ─────────────────────────────────────────
 // App build stamp (Italian time), shown at the bottom of the header ⋯ menu so a reload can be
 // checked against the latest deploy. Bump it in every commit that changes the app.
-const APP_BUILD = '2026-12-01 23:45';
+const APP_BUILD = '2026-12-01 23:55';
 document.getElementById('app-build').textContent = 'Build ' + APP_BUILD;
 
 const UG_TYPES = ['ukulele-chords','bass-tabs','drum-tabs','power-tab','chords','tabs','tab','official','pro'];
