@@ -7201,7 +7201,7 @@ async function doPull(cfg) {
 // ─────────────────────────────────────────
 // App build stamp (Italian time), shown at the bottom of the header ⋯ menu so a reload can be
 // checked against the latest deploy. Bump it in every commit that changes the app.
-const APP_BUILD = '2026-12-01 23:35';
+const APP_BUILD = '2026-12-01 23:45';
 document.getElementById('app-build').textContent = 'Build ' + APP_BUILD;
 
 const UG_TYPES = ['ukulele-chords','bass-tabs','drum-tabs','power-tab','chords','tabs','tab','official','pro'];
@@ -8115,8 +8115,11 @@ function followCanLead() { return liveSignedIn() && liveCanRun() === true; }
 function followCanFollow() { return liveSignedIn() && (liveCanRun() === true || liveIsMate()); }
 function followModeOk(m = followMode()) { return m === 'lead' ? followCanLead() : m === 'follow' ? followCanFollow() : false; }
 function followPath(sub) { return `follow/${encodeURIComponent(LIVE_GIG)}${sub ? '/' + sub : ''}`; }
+// The sheet's spacing is left out: moving a chord line from one playing key to another and back
+// can widen or narrow the gaps (Ab→G and back gives "G  C" for "G C"), so the same pushed song
+// gave a different sig on devices with another capo or tuning and came through Firebase.
 function followSig(s) {
-  const t = sheetTextFor(s) + '\n' + (s.key || '') + '\n' + (s.title || '');
+  const t = sheetTextFor(s).replace(/[ \t\u00a0]+/g, ' ').replace(/ *\n */g, '\n').trim() + '\n' + (s.key || '') + '\n' + (s.title || '');
   let h = 2166136261; for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619); }
   return (h >>> 0).toString(36);
 }

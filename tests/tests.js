@@ -206,6 +206,15 @@ const TESTS = {
     const u = clone(f.user); u.songs.b2.capo = '4'; u.tuneUp = false;
     app.db = app.composeDb(clone(f.cat), clone(f.band), u, null);
     eq(app.followSig(app.db.songs.find(s => s.id === 'b2')), s1, 'same song, other capo');
+    // Tight chord lines change spacing on the way to another playing key and back.
+    const c = clone(f.cat); c.songs.b2.crd = 'G C D Em\nla la\nBm7 F#m A\nla';
+    const sigs = new Set();
+    for (const capo of ['0', '1', '2', '3', '5', '7']) for (const tuneUp of [false, true]) {
+      const u2 = clone(f.user); u2.songs.b2.capo = capo; u2.tuneUp = tuneUp;
+      app.db = app.composeDb(clone(c), clone(f.band), u2, null);
+      sigs.add(app.followSig(app.db.songs.find(s => s.id === 'b2')));
+    }
+    eq(sigs.size, 1, 'one sig whatever the capo and tuning');
   },
 };
 if (typeof module !== 'undefined') module.exports = { TESTS };
