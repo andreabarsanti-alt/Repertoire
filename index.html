@@ -1255,7 +1255,7 @@ select.fi { cursor: pointer; }
         <li><b>⬇ Pull</b> gets the band's latest songs and setlists. <b>⬆ Push</b> saves your own things: capos, speeds, settings, 👤 songs and setlists.</li>
         <li><b>Your capo, tuning and speed are yours</b>: changing them never changes the band.</li>
         <li><b>👤 My songs</b>: tick <i>Only for me</i> when adding a song, tap <b>⋯</b> on a band song's row to <b>move</b> it to you (the same song, hidden from the band) or <b>copy</b> it (a separate song), or add one from <b>📚 Other songs</b>. Only you see them. A change to a band or catalogue song reaches every band that plays it once a lead accepts it.</li>
-        <li><b>Changing the band's songs or setlists</b>: just edit them and ⬆ Push — as a mate your changes go to the leads as a <b>proposal</b>. <b>📤 Propose</b> on a 👤 song sends it too. <b>📤 My proposals</b> shows what the leads decided.</li>
+        <li><b>Changing the band's songs or setlists</b>: just edit them and ⬆ Push — as a mate your changes go to the leads as a <b>proposal</b>. <b>📤 Propose</b> on a 👤 song sends it too. The <b>Proposals</b> tab shows what the leads decided (its badge counts new answers; 🗑 Clear takes an answered one off the list).</li>
         <li><b>📡 Follow</b>: the header's 📡 → Follow, and songs open on your device when the lead opens them.</li>
         <li>Filters: <i>Band + mine / Band only / 👤 Mine only</i> in the Songs toolbar.</li>
       </ul>
@@ -1280,7 +1280,7 @@ select.fi { cursor: pointer; }
       </ul>
       <h3>Reviewing proposals</h3>
       <ul>
-        <li><b>📥 Proposals (N)</b> in the Songs toolbar. Each change shows proposed vs now; where the band changed it meanwhile you pick (chords can <i>combine both</i>). Accept the ticked ones or reject, with a reply.</li>
+        <li><b>📥 Proposals (N)</b> in the Songs toolbar (for the admin: the first section of the Admin tab, with the count on the tab button). Each change shows proposed vs now; where the band changed it meanwhile you pick (chords can <i>combine both</i>). Accept the ticked ones or reject, with a reply.</li>
       </ul>
     </div>
     <div class="modal-footer"><button class="btn btn-secondary" onclick="closeModal('help-modal')">Close</button></div>
@@ -7201,7 +7201,7 @@ async function doPull(cfg) {
 // ─────────────────────────────────────────
 // App build stamp (Italian time), shown at the bottom of the header ⋯ menu so a reload can be
 // checked against the latest deploy. Bump it in every commit that changes the app.
-const APP_BUILD = '2026-12-01 23:15';
+const APP_BUILD = '2026-12-01 23:20';
 document.getElementById('app-build').textContent = 'Build ' + APP_BUILD;
 
 const UG_TYPES = ['ukulele-chords','bass-tabs','drum-tabs','power-tab','chords','tabs','tab','official','pro'];
