@@ -1116,7 +1116,7 @@ select.fi { cursor: pointer; }
   <div class="hdr-actions">
     <button class="btn btn-secondary btn-sm" id="follow-btn" style="display:none" onclick="followToggle()" title="Follow lead: tap to switch on or off">📡</button>
     <div class="hdr-more" id="hdr-more">
-      <button class="btn btn-secondary btn-sm" onclick="pasteUGLink()" id="btn-paste-ug" title="New song from Ultimate Guitar: copy the song's link in the UG app (Share → Copy link), then tap this">📋 Paste UG</button>
+      <button class="btn btn-secondary btn-sm" onclick="pasteUGLink()" id="btn-paste-ug" title="New song from Ultimate Guitar: copy the song's link in the UG app (Share → Copy link), then tap this">📋 UG</button>
       <div class="hdr-more-file">
         <button class="btn btn-secondary btn-sm" onclick="openAccountModal()" title="Your GitHub and Firebase sign-ins, your bands and roles">👤 Account</button>
         <button class="btn btn-secondary btn-sm" onclick="openModal('help-modal')" title="Setting up GitHub and Firebase (leads) and using the app (everyone)">❓ Help</button>
@@ -7201,7 +7201,7 @@ async function doPull(cfg) {
 // ─────────────────────────────────────────
 // App build stamp (Italian time), shown at the bottom of the header ⋯ menu so a reload can be
 // checked against the latest deploy. Bump it in every commit that changes the app.
-const APP_BUILD = '2026-12-01 23:20';
+const APP_BUILD = '2026-12-01 23:25';
 document.getElementById('app-build').textContent = 'Build ' + APP_BUILD;
 
 const UG_TYPES = ['ukulele-chords','bass-tabs','drum-tabs','power-tab','chords','tabs','tab','official','pro'];
@@ -7251,7 +7251,7 @@ function ugShareMeta(text) {
   return { title, artist: m[2].replace(/^["“'‘]+|["”'’]+$/g, '').trim() };
 }
 
-// Header "📋 Paste UG": reads a UG link from the clipboard (the UG app's Share → Copy link),
+// Header "📋 UG" (it read "📋 Paste UG" until 2026-12-01): reads a UG link from the clipboard (the UG app's Share → Copy link),
 // opens the import dialog with title/artist filled in; its "📋 Paste chords" button then takes
 // the chords copied next.
 function pasteUGLink() {
