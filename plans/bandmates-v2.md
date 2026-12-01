@@ -2,7 +2,7 @@
 
 > The combined roadmap is in [overall-plan.md](overall-plan.md); this file holds the details.
 
-Status: plan only, nothing built. Revised 2026-11-29 with Andrea's answers. Replaces [bandmates-follow-lead.md](bandmates-follow-lead.md) (v1).
+Status: built and live (v3.0.0, 2026-12-01). Revised 2026-11-29 with Andrea's answers. Replaced the v1 plan (`bandmates-follow-lead.md`, removed in the clean-up). Where this plan and CLAUDE.md differ, CLAUDE.md describes what was built.
 
 Scope: users, bands, leads, merge proposals, setlist moves and duplication, Follow lead, fetching a missing song by its permanent id. **Out of scope**: Live, Requests, Past gigs and the audience page. They stay lead-only, and their restructure is planned in [live-restructure.md](live-restructure.md). Its first step (the Tap play/speed checkbox) goes before everything here.
 
@@ -27,7 +27,7 @@ The code review of 2026-11-29 ([doc](https://claude.ai/artifact/HHKfoybdbj5mnpry
 Three kinds of file on the `data` branch. The band file replaces `repertoire_<band>.json`.
 
 **`songs.json`** (the shared catalogue, one entry per song id):
-- `title`, `tags`, `ugLink`, `origKey` (the original recording's key, for information).
+- `title`, `tags`, `origKey` (the original recording's key, for information). (`ugLink` was dropped on 2026-12-01.)
 - `crd` + **`crdKey`**: the sheet, plus the key it's written in.
 - Today every sheet is stored as played in its band's playing key (since 2026-11-26). The migration sets `crdKey` to that playing key and doesn't touch a single chord, so every sheet still shows exactly as written to the player whose key it was written in.
 - Anyone else sees it transposed (see below).
@@ -52,7 +52,7 @@ Three kinds of file on the `data` branch. The band file replaces `repertoire_<ba
 
 | Field | Owner |
 |---|---|
-| title, tags, UG link, chords, original key | song (shared) |
+| title, tags, chords, original key | song (shared) |
 | key, harp, Not ready, half-step tuning | band |
 | capo, tuning override, auto-scroll speed, lyrics only, Keyboard Mode, My setlists | user in that band |
 
@@ -107,7 +107,7 @@ A tab shown only to admins (Andrea: `admins/<uid>` in Firebase, owner of the Git
 ## My songs (Andrea, 2026-12-01)
 
 Every user has a personal space by default, like a solo band of their own, shown together with whichever band is open.
-- **Where**: `mine_<login>.json` on the user's own branch (`user/<login>`), `{songs: {id: {title, tags, ugLink, origKey, crd, crdKey, key, harp, capo, autoSpeed, lyricsOnly}}}`. One file per user, shared across their bands. Ids come from the same generator as band songs, so an id never clashes.
+- **Where**: `mine_<login>.json` on the user's own branch (`user/<login>`), `{songs: {id: {title, tags, origKey, crd, crdKey, key, harp, capo, autoSpeed, lyricsOnly}}}` (since v3.0.0 in `Repertoire-personal`; a reference to a catalogue song holds only `{ref: true, key, harp, …}`). One file per user, shared across their bands. Ids come from the same generator as band songs, so an id never clashes.
 - **Who writes it**: only the user, with a normal push (mates already push their own branch). No lead needed.
 - **Shown with the band**: in the Songs list, the Add Songs/Alternate pickers and the chord reader, marked 👤 and visible only to their owner. They can go into the band's setlists only through a proposal; in My setlists directly.
 - **Follow lead**: a lead can open a 👤 song for followers; it travels as a missing song does (the payload says it's the lead's own, so a follower stores it as a 👤 song of theirs, not a band song).
