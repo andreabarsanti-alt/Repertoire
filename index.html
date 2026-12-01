@@ -7201,7 +7201,7 @@ async function doPull(cfg) {
 // ─────────────────────────────────────────
 // App build stamp (Italian time), shown at the bottom of the header ⋯ menu so a reload can be
 // checked against the latest deploy. Bump it in every commit that changes the app.
-const APP_BUILD = '2026-12-01 23:25';
+const APP_BUILD = '2026-12-01 23:35';
 document.getElementById('app-build').textContent = 'Build ' + APP_BUILD;
 
 const UG_TYPES = ['ukulele-chords','bass-tabs','drum-tabs','power-tab','chords','tabs','tab','official','pro'];
@@ -7466,7 +7466,8 @@ function liveStateEnsure(fresh) {
   if (liveStateP) return liveStateP;
   liveStateP = (async () => {
     let st = await fbReq('GET', 'state');
-    if (!st || typeof st !== 'object') st = await liveStateMigrate();
+    // A mate only reads the totals; moving old db.songTally into state is a lead's job.
+    if (!st || typeof st !== 'object') st = liveCanRun() === false ? {} : await liveStateMigrate();
     liveState = st;
     try {
       if (st.reqRound) localStorage.setItem(LIVE_ROUND_KEY, String(st.reqRound));
@@ -9055,12 +9056,15 @@ async function livePgLoad() {
   livePgBusy = true; livePgAt = Date.now();
   try {
     livePg = (await fbReq('GET', 'past')) || {}; livePgErr = '';
-    try { livePgLikes = (await fbReq('GET', 'pastLikes')) || {}; livePgNotes = (await fbReq('GET', 'pastNotes')) || {}; }
+    try { livePgLikes = (await fbReq('GET', 'pastLikes')) || {}; }
+    catch (e) { livePgErr = /permission/i.test(e.message) ? 'rules' : 'error'; }
+    // Comments are for leads; a mate reads past likes (Songs tab totals) but not pastNotes.
+    if (liveCanRun() !== false) try { livePgNotes = (await fbReq('GET', 'pastNotes')) || {}; }
     catch (e) { livePgErr = /permission/i.test(e.message) ? 'rules' : 'error'; }
   } catch (e) { livePgErr = /permission/i.test(e.message) ? 'rules' : 'error'; }
-  try { livePgGeneral = (await fbReq('GET', 'notes')) || {}; livePgGeneralErr = ''; }
+  if (liveCanRun() !== false) try { livePgGeneral = (await fbReq('GET', 'notes')) || {}; livePgGeneralErr = ''; }
   catch (e) { livePgGeneralErr = /permission/i.test(e.message) ? 'rules' : 'error'; }
-  finally { livePgBusy = false; }
+  livePgBusy = false;
   renderLivePg();
   if (songsShowLikes) renderSongs();
   }
