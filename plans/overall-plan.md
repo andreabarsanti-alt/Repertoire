@@ -66,7 +66,7 @@ Status: Phases 1–7 and the clean-up are done and live (v3.0.0, 2026-12-01). Ag
 
 **Phase 3: before anyone else gets a token**
 13. ✅ *(live 2026-11-30; public data branches deleted)* Private data repo in a free org: songs, users, proposals, snapshots and backups move there (this settles R#6). The anonymous read path goes away, and the public `data` branch is deleted (with a confirm).
-14. ✅ *(live 2026-12-01)* Admin tab: bands, leads and members, deleting songs for good, and band delete = hide.
+14. ✅ *(live 2026-12-01)* Admin tab: bands, leads and members, deleting songs for good, and band delete = hide. Since 2026-12-01 its first section is the open band's proposals, with the open count as a badge on the tab button.
     - Later additions: band details (audience name, Instagram, TinyURL; replaces ✎ Edit profiles), a people overview and remove-a-person, catalogue clean-up and duplicate merge, all proposals, history and restore, and a health check.
 15. ✅ *(live 2026-12-01; rules published, Andrea is admin)* Firebase rules by uid: `admins`, members, self sign-up off (R#7).
 16. ✅ *(live 2026-12-01)* Users: sign-in by token, "your bands", `user/<login>` branches. Test accounts set up by Andrea.

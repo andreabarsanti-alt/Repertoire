@@ -86,6 +86,7 @@ Andrea: the songs repo can't be public. My call:
 ## Admin tab (Andrea, 2026-11-30)
 
 A tab shown only to admins (Andrea: `admins/<uid>` in Firebase, owner of the GitHub org).
+- **Proposals** (first section, 2026-12-01): the open band's open proposals, with Review; the tab button shows how many are open, notification style. The Songs tab's 📥 Proposals button is for the other leads.
 - **Bands**: create a band (id, name). This writes `band_<band>.json` and the Firebase `members/<band>` list. Rename a band.
 - **Leads and members**: add or remove a person as lead or mate of a band (GitHub login + Firebase account), in the band file's `members` and in Firebase. Inviting someone to the org and creating their Firebase account are still done on github.com and in the Firebase console; the tab links to both pages.
 - **Delete a song for good**: removes it from `songs.json` and from every band file (with a confirm naming the bands that still have it, and the setlists that use it).

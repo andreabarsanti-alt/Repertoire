@@ -1099,7 +1099,7 @@ select.fi { cursor: pointer; }
     <button class="tab-btn" data-tab="live" title="Gig, audience page, now playing, likes">Live</button>
     <button class="tab-btn" data-tab="requests" title="Audience song requests">Requests<span class="tab-badge hidden" id="live-badge"></span></button>
     <button class="tab-btn" data-tab="pastgigs" title="Past gigs on the audience page: upload, likes, comments">Gigs</button>
-    <button class="tab-btn" data-tab="admin" id="admin-tab-btn" style="display:none" title="Bands, leads and members, deleting songs for good (admins only)">Admin</button>
+    <button class="tab-btn" data-tab="admin" id="admin-tab-btn" style="display:none" title="Proposals, bands, leads and members, deleting songs for good (admins only)">Admin<span class="tab-badge hidden" id="admin-badge" title="Open proposals"></span></button>
   </nav>
     <div class="hdr-toggles">
     <label class="tune-toggle" title="Increases (or restores) every song's Capo by 1 fret — e.g. for an instrument tuned down a half step">
@@ -2249,7 +2249,7 @@ document.querySelectorAll('.tab-btn').forEach(btn => btn.addEventListener('click
   document.getElementById('tab-' + btn.dataset.tab).classList.add('active');
   if (btn.dataset.tab === 'live' || btn.dataset.tab === 'requests') renderLive();
   if (btn.dataset.tab === 'pastgigs') renderPgTab();
-  if (btn.dataset.tab === 'admin') renderAdminTab();
+  if (btn.dataset.tab === 'admin') { renderAdminTab(); if (isAdmin()) proposalsRefresh(true); }
 }));
 
 function renderAll() { renderAdminTabBtn(); renderSongs(); renderSets(); if (activeSetId) renderSetDetail(); syncTuneToggles(); renderLiveLists(); }
@@ -3048,7 +3048,11 @@ async function proposalsRefresh(quiet) {
 }
 function propOpenForMe() { return propItems.filter(p => p.data.status === 'open'); }
 function renderProposalsBtn() {
+  renderAdminBadge();
+  if (isAdmin() && document.getElementById('tab-admin')?.classList.contains('active')) renderAdminTab();
   const b = document.getElementById('songs-prop-btn'); if (!b) return;
+  // The admin reviews proposals in the Admin tab (first section, count on the tab button).
+  if (isAdmin()) { b.style.display = 'none'; return; }
   if (iAmLead()) { const n = propOpenForMe().length; b.textContent = `📥 Proposals (${n})`; b.style.display = n ? '' : 'none'; }
   else { const mine = propItems.filter(p => p.data.status !== 'withdrawn'); b.textContent = `📤 My proposals (${mine.length})`; b.style.display = mine.length ? '' : 'none'; }
 }
@@ -3110,6 +3114,10 @@ function propNow(op, f) {
   if (f === 'crd') return c ? (op.changes.crd.key && c.crdKey ? crdInKey(c.crd || '', c.crdKey, op.changes.crd.key) : (c.crd || '')) : '';
   return propNorm(V2_BAND_SONG_FIELDS.includes(f) ? b?.[f] : c?.[f]);
 }
+// One line per proposed change (the mate's list and the Admin tab's summary).
+function propOpLine(op) {
+  return op.type === 'addSong' ? '➕ ' + esc(op.song?.title || '') : op.type === 'addSetlist' ? '➕ Setlist ' + esc(op.name || '') : op.type === 'deleteSetlist' ? '🗑 Setlist ' + esc(op.name || '') : op.type === 'editSetlist' ? '✎ Setlist ' + esc(op.name || '') : '✎ ' + esc(op.title || '') + ': ' + Object.keys(op.changes || {}).map(f => PROP_FIELD[f] || f).join(', ');
+}
 function renderProposals() {
   const el = document.getElementById('prop-body'); if (!el) return;
   const lead = iAmLead();
@@ -3118,7 +3126,7 @@ function renderProposals() {
     el.innerHTML = propItems.filter(p => p.data.status !== 'withdrawn').map(p => {
       const d = p.data, st = { open: '⏳ Waiting for a lead', accepted: '✓ Accepted', partly: '◐ Partly accepted', rejected: '✕ Not accepted' }[d.status] || d.status;
       return `<div class="prop-card"><div class="prop-h">${esc(new Date(d.at).toLocaleString())} · ${st}</div>
-        ${(d.ops || []).map((op, i) => `<div class="prop-op">${op.type === 'addSong' ? '➕ ' + esc(op.song?.title || '') : op.type === 'addSetlist' ? '➕ Setlist ' + esc(op.name || '') : op.type === 'deleteSetlist' ? '🗑 Setlist ' + esc(op.name || '') : op.type === 'editSetlist' ? '✎ Setlist ' + esc(op.name || '') : '✎ ' + esc(op.title || '') + ': ' + Object.keys(op.changes || {}).map(f => PROP_FIELD[f] || f).join(', ')}${d.decided ? ((d.decided.ops || []).includes(i) ? ' <span class="prop-st ok">✓</span>' : ' <span class="prop-st cf">✕</span>') : ''}</div>`).join('')}
+        ${(d.ops || []).map((op, i) => `<div class="prop-op">${propOpLine(op)}${d.decided ? ((d.decided.ops || []).includes(i) ? ' <span class="prop-st ok">✓</span>' : ' <span class="prop-st cf">✕</span>') : ''}</div>`).join('')}
         ${d.reply ? `<div style="margin-top:6px">💬 ${esc(d.reply)}${d.decided?.by ? ' — ' + esc(d.decided.by) : ''}</div>` : ''}
         ${d.status !== 'open' ? '<div class="adm-dim" style="margin-top:4px">⬇ Pull brings in what was accepted.</div>' : ''}</div>`;
     }).join('') || '<div class="empty" style="padding:20px">No proposals yet</div>';
@@ -3477,7 +3485,23 @@ function isAdmin() {
   if (liveSignedIn()) return fbIsAdmin === true;
   const l = getGithubConfig()?.login; return !!l && ADMIN_LOGINS.includes(l);
 }
-function renderAdminTabBtn() { const b = document.getElementById('admin-tab-btn'); if (b) b.style.display = isAdmin() ? '' : 'none'; }
+function renderAdminTabBtn() { const b = document.getElementById('admin-tab-btn'); if (b) b.style.display = isAdmin() ? '' : 'none'; renderAdminBadge(); }
+// The open band's open proposals, as a count on the Admin tab button (notification style).
+function renderAdminBadge() {
+  const b = document.getElementById('admin-badge'); if (!b) return;
+  const n = isAdmin() ? propOpenForMe().length : 0;
+  b.textContent = n; b.classList.toggle('hidden', !n);
+}
+// The Admin tab's first section: this band's open proposals; Review opens the review dialog.
+function adminPropsHtml() {
+  const list = propOpenForMe();
+  const rows = list.map(p => { const d = p.data; return `<div class="prop-card"><div class="prop-h">${esc(d.by)} · ${esc(new Date(d.at).toLocaleString())} · ${(d.ops || []).length} change${(d.ops || []).length === 1 ? '' : 's'}</div>
+      ${(d.ops || []).map(op => `<div class="prop-op">${propOpLine(op)}</div>`).join('')}</div>`; }).join('');
+  return `<div class="adm-sec"><div class="adm-sec-h">📥 Proposals <span class="adm-dim">${esc(adminBandName(PROFILE))} · ${list.length} open</span>
+      ${list.length ? '<button class="btn btn-primary btn-sm" onclick="openProposalsModal()">Review</button>' : ''}
+      <button class="btn btn-secondary btn-sm btn-icon" onclick="proposalsRefresh()" title="Check for new proposals">↻</button></div>
+    ${propErr ? `<div class="adm-warn">${esc(propErr)}</div>` : ''}${rows || '<div class="adm-dim">No open proposals for this band</div>'}</div>`;
+}
 let adminData = null, adminErr = '', adminBusy = false, adminQ = '', adminOrphans = false;
 const adminOpen = new Set();
 function adminHeaders(cfg) { return { 'Authorization': `token ${cfg.token}`, 'Content-Type': 'application/json', 'Accept': 'application/vnd.github.v3+json' }; }
@@ -3583,6 +3607,7 @@ function renderAdminTab() {
       <span class="live-status">${esc(DATA_OWNER)}/${esc(DATA_REPO)} · ${esc(DATA_BRANCH)}</span>
       <span class="live-bar-right"><button class="btn btn-secondary btn-sm btn-icon" onclick="adminData=null;adminLoad()" title="Reload">↻</button></span>
     </div>
+    ${adminPropsHtml()}
     <div class="adm-sec"><div class="adm-sec-h">Bands <button class="btn btn-primary btn-sm" onclick="adminCreateBand()">+ New band</button></div>${bandRows}</div>
     <div class="adm-sec"><div class="adm-sec-h">Catalogue <span class="adm-dim">${Object.keys(cat).length} songs</span></div>
       <div class="adm-member"><input class="fi" placeholder="Search title or artist" value="${esc(adminQ)}" oninput="adminSearch(this.value)" style="max-width:280px">
@@ -7134,7 +7159,7 @@ async function doPull(cfg) {
 // ─────────────────────────────────────────
 // App build stamp (Italian time), shown at the bottom of the header ⋯ menu so a reload can be
 // checked against the latest deploy. Bump it in every commit that changes the app.
-const APP_BUILD = '2026-12-01 22:55';
+const APP_BUILD = '2026-12-01 23:00';
 document.getElementById('app-build').textContent = 'Build ' + APP_BUILD;
 
 const UG_TYPES = ['ukulele-chords','bass-tabs','drum-tabs','power-tab','chords','tabs','tab','official','pro'];
