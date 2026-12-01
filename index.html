@@ -1100,6 +1100,7 @@ select.fi { cursor: pointer; }
     <button class="tab-btn" data-tab="requests" title="Audience song requests">Requests<span class="tab-badge hidden" id="live-badge"></span></button>
     <button class="tab-btn" data-tab="pastgigs" title="Past gigs on the audience page: upload, likes, comments">Gigs</button>
     <button class="tab-btn" data-tab="admin" id="admin-tab-btn" style="display:none" title="Proposals, bands, leads and members, deleting songs for good (admins only)">Admin<span class="tab-badge hidden" id="admin-badge" title="Open proposals"></span></button>
+    <button class="tab-btn" data-tab="proposals" id="proposals-tab-btn" style="display:none" title="Your proposals to the band's leads and their answers">Proposals<span class="tab-badge hidden" id="proposals-badge" title="Answered proposals"></span></button>
   </nav>
     <div class="hdr-toggles">
     <label class="tune-toggle" title="Increases (or restores) every song's Capo by 1 fret — e.g. for an instrument tuned down a half step">
@@ -1204,6 +1205,9 @@ select.fi { cursor: pointer; }
 <!-- ══ ADMIN (Phase 3 step 14: bands, members, delete for good; admins only) ══ -->
 <div id="tab-admin" class="tab">
   <div id="admin-root"></div>
+</div>
+<div id="tab-proposals" class="tab">
+  <div id="proposals-root" style="padding:18px"></div>
 </div>
 <!-- ══ REQUESTS (audience song requests, split out of the Live tab) ══ -->
 <div id="tab-requests" class="tab">
@@ -2250,6 +2254,7 @@ document.querySelectorAll('.tab-btn').forEach(btn => btn.addEventListener('click
   if (btn.dataset.tab === 'live' || btn.dataset.tab === 'requests') renderLive();
   if (btn.dataset.tab === 'pastgigs') renderPgTab();
   if (btn.dataset.tab === 'admin') { renderAdminTab(); if (isAdmin()) proposalsRefresh(true); }
+  if (btn.dataset.tab === 'proposals') { renderMateProposalsTab(); proposalsRefresh(true); }
 }));
 
 function renderAll() { renderAdminTabBtn(); renderSongs(); renderSets(); if (activeSetId) renderSetDetail(); syncTuneToggles(); renderLiveLists(); }
@@ -3048,13 +3053,14 @@ async function proposalsRefresh(quiet) {
 }
 function propOpenForMe() { return propItems.filter(p => p.data.status === 'open'); }
 function renderProposalsBtn() {
-  renderAdminBadge();
+  renderAdminBadge(); renderMateProposalsBtn();
+  if (document.getElementById('tab-proposals')?.classList.contains('active')) renderMateProposalsTab();
   if (isAdmin() && document.getElementById('tab-admin')?.classList.contains('active')) renderAdminTab();
   const b = document.getElementById('songs-prop-btn'); if (!b) return;
   // The admin reviews proposals in the Admin tab (first section, count on the tab button).
   if (isAdmin()) { b.style.display = 'none'; return; }
   if (iAmLead()) { const n = propOpenForMe().length; b.textContent = `📥 Proposals (${n})`; b.style.display = n ? '' : 'none'; }
-  else { const mine = propItems.filter(p => p.data.status !== 'withdrawn'); b.textContent = `📤 My proposals (${mine.length})`; b.style.display = mine.length ? '' : 'none'; }
+  else b.style.display = 'none';   // a mate's proposals are in their own Proposals tab
 }
 async function openProposalsModal() {
   document.getElementById('prop-title').textContent = iAmLead() ? '📥 Proposals' : '📤 My proposals';
@@ -3114,6 +3120,35 @@ function propNow(op, f) {
   if (f === 'crd') return c ? (op.changes.crd.key && c.crdKey ? crdInKey(c.crd || '', c.crdKey, op.changes.crd.key) : (c.crd || '')) : '';
   return propNorm(V2_BAND_SONG_FIELDS.includes(f) ? b?.[f] : c?.[f]);
 }
+// Mates (not leads, not the admin) get a Proposals tab; its badge counts answered ones not cleared yet.
+function renderMateProposalsBtn() {
+  const b = document.getElementById('proposals-tab-btn'), g = document.getElementById('proposals-badge'); if (!b || !g) return;
+  const on = !!getGithubConfig()?.token && !isAdmin() && !iAmLead();
+  b.style.display = on ? '' : 'none';
+  const n = on ? propItems.filter(p => propShownToMate(p) && p.data.status !== 'open').length : 0;
+  g.textContent = n; g.classList.toggle('hidden', !n);
+}
+function renderMateProposalsTab() {
+  const root = document.getElementById('proposals-root'); if (!root) return;
+  root.innerHTML = `<div class="live-bar"><h3 class="live-req-h">📤 My proposals</h3>
+      <span class="live-status">${esc(getProfiles().find(p => p.id === PROFILE)?.name || PROFILE)}</span>
+      <span class="live-bar-right"><button class="btn btn-secondary btn-sm btn-icon" onclick="proposalsRefresh()" title="Check for answers">↻</button></span></div>
+    ${propMateHtml()}`;
+}
+// A mate's list: everything except withdrawn and cleared proposals.
+function propShownToMate(p) { return p.data.status !== 'withdrawn' && !p.data.cleared; }
+// 🗑 Clear on an accepted or refused proposal: marks the done/ file cleared (kept, so a refused change
+// still isn't proposed again), and it leaves the list.
+async function proposalClear(k) {
+  const p = propItems[k]; if (!p || p.data.status === 'open') return;
+  if (!confirm('Clear this proposal from your list? It can\'t be brought back here.')) return;
+  const cfg = getGithubConfig();
+  try {
+    await repoPutFile({ ...cfg, owner: DATA_OWNER, repo: PERSONAL_REPO, branch: p.branch }, p.path, JSON.stringify({ ...p.data, cleared: new Date().toISOString() }, null, 1), p.sha, adminHeaders(cfg));
+    p.data.cleared = true; toast('Proposal cleared');
+  } catch (e) { toast('Couldn\'t clear it: ' + e.message, 5000); }
+  await proposalsRefresh(true);
+}
 // One line per proposed change (the mate's list and the Admin tab's summary).
 function propOpLine(op) {
   return op.type === 'addSong' ? '➕ ' + esc(op.song?.title || '') : op.type === 'addSetlist' ? '➕ Setlist ' + esc(op.name || '') : op.type === 'deleteSetlist' ? '🗑 Setlist ' + esc(op.name || '') : op.type === 'editSetlist' ? '✎ Setlist ' + esc(op.name || '') : '✎ ' + esc(op.title || '') + ': ' + Object.keys(op.changes || {}).map(f => PROP_FIELD[f] || f).join(', ');
@@ -3122,16 +3157,23 @@ function renderProposals() {
   const el = document.getElementById('prop-body'); if (!el) return;
   const lead = iAmLead();
   if (propErr) { el.innerHTML = `<div class="live-err">${esc(propErr)}</div>`; return; }
-  if (!lead) {
-    el.innerHTML = propItems.filter(p => p.data.status !== 'withdrawn').map(p => {
+  if (!lead) { el.innerHTML = propMateHtml(); return; }
+  propLeadRender(el);
+}
+// A mate's own proposals: status, ✓/✕ per change, the lead's reply, 🗑 Clear once decided.
+function propMateHtml() {
+  if (propErr) return `<div class="live-err">${esc(propErr)}</div>`;
+  {
+    return propItems.filter(propShownToMate).map(p => {
       const d = p.data, st = { open: '⏳ Waiting for a lead', accepted: '✓ Accepted', partly: '◐ Partly accepted', rejected: '✕ Not accepted' }[d.status] || d.status;
       return `<div class="prop-card"><div class="prop-h">${esc(new Date(d.at).toLocaleString())} · ${st}</div>
         ${(d.ops || []).map((op, i) => `<div class="prop-op">${propOpLine(op)}${d.decided ? ((d.decided.ops || []).includes(i) ? ' <span class="prop-st ok">✓</span>' : ' <span class="prop-st cf">✕</span>') : ''}</div>`).join('')}
         ${d.reply ? `<div style="margin-top:6px">💬 ${esc(d.reply)}${d.decided?.by ? ' — ' + esc(d.decided.by) : ''}</div>` : ''}
-        ${d.status !== 'open' ? '<div class="adm-dim" style="margin-top:4px">⬇ Pull brings in what was accepted.</div>' : ''}</div>`;
-    }).join('') || '<div class="empty" style="padding:20px">No proposals yet</div>';
-    return;
+        ${d.status !== 'open' ? `<div class="adm-dim" style="margin-top:4px">⬇ Pull brings in what was accepted. <button class="btn btn-secondary btn-sm" onclick="proposalClear(${propItems.indexOf(p)})" title="Take it off this list">🗑 Clear</button></div>` : ''}</div>`;
+    }).join('') || '<div class="empty" style="padding:20px">No proposals yet — a ⬆ Push sends your song and setlist changes here</div>';
   }
+}
+function propLeadRender(el) {
   const list = propOpenForMe();
   if (!propCur) { el.innerHTML = '<div class="empty" style="padding:20px">Reading…</div>'; return; }
   el.innerHTML = list.map(p => {
@@ -3485,7 +3527,7 @@ function isAdmin() {
   if (liveSignedIn()) return fbIsAdmin === true;
   const l = getGithubConfig()?.login; return !!l && ADMIN_LOGINS.includes(l);
 }
-function renderAdminTabBtn() { const b = document.getElementById('admin-tab-btn'); if (b) b.style.display = isAdmin() ? '' : 'none'; renderAdminBadge(); }
+function renderAdminTabBtn() { const b = document.getElementById('admin-tab-btn'); if (b) b.style.display = isAdmin() ? '' : 'none'; renderAdminBadge(); renderMateProposalsBtn(); }
 // The open band's open proposals, as a count on the Admin tab button (notification style).
 function renderAdminBadge() {
   const b = document.getElementById('admin-badge'); if (!b) return;
@@ -7159,7 +7201,7 @@ async function doPull(cfg) {
 // ─────────────────────────────────────────
 // App build stamp (Italian time), shown at the bottom of the header ⋯ menu so a reload can be
 // checked against the latest deploy. Bump it in every commit that changes the app.
-const APP_BUILD = '2026-12-01 23:00';
+const APP_BUILD = '2026-12-01 23:15';
 document.getElementById('app-build').textContent = 'Build ' + APP_BUILD;
 
 const UG_TYPES = ['ukulele-chords','bass-tabs','drum-tabs','power-tab','chords','tabs','tab','official','pro'];
