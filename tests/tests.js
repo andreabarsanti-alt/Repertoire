@@ -199,6 +199,33 @@ const TESTS = {
     eq(app.diff3(o, o, b).text, b, 'one side only');
     eq(app.diff3(o, 'a\nb\nnew\nc\nd\ne', 'a\nb\nc\nd').text, 'a\nb\nnew\nc\nd', 'insert + delete');
   },
+  'a 👤 song someone used becomes a pointer to songs.json'(app, eq) {
+    const f = fixture();
+    const m = { title: 'Mine', tags: 'Me', origKey: 'A', crd: 'A  D\nla', crdKey: 'A', key: 'A', capo: '2' };
+    // Picked by someone else: the copy they keep has the same signature (catSong → mineEntry round trip).
+    const pick = app.catSong('m1', m, true, false); pick.mine = true;
+    eq(app.mineSig(app.mineEntry(pick, true)), app.mineSig(m), 'same signature after a pick');
+    // A lead's push put it in songs.json with its landing signature: the owner's copy turns into a pointer.
+    const cat = clone(f.cat); cat.songs.m1 = { title: 'Mine', tags: 'Me', origKey: 'A', crd: 'A  D\nla', crdKey: 'A', land: app.mineSig(m) };
+    cat.songs.m1.crd = 'A  D  E\nla'; cat.songs.m1.title = 'Mine (edited by a lead)';
+    let d = app.composeDb(clone(cat), clone(f.band), clone(f.user), { songs: { m1: m } });
+    let s = d.songs.find(x => x.id === 'm1');
+    eq(s.mine && s.ref && s.title === 'Mine (edited by a lead)' && s.capo === '2', true, 'unchanged copy: pointer, the catalogue\'s version, own capo');
+    let out = app.decomposeDb(d, clone(cat), clone(f.band), clone(f.user), 'me');
+    eq(out.mine.songs.m1.ref === true && !('crd' in out.mine.songs.m1), true, 'mine file: just a pointer');
+    eq(JSON.stringify(out.cat.songs.m1), JSON.stringify(cat.songs.m1), 'catalogue untouched');
+    eq(out.band.songs.m1, undefined, 'not in the band');
+    // Edited by its owner meanwhile: the copy wins, so the push sends the edit.
+    const m2 = { ...m, crd: 'A  D  G\nla' };
+    d = app.composeDb(clone(cat), clone(f.band), clone(f.user), { songs: { m1: m2 } });
+    s = d.songs.find(x => x.id === 'm1');
+    eq(s.ref && s.title === 'Mine', true, 'edited copy kept');
+    out = app.decomposeDb(d, clone(cat), clone(f.band), clone(f.user), 'me');
+    eq(out.cat.songs.m1.crd, 'A  D  G\nla', 'the edit goes to songs.json');
+    // Not in songs.json yet: still a full private song.
+    d = app.composeDb(clone(f.cat), clone(f.band), clone(f.user), { songs: { m1: m } });
+    eq(!d.songs.find(x => x.id === 'm1').ref, true, 'private until someone uses it');
+  },
   'follow signature ignores capo and tuning'(app, eq) {
     const f = fixture();
     app.db = app.composeDb(clone(f.cat), clone(f.band), clone(f.user), null);

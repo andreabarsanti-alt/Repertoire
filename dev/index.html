@@ -1153,7 +1153,7 @@ select.fi { cursor: pointer; }
 <div id="tab-songs" class="tab active">
   <div class="toolbar">
     <button class="btn btn-primary" onclick="openSongModal()">+ Add Song</button>
-    <button class="btn btn-secondary btn-sm" onclick="openCatModal()" title="Songs other bands play, or no band: add one here or to 👤 My songs">📚 Other songs</button>
+    <button class="btn btn-secondary btn-sm" onclick="openCatModal()" title="Songs other bands play, no band plays, or someone keeps as 👤: add one here or to 👤 My songs">📚 Other songs</button>
     <button class="btn btn-secondary btn-sm" onclick="openPrintModal('songs')" title="Print song list">⎙ Print</button>
     <div id="songs-filters">
       <select class="profile-select" id="songs-crd-select" onchange="setSongsCrdFilter(this.value)" title="Filter by chord sheet">
@@ -1255,7 +1255,7 @@ select.fi { cursor: pointer; }
       <ul>
         <li><b>⬇ Pull</b> gets the band's latest songs and setlists. <b>⬆ Push</b> saves your own things: capos, speeds, settings, 👤 songs and setlists.</li>
         <li><b>Your capo, tuning and speed are yours</b>: changing them never changes the band.</li>
-        <li><b>👤 My songs</b>: tick <i>Only for me</i> when adding a song, tap <b>⋯</b> on a band song's row to <b>move</b> it to you (the same song, hidden from the band) or <b>copy</b> it (a separate song), or add one from <b>📚 Other songs</b>. Only you see them. A change to a band or catalogue song reaches every band that plays it once a lead accepts it.</li>
+        <li><b>👤 My songs</b>: tick <i>Only for me</i> when adding a song, tap <b>⋯</b> on a band song's row to <b>move</b> it to you (the same song, out of the band) or <b>copy</b> it (a separate song), or add one from <b>📚 Other songs</b>, which also lists everyone's 👤 songs. A 👤 song is yours until someone else uses one; then it moves to the shared song list and everyone who has it keeps a pointer to the same song. A change to a band or catalogue song reaches every band that plays it once a lead accepts it.</li>
         <li><b>Changing the band's songs or setlists</b>: just edit them and ⬆ Push — as a mate your changes go to the leads as a <b>proposal</b>. <b>📤 Propose</b> on a 👤 song sends it too. <b>📤 My proposals</b> shows what the leads decided.</li>
         <li><b>📡 Follow</b>: the header's 📡 → Follow, and songs open on your device when the lead opens them.</li>
         <li>Filters: <i>Band + mine / Band only / 👤 Mine only</i> in the Songs toolbar.</li>
@@ -2634,12 +2634,17 @@ function catHitsRender() {
     `<button type="button" class="cat-hit" onclick="catPick(${jsq(id)})"><b>${esc(c.title || '')}</b>${c.tags ? ` <span class="adm-dim">${esc(c.tags)}</span>` : ''}${have.get(id)?.hidden ? ' <span class="adm-dim">· 🙈 hidden here: bring back</span>' : ''}${c.crd ? ' 🎸' : ''}</button>`).join('') : '';
 }
 function catPick(id, as) {
-  const c = catCache?.songs?.[id]; if (!c) return;
+  const pp = !catCache?.songs?.[id] ? catPeople?.songs?.[id] : null;   // someone's 👤 song, not in songs.json yet
+  const c = catCache?.songs?.[id] || pp?.e; if (!c) return;
   const hid = db.songs.find(x => x.id === id && x.hidden);
   if (hid) { delete hid.hidden; save(); renderAll(); closeModal('song-modal'); renderCatModal(); toast(`"${hid.title}" is back${iAmLead() ? '' : ' — ⬆ Push proposes it'}`); return; }
   if (db.songs.some(x => x.id === id)) return;
   const mine = as ? as === 'mine' : document.getElementById('f-mine').checked;
   const s = catSong(id, c, db.tuneUp, mine);
+  if (pp) {   // it lands in songs.json (same id): a lead's push writes it; a mate's 👤 pick waits for a lead's push
+    s.land = mineSig(c);
+    if (mine && !iAmLead()) { delete s.ref; s.share = true; }
+  }
   db.songs.push(s); save(); renderAll(); closeModal('song-modal'); renderCatModal();
   toast(mine ? `"${s.title}" is in 👤 My songs` : iAmLead() ? `"${s.title}" added to the band — ⬆ Push to share it` : `"${s.title}" added — ⬆ Push proposes it to the band`, 3500);
 }
@@ -2660,6 +2665,7 @@ async function openCatModal() {
       catBands = { at: Date.now(), list: ids.map((id, i) => ({ id, name: files[i]?.name || id, songs: new Set(Object.entries(files[i]?.songs || {}).filter(([, b]) => !b.hidden).map(([k]) => k)) })) };
     } catch { catBands = { at: Date.now(), list: [] }; }
   }
+  if (!catPeople || Date.now() - catPeople.at > 300000) catPeople = await catPeopleRead(cfg).catch(() => ({ at: Date.now(), songs: {} }));
   const sel = document.getElementById('cat-where');
   sel.innerHTML = `<option value="">Every other song</option><option value="-">No band plays it</option>` +
     catBands.list.filter(b => b.id !== PROFILE).map(b => `<option value="${esc(b.id)}">In ${esc(b.name)}</option>`).join('');
@@ -2675,15 +2681,56 @@ function renderCatModal() {
     if (q && !((c.title || '') + ' ' + (c.tags || '')).toLowerCase().includes(q)) return false;
     const inB = others.filter(b => b.songs.has(id));
     return !where || (where === '-' ? !inB.length : inB.some(b => b.id === where));
-  }).sort((a, b) => (a[1].title || '').localeCompare(b[1].title || ''));
+  });
+  // Everyone's 👤 songs not in songs.json yet (they move there, same id, once someone uses them).
+  if (where === '' || where === '-') for (const [id, p] of Object.entries(catPeople?.songs || {})) {
+    if (catCache.songs[id] || have.has(id)) continue;
+    if (q && !((p.e.title || '') + ' ' + (p.e.tags || '')).toLowerCase().includes(q)) continue;
+    rows.push([id, p.e, p.by]);
+  }
+  rows.sort((a, b) => (a[1].title || '').localeCompare(b[1].title || ''));
   const lead = iAmLead();
-  box.innerHTML = rows.length ? rows.slice(0, 200).map(([id, c]) => {
+  box.innerHTML = rows.length ? rows.slice(0, 200).map(([id, c, by]) => {
     const inB = others.filter(b => b.songs.has(id)).map(b => b.name), hid = have.get(id)?.hidden;
-    return `<div class="cat-row"><div class="cat-row-t"><b>${esc(c.title || '')}</b>${c.crd ? ' 🎸' : ''}<div class="adm-dim">${esc(c.tags || '')}${c.tags ? ' · ' : ''}${hid ? '🙈 hidden in this band' : inB.length ? 'in ' + esc(inB.join(', ')) : 'no band'}</div></div>
+    return `<div class="cat-row"><div class="cat-row-t"><b>${esc(c.title || '')}</b>${c.crd ? ' 🎸' : ''}<div class="adm-dim">${esc(c.tags || '')}${c.tags ? ' · ' : ''}${by ? '👤 ' + esc(by) + '\'s' : hid ? '🙈 hidden in this band' : inB.length ? 'in ' + esc(inB.join(', ')) : 'no band'}</div></div>
       <div class="cat-row-b">${hid ? `<button class="btn btn-secondary btn-sm" onclick="catPick(${jsq(id)},'band')">${lead ? 'Bring back' : '📤 Propose bringing back'}</button>`
         : `<button class="btn btn-secondary btn-sm" onclick="catPick(${jsq(id)},'band')" title="${lead ? 'Add it to this band (⬆ Push to share)' : 'Propose it to this band (sent with your next ⬆ Push)'}">${lead ? '+ Band' : '📤 Propose'}</button>
            <button class="btn btn-secondary btn-sm" onclick="catPick(${jsq(id)},'mine')" title="Add it to 👤 My songs: only you see it">👤 Mine</button>`}</div></div>`;
   }).join('') + (rows.length > 200 ? `<div class="adm-dim">…and ${rows.length - 200} more: search to narrow</div>` : '') : '<div class="adm-dim">No songs here</div>';
+}
+// Everyone's 👤 songs (mine_<login>.json on each user/ branch of the personal repo, read by anyone in
+// the org): {at, songs: {id: {e, by, shared}}}. An owner's own entry wins over a copy someone picked
+// (`share`); `shared` = someone picked it, so a lead's next ⬆ Push puts it in songs.json (sharePickUp).
+let catPeople = null;
+async function catPeopleRead(cfg, withMe) {
+  const headers = { 'Authorization': `token ${cfg.token}`, 'Accept': 'application/vnd.github.v3+json' };
+  await ghLoginEnsure(cfg);
+  const pre = DATA_NS ? 'user-next/' : 'user/', me = dataLogin(cfg);
+  const r = await fetch(`https://api.github.com/repos/${DATA_OWNER}/${PERSONAL_REPO}/git/matching-refs/heads/${pre}`, { headers, cache: 'no-store' });
+  const logins = r.ok ? (await r.json()).map(x => x.ref.replace(/^refs\/heads\//, '').slice(pre.length)).filter(l => l && (withMe || l !== me)) : [];
+  const files = await Promise.all(logins.map(l => repoGetFile(cfg, `mine_${l}.json`, pre + l, PERSONAL_REPO).catch(() => null)));
+  const songs = {};
+  logins.forEach((by, i) => Object.entries(files[i]?.songs || {}).forEach(([id, e]) => {
+    if (!e || e.ref) return;
+    const was = songs[id];
+    if (!was || (was.e.share && !e.share)) songs[id] = { e, by: e.share ? was?.by || by : by, shared: !!(was?.shared || e.share) };
+    else if (e.share) was.shared = true;
+  }));
+  return { at: Date.now(), songs };
+}
+// A lead's ⬆ Push: the 👤 songs someone picked from another person's list go into songs.json (same id),
+// from the owner's own entry when there is one. Their personal copies turn into pointers on their next load.
+async function sharePickUp(cfg, catJson) {
+  let people; try { people = await catPeopleRead(cfg, true); } catch { return 0; }
+  catJson.songs = catJson.songs || {};
+  let n = 0;
+  for (const [id, p] of Object.entries(people.songs)) {
+    if (!p.shared || catJson.songs[id]) continue;
+    const e = p.e, c = { origKey: e.origKey || '', crd: e.crd || '', crdKey: e.crd ? (e.crdKey || null) : null, land: mineSig(e) };
+    V2_CAT_FIELDS.forEach(f => { c[f] = e[f] || ''; });
+    catJson.songs[id] = c; n++;
+  }
+  return n;
 }
 function helpTab(t) {
   document.querySelectorAll('#help-modal .help-tabs .tab-btn').forEach(b => b.classList.toggle('active', b.dataset.h === t));
@@ -3191,6 +3238,7 @@ async function proposalDecide(k, accept) {
         if (op.type === 'addSong') {
           if (B.songs[op.id]) continue;
           const m = op.song || {}, c = { origKey: m.origKey || '', crd: m.crd || '', crdKey: m.crd ? (m.crdKey || null) : null }, be = {};
+          if (m.land && !C.songs[op.id]) c.land = m.land;
           V2_CAT_FIELDS.forEach(f => { c[f] = m[f] || ''; });
           V2_BAND_SONG_FIELDS.forEach(f => { if (m[f] !== undefined) be[f] = m[f]; });
           if (be.key === undefined) be.key = '';
@@ -6753,8 +6801,23 @@ function composeDb(cat, band, user, mine) {
     if (s.capo === undefined) s.capo = '';
     if (m.propose) s.propose = true;
     MINE_LINK.forEach(f => { if (m[f]) s[f] = m[f]; });
-    const play = playKeyFor(s, d.tuneUp);
+    if (m.share) s.share = true;
+    if (m.land) s.land = m.land;
+    let play = playKeyFor(s, d.tuneUp);
     s.crd = (m.crdKey && play) ? crdInKey(m.crd, m.crdKey, play) : (m.crd || '');
+    // Someone used it, so it's in songs.json now (Andrea, 2026-12-01: every song lives once there,
+    // personal files hold pointers): from here on it's a pointer. Unchanged since it landed (same
+    // signature) → the catalogue's version; edited meanwhile → this copy, so the next push sends the
+    // edit (a lead's straight to songs.json, a mate's as a proposal).
+    const cs = catSongs[id];
+    if (cs) {
+      s.ref = true; delete s.share; delete s.land;
+      if (cs.land && cs.land === mineSig(m)) {
+        V2_CAT_FIELDS.forEach(f => { s[f] = cs[f] || ''; }); s.origKey = cs.origKey || '';
+        play = playKeyFor(s, d.tuneUp);
+        s.crd = (cs.crdKey && play) ? crdInKey(cs.crd || '', cs.crdKey, play) : (cs.crd || '');
+      }
+    }
     d.songs.push(s);
   }
   // My setlists (Phase 5): yours, in your user file, marked mine.
@@ -6805,6 +6868,7 @@ function decomposeDb(d, cat, band, user, login) {
     V2_CAT_FIELDS.forEach(f => { c[f] = s[f] || ''; });
     delete c.ugLink;
     c.origKey = orig; c.crd = crd; c.crdKey = crd ? crdKey : null;
+    if (!prev && s.land) c.land = s.land;
     catOut.songs[s.id] = c;
     if (s.ref) continue;
     const be = {}, ue = {};
@@ -6837,7 +6901,20 @@ function mineEntry(s, tuneUp) {
   [...V2_BAND_SONG_FIELDS, ...V2_USER_SONG_FIELDS].forEach(f => { const v = s[f]; if (v !== undefined && v !== '' && v !== false && v !== null) m[f] = v; });
   if (s.propose) m.propose = true;
   MINE_LINK.forEach(f => { if (s[f]) m[f] = s[f]; });
+  if (s.share) m.share = true;     // picked from someone else's 👤 songs: a lead's next push puts it in songs.json
+  if (s.land) m.land = s.land;
   return m;
+}
+// A 👤 song's content signature (title, tags, original key, the sheet in its original key without its
+// spacing): stored as `land` on the songs.json entry made from it, so its owner's copy can tell whether
+// it was edited since.
+function mineSig(e) {
+  if (!e) return '';
+  const k = parseKeyName(e.origKey) ? String(e.origKey).trim() : e.crdKey;
+  const crd = (e.crdKey && k) ? crdInKey(e.crd || '', e.crdKey, k) : (e.crd || '');
+  const t = [e.title || '', e.tags || '', String(e.origKey || '').trim(), crd.replace(/[ \t\u00a0]+/g, ' ').replace(/ *\n */g, '\n').trim()].join('\n');
+  let h = 2166136261; for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return (h >>> 0).toString(36);
 }
 // Setlist items carry an id (iid, Phase 6 step 21) so a proposal's edits survive reordering. Items
 // written by older builds have none: they get `<setlist id>:<index>`, the same on every device that
@@ -6991,7 +7068,9 @@ async function doPush(cfg) {
     // A Firebase sign-in that's a mate (or not in the band) caps it too: the lower role wins.
     const fbCaps = liveSignedIn() && fbIsAdmin === false && fbRole !== null && fbRole !== 'lead';
     const lead = (band.json?.members?.[dataLogin(cfg)] === 'lead' || isAdmin()) && !fbCaps;
-    const out = decomposeDb(db, cat.json, band.json, user.json || user.from, dataLogin(cfg));
+    let catIn = cat.json;
+    if (lead) { catIn = JSON.parse(JSON.stringify(cat.json || { songs: {} })); await sharePickUp(cfg, catIn); }
+    const out = decomposeDb(db, catIn, band.json, user.json || user.from, dataLogin(cfg));
     // rev only moves when something else in the file changed.
     const files = [[SONGS_FILE, out.cat, cat, cfg, true], [BAND_FILE, out.band, band, cfg, true], [userPath, out.user, user, ucfg, false]];
     if (mine.json || mine.from || Object.keys(out.mine.songs).length) files.push([minePath, out.mine, mine, ucfg, false]);
@@ -7144,7 +7223,7 @@ async function doPull(cfg) {
 // ─────────────────────────────────────────
 // App build stamp (Italian time), shown at the bottom of the header ⋯ menu so a reload can be
 // checked against the latest deploy. Bump it in every commit that changes the app.
-const APP_BUILD = '2026-12-01 23:55';
+const APP_BUILD = '2026-12-02 00:05';
 document.getElementById('app-build').textContent = 'Build ' + APP_BUILD;
 
 const UG_TYPES = ['ukulele-chords','bass-tabs','drum-tabs','power-tab','chords','tabs','tab','official','pro'];
