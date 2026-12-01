@@ -2,7 +2,7 @@
 
 > The combined roadmap is in [overall-plan.md](overall-plan.md); this file holds the details.
 
-Status: plan only, nothing built (Andrea, 2026-11-29). It sits beside [bandmates-v2.md](bandmates-v2.md): Live, Requests and the audience page stay lead-only, and everything here is per band (today's profile).
+Status: built and live since 2026-11-30 (Phase 2). Planned with Andrea on 2026-11-29. It sits beside [bandmates-v2.md](bandmates-v2.md): Live, Requests and the audience page stay lead-only, and everything here is per band (today's profile).
 
 My reading of each point is marked *(reading)* where Andrea's note could mean more than one thing.
 

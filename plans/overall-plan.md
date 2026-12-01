@@ -1,6 +1,6 @@
 # Repertoire: overall plan
 
-Status: agreed plan, nothing built yet (Andrea, 2026-11-29). This is the single roadmap. The details live in:
+Status: Phases 1–7 and the clean-up are done and live (v3.0.0, 2026-12-01). Agreed with Andrea on 2026-11-29. This is the single roadmap. The details live in:
 - [bandmates-v2.md](bandmates-v2.md): users, bands, leads, the data model, merges, setlist moves, Follow lead, how we develop and test.
 - [live-restructure.md](live-restructure.md): audience states, Live tab, visits, request summary, friends links.
 - The code review of 2026-11-29 ([doc](https://claude.ai/artifact/HHKfoybdbj5mnpryqJuYSZ)): items R#1–R#15, all placed below.
@@ -34,7 +34,7 @@ Status: agreed plan, nothing built yet (Andrea, 2026-11-29). This is the single 
 - A fixed Most relevant order (see live-restructure.md §9).
 
 **Workflow**
-- After the song migration, development moves to Claude Code on Andrea's Mac in agentic mode: `dev` and `data-next` branches, iPad testing on a `Repertoire-dev` Pages site, and multi-user test scenarios with test accounts.
+- After the song migration, development moves to Claude Code on Andrea's Mac in agentic mode: `dev` and `data-next` branches (`data-next` deleted after v3.0.0; recreate it from `data` for the next test round), iPad testing on a `Repertoire-dev` Pages site, and multi-user test scenarios with test accounts.
 - `main` and `data` are switched only when a phase is tested.
 - Docs are updated with every step.
 - The next live is after everything new is in place.
