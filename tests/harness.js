@@ -23,7 +23,8 @@ function loadApp(html) {
   };
   const names = Object.keys(env);
   const expose = ['composeDb', 'decomposeDb', 'crdInKey', 'transposeCrdText', 'playKeyFor', 'sheetTextFor', 'proposalOps', 'setlistOps', 'setlistApply',
-    'slIids', 'diff3', 'followSig', 'mineEntry', 'withSpelling', 'parseKeyName', 'isChordLine', 'propEq', 'slSig', 'proposalMerge', 'songMineCopy', 'catSong', 'mineSource', 'songMoveToMine', 'mineSig'];
+    'slIids', 'diff3', 'followSig', 'mineEntry', 'withSpelling', 'parseKeyName', 'isChordLine', 'propEq', 'slSig', 'proposalMerge', 'songMineCopy', 'catSong', 'mineSource', 'songMoveToMine', 'mineSig',
+    'crdAutoFix', 'crdReviewFlags', 'crdFixFlag', 'crdFixAllFlags', 'crdFixSummary', 'crdGuessSpeed', 'crdSongUnits', 'crdSpeedCalib'];
   const body = code + `\nreturn { ${expose.join(', ')}, get db() { return db; }, set db(v) { db = v; } };`;
   return new Function(...names, body)(...names.map(n => env[n]));
 }

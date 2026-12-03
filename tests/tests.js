@@ -243,5 +243,65 @@ const TESTS = {
     }
     eq(sigs.size, 1, 'one sig whatever the capo and tuning');
   },
+  'reviewer: labels, UG header lines, spelling, capo'(app, eq) {
+    const ug = 'Capo: 2nd fret\nTuning: E A D G B E\n\n[Intro]\nG  D\n\n[Verse 1]\nG       C\nHello there\nChorus:\nE#     Cb/Fb\nla la\n[Chorus]\n\n\n(Bridge)\nD\nhey\nPage 1/2\nX';
+    const r = app.crdAutoFix(ug);
+    eq(r.text, 'G  D\n\nG       C\nHello there\n\nF      B/E\nla la\n\nD\nhey', 'cleaned');
+    eq(r.capo, '2', 'capo from the header');
+    eq([r.notes.labels, r.notes.junk, r.notes.spell], [5, 4, 2], 'counts');
+    eq(app.crdFixSummary(r.notes).startsWith('removed 5 labels, removed 4 header lines, respelled 2 chords'), true, 'summary');
+    eq(app.crdAutoFix('[Intro] G  D  Em\n\nla').text.split('\n')[0], 'G  D  Em', 'label in front of chords');
+    eq(app.crdAutoFix('!Riff: G C\nla').text, '!Riff: G C\nla', '! line untouched');
+    eq(app.crdAutoFix('[Am]Hello [G]there').text, '[Am]Hello [G]there', 'inline chords stay');
+  },
+  'reviewer: spacing'(app, eq) {
+    eq(app.crdAutoFix('G\n\nla\n\nC\n\nhey\n\n\n\nD\n\nho').text, 'G\nla\nC\nhey\n\nD\nho', 'double-spaced copy');
+    eq(app.crdAutoFix('G     C\n\nHello there').text, 'G     C\nHello there', 'blank between chords and lyric');
+    eq(app.crdAutoFix('    G  C\n    la la').text, 'G  C\nla la', 'common indent');
+    eq(app.crdAutoFix('G\tC\nHello there').text, 'G       C\nHello there', 'tabs to 8-column stops');
+    eq(app.crdAutoFix('G         C         D\nla        la        la').text, 'G   C   D\nla  la  la', 'shared gaps squeeze');
+    eq(app.crdAutoFix('G       C\nHello there friend').text, 'G       C\nHello there friend', 'no shared gap, unchanged');
+    eq(app.crdAutoFix('G        D        Em').text, 'G  D  Em', 'lone chord line');
+  },
+  'reviewer: flags and fixes'(app, eq) {
+    const types = t => app.crdReviewFlags(t, 'G').map(f => f.type);
+    eq(types(''), ['empty'], 'empty');
+    eq(types('just words\nmore words'), ['nochords'], 'no chords');
+    const tab = 'G  C\nla\ne|-----3-----|\nB|---3---3---|\nG  D\nho';
+    const ft = app.crdReviewFlags(tab, 'G');
+    eq(ft.map(f => f.type), ['tab'], 'tab block');
+    eq(app.crdFixFlag(tab, ft[0]), 'G  C\nla\nG  D\nho', 'tab block removed');
+    const w = 'Riff: G D Em\nG  C\nla';
+    const fw = app.crdReviewFlags(w, 'G');
+    eq(fw.map(f => f.type), ['words'], 'chords with words');
+    eq(app.crdFixFlag(w, fw[0]).split('\n')[0], '!Riff: G D Em', 'adds !');
+    eq(app.isChordLine(app.crdFixFlag(w, fw[0]).split('\n')[0]), true, 'now a chord line');
+    eq(types('C  F  Bb\nla\nF  C\nla'), ['key'], 'not in G');
+    eq(types('C  D  G\nla\nEm  G\nla'), [], 'in G');
+    eq(app.crdReviewFlags('F  Bb  C\nla\nC  F\nla', 'Dm').length, 0, 'relative major counts');
+  },
+  'reviewer: wide pairs split, chords stay over their words'(app, eq) {
+    const c = 'G              C                 D              G', l = 'Hello darkness my old friend I have come to talk with you again';
+    const f = app.crdReviewFlags(c + '\n' + l, 'G');
+    eq(f.map(x => x.type), ['wide'], 'flagged');
+    const out = app.crdFixAllFlags(c + '\n' + l, 'G');
+    const lines = out.split('\n');
+    eq(lines.every(x => x.length <= 48), true, 'narrow now');
+    eq(lines.filter((x, i) => i % 2 === 1).join(' ').replace(/\s+/g, ' '), l, 'lyric kept');
+    // Each chord sits over the same word as before.
+    const over = (cl, ll) => [...cl.matchAll(/\S+/g)].map(m => m[0] + '@' + (ll.slice(m.index).match(/^\S*/)[0] || ll.slice(0, m.index).match(/\S*$/)[0]));
+    eq(over(lines[0], lines[1]).concat(over(lines[2], lines[3])), over(c, l), 'chords over the same words');
+    eq(app.crdFixAllFlags('!Solo: G    C    D    G    Em    C    D    G    Am', 'G').split('\n').every(x => x.startsWith('!')), true, '! kept on both halves');
+  },
+  'reviewer: scroll speed guess'(app, eq) {
+    const sheet = n => Array.from({ length: n }, () => 'G  C\nla la').join('\n');
+    eq(app.crdSongUnits(sheet(10)), 10, 'pairs count as lines');
+    eq(app.crdSongUnits('G  C  D  Em\n\nG\nla (x2)'), 2 + 2, 'chord bars and repeats');
+    eq(app.crdGuessSpeed(sheet(40), 4), 20, '40 lines × 4 s = 160 s → 3150/160 ≈ 20');
+    eq(app.crdGuessSpeed(sheet(2), 4), null, 'too short to guess');
+    const songs = [10, 20, 30, 40, 50].map(n => ({ crd: sheet(n), autoSpeed: 3150 / (n * 6) }));
+    eq(Math.round(app.crdSpeedCalib(songs)), 6, 'learned seconds per line');
+    eq(app.crdSpeedCalib(songs.slice(0, 3)), 4, 'default until 5 songs');
+  },
 };
 if (typeof module !== 'undefined') module.exports = { TESTS };
