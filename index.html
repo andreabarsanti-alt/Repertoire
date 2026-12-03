@@ -996,6 +996,10 @@ select.fi { cursor: pointer; }
 #requests-root.ro button[onclick*="liveSetPlayed"], #requests-root.ro button[onclick*="liveClearRequests"], #requests-root.ro button[onclick*="liveRecButton"],
 #requests-root.ro button[onclick*="livePastOpen"], #requests-root.ro input[onchange*="liveSetOpen"] { display: none !important; }
 .adm-sec { margin: 14px 0; }
+#crd-review-modal { z-index: 1700; }
+.rv-row { display: flex; align-items: center; gap: 10px; padding: 7px 0; border-top: 1px solid var(--border); font-size: .85rem; }
+.rv-row:first-child { border-top: none; }
+.rv-row > span { flex: 1; }
 .adm-sec-h { font-weight: 700; margin-bottom: 8px; display: flex; align-items: center; gap: 10px; }
 .adm-band { border: 1px solid var(--border); border-radius: 10px; padding: 8px 10px; margin-bottom: 8px; background: var(--surface); }
 .adm-band-h { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
@@ -1628,12 +1632,25 @@ select.fi { cursor: pointer; }
       <div id="crd-editor-title">Chord Sheet Editor</div>
       <div id="crd-editor-meta"></div>
       <span id="crd-editor-hint">Chords inline like [G], or on their own line above the lyrics · [Verse]/[Chorus] for section labels</span>
+      <button type="button" class="crd-expand-btn" onclick="crdReviewOpen()" title="Check the sheet: labels, UG header lines, spelling, spacing, tab blocks, wide lines, key, scroll speed">🔍 Review</button>
       <button type="button" class="crd-expand-btn" id="crd-editor-preview-btn" onclick="toggleCrdEditorPreview()" title="Preview how this will look in the reader">👁 Preview</button>
     </div>
     <div class="crd-editor-pane">
       <textarea id="crd-editor-textarea" class="crd-editor-textarea" placeholder="Paste or type a chord/lyric sheet…" spellcheck="false"></textarea>
       <pre id="crd-editor-preview" class="crd-body crd-editor-preview" style="display:none"></pre>
     </div>
+  </div>
+</div>
+
+<!-- ══ CHORD SHEET REVIEW (the full editor's 🔍 Review) ══ -->
+<div class="overlay hidden" id="crd-review-modal">
+  <div class="modal">
+    <h2>🔍 Review chord sheet</h2>
+    <div class="modal-footer modal-footer-top">
+      <button class="btn btn-secondary" onclick="closeModal('crd-review-modal')">Close</button>
+      <button class="btn btn-primary" id="crd-review-all" onclick="crdReviewFixAll()">Fix all</button>
+    </div>
+    <div id="crd-review-body"></div>
   </div>
 </div>
 
@@ -3644,11 +3661,77 @@ function renderAdminTab() {
       <span class="live-status">${esc(DATA_OWNER)}/${esc(DATA_REPO)} · ${esc(DATA_BRANCH)}</span>
       <span class="live-bar-right"><button class="btn btn-secondary btn-sm btn-icon" onclick="adminData=null;adminLoad()" title="Reload">↻</button></span>
     </div>
+    ${adminReviewHtml()}
     <div class="adm-sec"><div class="adm-sec-h">Bands <button class="btn btn-primary btn-sm" onclick="adminCreateBand()">+ New band</button></div>${bandRows}</div>
     <div class="adm-sec"><div class="adm-sec-h">Catalogue <span class="adm-dim">${Object.keys(cat).length} songs</span></div>
       <div class="adm-member"><input class="fi" placeholder="Search title or artist" value="${esc(adminQ)}" oninput="adminSearch(this.value)" style="max-width:280px">
         <label class="tune-toggle"><input type="checkbox" ${adminOrphans ? 'checked' : ''} onchange="adminOrphans=this.checked;renderAdminTab()"> Only songs no band plays or hidden everywhere</label></div>
       ${songRows || '<div class="adm-dim">No songs match</div>'}${songs.length > 200 ? `<div class="adm-dim">… ${songs.length - 200} more — search to narrow</div>` : ''}</div>`;
+}
+// 🔍 Review all sheets: a dry run over songs.json (the safe fixes and the flags, per song), then
+// Fix all writes songs.json once (confirm). Scroll speed guesses are for the open band's songs on
+// this device (your own speeds, user file), only where no speed of your own is set.
+let adminReview = null;
+const CRD_FLAG_SHORT = { tab: 'tab block', words: 'chords with words', wide: 'wide line', nochords: 'no chords', empty: 'empty' };
+function adminReviewScan() {
+  const cat = adminData.cat.json?.songs || {}, rows = [];
+  for (const [id, c] of Object.entries(cat)) {
+    if (!c.crd) continue;
+    const a = crdAutoFix(c.crd), changed = a.text !== c.crd;
+    const flags = crdReviewFlags(a.text, c.crdKey || c.origKey);
+    if (changed || flags.length) rows.push({ id, title: c.title || id, fixed: changed ? a.text : null, sum: changed ? (crdFixSummary(a.notes) || 'tidied spacing') : '', flags });
+  }
+  rows.sort((a, b) => a.title.localeCompare(b.title));
+  const spl = crdSpeedCalib(db.songs);
+  const speeds = db.songs.filter(s => s.crd && (s.autoSpeed == null || s.autoSpeed === CRD_AUTO_SPEED_DEFAULT))
+    .map(s => ({ id: s.id, title: s.title, now: s.autoSpeed ?? CRD_AUTO_SPEED_DEFAULT, guess: crdGuessSpeed(s.crd, spl) }))
+    .filter(x => x.guess && x.guess !== x.now).sort((a, b) => a.title.localeCompare(b.title));
+  adminReview = { rows, speeds, spl, learned: spl !== CRD_SECS_PER_LINE };
+  renderAdminTab();
+}
+function adminReviewHtml() {
+  const r = adminReview;
+  const head = `<div class="adm-sec-h">🔍 Review chord sheets <button class="btn btn-secondary btn-sm" onclick="adminReviewScan()">${r ? '↻ Scan again' : 'Scan'}</button></div>`;
+  if (!r) return `<div class="adm-sec">${head}<div class="adm-dim">Checks every sheet in songs.json (labels, UG header lines, spelling, spacing, tab blocks, wide lines, key) and guesses scroll speeds. Nothing changes until you fix.</div></div>`;
+  const nFix = r.rows.filter(x => x.fixed).length;
+  const rows = r.rows.slice(0, 200).map(x => `<div class="adm-song"><span class="adm-song-t">${esc(x.title)}<small>${esc(x.sum)}</small></span>
+      <span class="adm-dim">${x.flags.map(f => esc(f.type === 'key' ? f.msg : CRD_FLAG_SHORT[f.type])).join(' · ')}</span></div>`).join('');
+  const sp = r.speeds.slice(0, 200).map(x => `<div class="adm-song"><span class="adm-song-t">${esc(x.title)}</span><span class="adm-dim">${x.now} → ${x.guess}</span></div>`).join('');
+  return `<div class="adm-sec">${head}
+    <div class="adm-member"><b>${r.rows.length}</b>&nbsp;<span class="adm-dim">songs with something to fix or check · ${nFix} can be tidied</span>
+      ${nFix ? `<button class="btn btn-primary btn-sm" onclick="adminReviewFixAll()">Fix all (${nFix})</button>` : ''}</div>
+    ${rows || '<div class="adm-dim">Every sheet looks fine</div>'}${r.rows.length > 200 ? `<div class="adm-dim">… ${r.rows.length - 200} more</div>` : ''}
+    <div class="adm-dim">Fix all only makes the safe fixes. Flagged lines are fixed per song: ✎ → ⤢ Full editor → 🔍 Review.</div>
+    <div class="adm-sec-h" style="margin-top:12px">⏩ Scroll speed guesses <span class="adm-dim">${esc(adminBandName(PROFILE))} · your own speeds · ${Math.round(r.spl * 10) / 10} s per line${r.learned ? ', learned from your speeds' : ''}</span>
+      ${r.speeds.length ? `<button class="btn btn-primary btn-sm" onclick="adminApplySpeeds()">Apply guesses (${r.speeds.length})</button>` : ''}</div>
+    ${sp || '<div class="adm-dim">No song without a speed of its own needs one</div>'}</div>`;
+}
+async function adminReviewFixAll() {
+  const fix = adminReview.rows.filter(x => x.fixed);
+  if (!fix.length || !confirm(`Tidy ${fix.length} chord sheet${fix.length === 1 ? '' : 's'} in songs.json? Every band that plays them sees the change (labels, UG header lines, spelling, spacing). Flagged lines aren't touched.\n\nOther devices should ⬇ Pull before their next ⬆ Push.`)) return;
+  const old = adminData.cat.json, cat = JSON.parse(JSON.stringify(old));
+  fix.forEach(x => { cat.songs[x.id].crd = x.fixed; });
+  cat.rev = (cat.rev || 0) + 1;
+  if (!await adminPut(SONGS_FILE, cat, adminData.cat.sha, 'Fix')) return;
+  // This device's copy of the open band too (unless edited here meanwhile), or its next ⬆ Push would
+  // put the old sheets back.
+  let local = 0;
+  fix.forEach(x => {
+    const s = db.songs.find(y => y.id === x.id && (!y.mine || y.ref)), o = old.songs[x.id];
+    if (!s) return;
+    const play = playKeyFor(s, db.tuneUp), inKey = t => (o.crdKey && play) ? crdInKey(t, o.crdKey, play) : t;
+    if (inKey(o.crd || '') !== (s.crd || '')) return;
+    s.crd = inKey(x.fixed); local++;
+  });
+  if (local) { save(); renderAll(); }
+  toast(`${fix.length} sheet${fix.length === 1 ? '' : 's'} tidied in songs.json`);
+  adminReview = null; await adminLoad(); adminReviewScan();
+}
+function adminApplySpeeds() {
+  const list = adminReview.speeds;
+  if (!list.length || !confirm(`Set the guessed scroll speed on ${list.length} song${list.length === 1 ? '' : 's'} of ${adminBandName(PROFILE)}? Only your own copy, only songs with no speed of their own. They go out with your next ⬆ Push.`)) return;
+  list.forEach(x => { const s = db.songs.find(y => y.id === x.id); if (s) s.autoSpeed = x.guess; });
+  save(); renderAll(); toast(`Scroll speed set on ${list.length} song${list.length === 1 ? '' : 's'}`); adminReviewScan();
 }
 function adminSearch(v) {
   adminQ = v; renderAdminTab();
@@ -3949,6 +4032,300 @@ function lyricsOnlyText(text) {
   }
   return out.join('\n');
 }
+// ── Chord sheet reviewer (Andrea, 2026-12-03) ──
+// Cleans up sheets (mostly pasted from the UG app). crdAutoFix runs the safe fixes (on 📋 Paste,
+// the full editor's 🔍 Review and the Admin tab's Review all sheets); crdReviewFlags lists what
+// needs a look, each with a one-tap fix where there is one (crdFixFlag). Text only: nothing is
+// ever transposed, and spacing inside a chord line only changes where the lyric under it has the
+// same gap (so every chord stays over its word).
+const CRD_WIDE = 48;                       // a chord/lyric pair wider than this shrinks on the iPad
+const CRD_ENHARM_FIX = { 'E#': 'F', 'B#': 'C', 'Fb': 'E', 'Cb': 'B' };
+const CRD_JUNK_RES = [
+  /^capo\b.{0,40}$/i, /^no capo$/i, /^standard tuning$/i,
+  /^(?:tuning|key|difficulty|author|tabbed by|tab by|transcribed by|submitted by|strumming|tempo|bpm|rating|level|last update[ds]?|chords used)\s*:.{0,80}$/i,
+  /^page\s*\d+\s*\/\s*\d+$/i, /^x$/i,
+];
+const CRD_TAB_RE = /^\s*(?:[A-Ga-g][#b]?\s*)?\|.*-.*-.*-.*-/;   // e|--3--, B|---, |-----|
+const crdIsChord = line => isChordLine(normalizeChordSpacing(line));
+const crdLead = s => (s.match(/^ */) || [''])[0].length;
+// A section label alone on its line: [Verse], [Guitar Solo] (any non-chord bracket label, as in the
+// reader), (Chorus), Chorus:, Verse 2, Pre-Chorus.
+function crdLabelLine(line) {
+  const t = line.trim();
+  let m = t.match(/^\[([^\]]+)\]$/);
+  if (m) return !CHORD_RE.test(m[1].trim());
+  m = t.match(/^\(([^)]+)\)$/) || t.match(/^([^:]+):$/) || [t, t];
+  return SECTION_RE.test(m[1].trim());
+}
+// "[Intro] G D" / "Intro: G D": the label part, when the rest is a chord line.
+function crdLabelPrefix(line) {
+  const m = line.match(/^(\s*\[([^\]]+)\]\s*)(\S.*)$/) || line.match(/^(\s*([A-Za-z][A-Za-z -]*?\d*)\s*:\s*)(\S.*)$/);
+  if (!m || !crdIsChord(m[3]) || isForcedChordLine(m[3])) return null;
+  const lbl = m[2].trim();
+  if (m[1].trim().startsWith('[') ? CHORD_RE.test(lbl) : !SECTION_RE.test(lbl)) return null;
+  return m[1].length;
+}
+function crdRespell(core) {
+  return core.replace(/^(E#|B#|Fb|Cb)/, x => CRD_ENHARM_FIX[x]).replace(/\/(E#|B#|Fb|Cb)$/, (x, n) => '/' + CRD_ENHARM_FIX[n]);
+}
+// Respells E#/B#/Fb/Cb in a chord line or inline [chords]; each lost character becomes a space after
+// the chord, so the columns stay put. Returns [line, count].
+function crdRespellLine(line) {
+  let n = 0;
+  if (crdIsChord(line)) {
+    line = line.replace(/\S+/g, tok => {
+      const { pre, core, post } = tokenParts(tok);
+      if (!CHORD_RE.test(core)) return tok;
+      const c = crdRespell(core);
+      if (c === core) return tok;
+      n++; return pre + c + post + ' '.repeat(core.length - c.length);
+    });
+  } else {
+    line = line.replace(/\[([^\]]+)\]/g, (w, raw) => {
+      const t = raw.trim(); if (!CHORD_RE.test(t)) return w;
+      const c = crdRespell(t); if (c === t) return w;
+      n++; return '[' + c + ']';
+    });
+  }
+  return [line, n];
+}
+function crdExpandTabs(line) {
+  let out = '';
+  for (const ch of line) out += ch === '\t' ? ' '.repeat(8 - out.length % 8) : ch;
+  return out;
+}
+// The pairs the reader draws: [first line index, lyric index or -1] for every chord line.
+function crdPairs(lines) {
+  const out = [];
+  for (let i = 0; i < lines.length; i++) {
+    if (!crdIsChord(lines[i])) continue;
+    const n = lines[i + 1];
+    const lyr = n !== undefined && n.trim() && !crdIsChord(n) && !/^\s*\[[^\]]*\]\s*$/.test(n);
+    out.push([i, lyr ? i + 1 : -1]);
+    if (lyr) i++;
+  }
+  return out;
+}
+// Shrinks every gap that's blank in both lines of a pair (or in a lone chord line) to 2 columns.
+function crdSqueeze(a, b) {
+  const W = Math.max(a.length, b == null ? 0 : b.length);
+  const blank = c => (a[c] === undefined || a[c] === ' ') && (b == null || b[c] === undefined || b[c] === ' ');
+  let first = 0, last = W - 1;
+  while (first < W && blank(first)) first++;
+  while (last > first && blank(last)) last--;
+  const drop = new Set();
+  for (let c = first; c <= last; c++) {
+    if (!blank(c)) continue;
+    let e = c; while (e + 1 <= last && blank(e + 1)) e++;
+    for (let k = c + 2; k <= e; k++) drop.add(k);
+    c = e;
+  }
+  if (!drop.size) return null;
+  const cut = s => [...s].filter((ch, i) => !drop.has(i)).join('').replace(/\s+$/, '');
+  return [cut(a), b == null ? null : cut(b)];
+}
+// The safe fixes, in order. Returns {text, notes: {labels, junk, spell, spacing}, capo}.
+function crdAutoFix(text) {
+  const notes = { labels: 0, junk: 0, spell: 0, spacing: false };
+  let capo = '';
+  const src = String(text || '').replace(/\r\n?/g, '\n').replace(/\[\/?(ch|tab)\]/g, '').replace(/ /g, ' ');
+  let lines = src.split('\n').map(l => crdExpandTabs(l).replace(/\s+$/, ''));
+  if (lines.join('\n') !== src) notes.spacing = true;
+  // UG header/footer lines; a capo line can fill the form's Capo box.
+  lines = lines.map(l => {
+    const t = l.trim();
+    if (!t || !CRD_JUNK_RES.some(re => re.test(t))) return l;
+    const c = /^capo\D*(\d{1,2})/i.exec(t); if (c && !capo) capo = String(+c[1]);
+    notes.junk++; return null;
+  }).filter(l => l !== null);
+  // Section labels: a label line becomes a blank line (one gap between sections); a label in front
+  // of chords goes, the chords keep their columns (or move left when no lyric is under them).
+  lines = lines.map((l, i) => {
+    if (crdLabelLine(l) && !isForcedChordLine(l)) { notes.labels++; return ''; }
+    const p = crdLabelPrefix(l);
+    if (p == null) return l;
+    notes.labels++;
+    const n = lines[i + 1], lyric = n !== undefined && n.trim() && !crdIsChord(n);
+    return lyric ? ' '.repeat(p) + l.slice(p) : l.slice(p);
+  });
+  // A: double-spaced copies (a blank line after most lines): single blanks go, longer gaps stay one.
+  const nb = lines.map((l, i) => i).filter(i => lines[i].trim() && i < lines.length - 1);
+  if (nb.length >= 4 && nb.filter(i => !lines[i + 1].trim()).length / nb.length >= 0.75) {
+    const out = [];
+    for (let i = 0; i < lines.length; i++) {
+      if (lines[i].trim()) { out.push(lines[i]); continue; }
+      let e = i; while (e + 1 < lines.length && !lines[e + 1].trim()) e++;
+      if (e > i) out.push('');
+      i = e;
+    }
+    lines = out; notes.spacing = true;
+  }
+  // One blank line at most, none at the start or end.
+  lines = lines.filter((l, i) => l.trim() || (i > 0 && lines[i - 1].trim()));
+  while (lines.length && !lines[0].trim()) lines.shift();
+  while (lines.length && !lines[lines.length - 1].trim()) lines.pop();
+  // B: a blank line between a chord line and its lyric.
+  const nB = lines.length;
+  lines = lines.filter((l, i) => !(!l.trim() && i > 0 && crdIsChord(lines[i - 1]) && lines[i + 1] !== undefined &&
+    lines[i + 1].trim() && !crdIsChord(lines[i + 1]) && !crdLabelLine(lines[i + 1])));
+  if (lines.length !== nB) notes.spacing = true;
+  // D: an indent every line shares.
+  const ind = Math.min(...lines.filter(l => l.trim()).map(crdLead));
+  if (ind > 0 && ind !== Infinity) { lines = lines.map(l => l.slice(ind)); notes.spacing = true; }
+  // Never E#, Fb, Cb or B#.
+  lines = lines.map(l => { const [x, n] = crdRespellLine(l); notes.spell += n; return n ? x.replace(/\s+$/, '') : x; });
+  // G: gaps blank in both lines of a pair shrink to 2 columns.
+  for (const [i, j] of crdPairs(lines)) {
+    const r = crdSqueeze(lines[i], j < 0 ? null : lines[j]);
+    if (r) { lines[i] = r[0]; if (j >= 0) lines[j] = r[1]; notes.spacing = true; }
+  }
+  return { text: lines.join('\n'), notes, capo };
+}
+function crdFixSummary(notes) {
+  const p = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+  return [notes.labels ? 'removed ' + p(notes.labels, 'label') : '', notes.junk ? 'removed ' + p(notes.junk, 'header line') : '',
+    notes.spell ? 'respelled ' + p(notes.spell, 'chord') : '', notes.spacing ? 'tidied spacing' : ''].filter(Boolean).join(', ');
+}
+// Chord roots (pitch index) in sheet order, from chord lines and inline [chords].
+function crdChordRoots(text) {
+  const out = [];
+  for (const l of normalizeChordSpacing(text).split('\n')) {
+    if (isChordLine(l)) {
+      l.replace(CHORD_PRAGMA_RE, ' ').split(/\s+/).forEach(t => { const { core } = tokenParts(t); if (CHORD_RE.test(core)) out.push(noteIndex(core.match(/^[A-G][#b]?/)[0])); });
+    } else l.replace(/\[([^\]]+)\]/g, (w, raw) => { const t = raw.trim(); if (CHORD_RE.test(t) && !SECTION_RE.test(t)) out.push(noteIndex(t.match(/^[A-G][#b]?/)[0])); return w; });
+  }
+  return out;
+}
+function crdWordsLine(line) {
+  if (!line.trim() || crdIsChord(line) || /\[/.test(line)) return false;
+  const toks = line.trim().split(/\s+/);
+  const n = toks.filter(t => CHORD_RE.test(tokenParts(t).core)).length;
+  return toks.length >= 2 && n >= 2 && n / toks.length >= 0.5;
+}
+// Flags: {type: empty|nochords|key|tab|words|wide, line (0-based), msg, fix (has a one-tap fix)}.
+function crdReviewFlags(text, key) {
+  const t = String(text || '');
+  if (!t.trim()) return [{ type: 'empty', line: 0, msg: 'Empty sheet', fix: false }];
+  const lines = t.split('\n'), flags = [];
+  const roots = crdChordRoots(t);
+  if (!roots.length) flags.push({ type: 'nochords', line: 0, msg: 'No chords found', fix: false });
+  for (let i = 0; i < lines.length; i++) {
+    if (!CRD_TAB_RE.test(lines[i])) continue;
+    let e = i; while (e + 1 < lines.length && CRD_TAB_RE.test(lines[e + 1])) e++;
+    flags.push({ type: 'tab', line: i, end: e, msg: `Tab block (${e - i + 1} line${e > i ? 's' : ''})`, fix: true });
+    i = e;
+  }
+  lines.forEach((l, i) => { if (crdWordsLine(l) && !CRD_TAB_RE.test(l)) flags.push({ type: 'words', line: i, msg: `Chords with words, shown as lyrics: “${l.trim().slice(0, 40)}”`, fix: true }); });
+  for (const [i, j] of crdPairs(lines)) {
+    const w = Math.max(lines[i].length, j < 0 ? 0 : lines[j].length);
+    if (w > CRD_WIDE) flags.push({ type: 'wide', line: i, msg: `${w} characters wide, shrinks on screen: “${(j < 0 ? lines[i] : lines[j]).trim().slice(0, 30)}…”`, fix: true });
+  }
+  const k = parseKeyName(key);
+  if (k && roots.length) {
+    const rel = k.qual ? (k.idx + 3) % 12 : (k.idx + 9) % 12, ok = r => r === k.idx || r === rel;
+    const cnt = {}; roots.forEach(r => { cnt[r] = (cnt[r] || 0) + 1; });
+    const most = +Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a])[0];
+    if (!ok(roots[0]) && !ok(roots[roots.length - 1]) && !ok(most))
+      flags.push({ type: 'key', line: 0, msg: `May not be in ${String(key).trim()}: starts on ${NOTE_CANON[roots[0]]}, ends on ${NOTE_CANON[roots[roots.length - 1]]}, mostly ${NOTE_CANON[most]}`, fix: false });
+  }
+  return flags.sort((a, b) => a.line - b.line);
+}
+// Splits a wide pair at a space in the lyric near the middle, where no chord crosses the cut.
+function crdSplitPair(c, l) {
+  const W = Math.max(c.length, l == null ? 0 : l.length), body = l == null ? c : l;
+  const forced = isForcedChordLine(c);
+  let best = -1;
+  for (let k = 1; k < W - 1; k++) {
+    if (body[k] !== ' ' || (c[k] !== undefined && c[k] !== ' ')) continue;
+    if (l == null && c[k - 1] === ' ') continue;
+    const left = body.slice(0, k).replace(/^\s*!/, '').trim(), right = body.slice(k + 1).trim();
+    if (!left || !right) continue;
+    if (best < 0 || Math.abs(k - W / 2) < Math.abs(best - W / 2)) best = k;
+  }
+  if (best < 0) return null;
+  let c1 = c.slice(0, best).replace(/\s+$/, ''), c2 = c.slice(best + 1);
+  if (l == null) {
+    c2 = c2.replace(/^\s+/, '');
+    if (forced) c2 = '!' + c2;
+    return [c1, c2];
+  }
+  let l1 = l.slice(0, best).replace(/\s+$/, ''), l2 = l.slice(best + 1);
+  const lead = Math.min(c2.trim() ? crdLead(c2) : Infinity, crdLead(l2));
+  c2 = c2.slice(lead).replace(/\s+$/, ''); l2 = l2.slice(lead).replace(/\s+$/, '');
+  if (forced && c2.trim()) { if (c2[0] === ' ') c2 = '!' + c2.slice(1); else { c2 = '!' + c2; l2 = ' ' + l2; } }
+  const out = [];
+  if (c1.replace(/^\s*!/, '').trim()) out.push(c1);
+  out.push(l1);
+  if (c2.trim()) out.push(c2);
+  out.push(l2);
+  return out;
+}
+// Applies one flag's fix; returns the new text (the same text when it can't).
+function crdFixFlag(text, f) {
+  const lines = String(text).split('\n');
+  if (f.type === 'tab') {
+    lines.splice(f.line, f.end - f.line + 1);
+    return lines.filter((l, i) => l.trim() || (i > 0 && lines[i - 1].trim())).join('\n').replace(/^\n+|\n+$/g, '');
+  }
+  if (f.type === 'words') {
+    const l = lines[f.line], n = lines[f.line + 1];
+    if (l[0] === ' ') lines[f.line] = '!' + l.slice(1);
+    else { lines[f.line] = '!' + l; if (n !== undefined && n.trim() && !crdIsChord(n)) lines[f.line + 1] = ' ' + n; }
+    return lines.join('\n');
+  }
+  if (f.type === 'wide') {
+    const p = crdPairs(lines).find(([i]) => i === f.line);
+    if (!p) return text;
+    const r = crdSplitPair(lines[p[0]], p[1] < 0 ? null : lines[p[1]]);
+    if (!r) return text;
+    lines.splice(p[0], p[1] < 0 ? 1 : 2, ...r);
+    return lines.join('\n');
+  }
+  return text;
+}
+// Every fixable flag, again and again until none is left (a split may still be wide).
+function crdFixAllFlags(text, key) {
+  for (let n = 0; n < 300; n++) {
+    const next = crdReviewFlags(text, key).filter(f => f.fix).map(f => crdFixFlag(text, f)).find(t => t !== text);
+    if (next === undefined) break;
+    text = next;
+  }
+  return text;
+}
+// Scroll speed guess: a speed level L scrolls the whole sheet in 3150 / L seconds
+// (CRD_AUTO_FULL_SECS_AT_15 × 15), so only the song's length is guessed — lyric lines (and lone
+// chord lines at half a line per chord, as bars), with x2/x3 repeats counted out, times seconds per
+// line (learned from songs with a speed of their own, crdSpeedCalib).
+function crdSongUnits(text) {
+  const lines = String(text || '').split('\n');
+  const rep = l => { const m = l.match(/(?:^|[\s(])(?:[x×](\d)|(\d)[x×])(?=$|[\s)])/i); return m ? +(m[1] || m[2]) : 1; };
+  let u = 0;
+  for (let i = 0; i < lines.length; i++) {
+    const l = lines[i];
+    if (!l.trim() || crdLabelLine(l) || CRD_TAB_RE.test(l)) continue;
+    if (crdIsChord(l)) {
+      const n = lines[i + 1];
+      if (n !== undefined && n.trim() && !crdIsChord(n) && !crdLabelLine(n)) { u += Math.max(rep(l), rep(n)); i++; continue; }
+      const chords = l.replace(CHORD_PRAGMA_RE, ' ').trim().split(/\s+/).filter(t => CHORD_RE.test(tokenParts(t).core)).length;
+      u += Math.max(0.5, chords / 2) * rep(l);
+    } else u += rep(l);
+  }
+  return u;
+}
+const CRD_SECS_PER_LINE = 4;
+function crdSpeedCalib(songs) {
+  const k = (songs || []).filter(s => s.crd && typeof s.autoSpeed === 'number' && s.autoSpeed !== CRD_AUTO_SPEED_DEFAULT)
+    .map(s => ({ u: crdSongUnits(s.crd), sp: s.autoSpeed })).filter(x => x.u >= 4)
+    .map(x => (CRD_AUTO_FULL_SECS_AT_15 * 15 / x.sp) / x.u).sort((a, b) => a - b);
+  return k.length >= 5 ? k[k.length >> 1] : CRD_SECS_PER_LINE;
+}
+function crdGuessSpeed(text, secsPerLine) {
+  const u = crdSongUnits(text);
+  if (u < 4) return null;
+  const lvl = CRD_AUTO_FULL_SECS_AT_15 * 15 / (u * (secsPerLine || CRD_SECS_PER_LINE));
+  return Math.min(CRD_AUTO_SPEED_MAX, Math.max(CRD_AUTO_SPEED_MIN, Math.round(lvl / CRD_AUTO_SPEED_STEP) * CRD_AUTO_SPEED_STEP));
+}
+
 // A chord line and the lyric line right under it are one .crd-pair (a lone chord line is a pair of
 // one): it never wraps, so the chords stay over their words, and crdFitPairs shrinks a pair that's
 // wider than the screen until it fits (Andrea, 2026-11-30: a chord line never goes over two lines).
@@ -4761,6 +5138,45 @@ function crdEditorKeyEdited(value) {
   crdEditorKey = value;
   const el = document.getElementById('crd-editor-play');
   if (el) el.textContent = crdEditorPlayText();
+}
+
+// 🔍 Review in the full editor: the safe fixes as one line, each flag with its one-tap fix, the
+// guessed scroll speed. Works on the text as written (original key); nothing is transposed.
+let crdReviewFlagsNow = [];
+const CRD_FIX_LABEL = { tab: 'Remove', words: 'Add !', wide: 'Split' };
+const CRD_FLAG_ICON = { empty: '⚠', nochords: '⚠', key: '🔑', tab: '🎼', words: '❗', wide: '↔' };
+function crdEditorSong() {
+  const t = crdEditorTargetId, id = t === 'ie-crd' ? inlineEditId : t === 'sl-ie-crd' ? slEditSongId : null;
+  return id ? db.songs.find(s => s.id === id) : null;
+}
+function crdReviewOpen() { openModal('crd-review-modal'); renderCrdReview(); }
+function crdReviewSet(t) {
+  document.getElementById('crd-editor-textarea').value = t;
+  if (crdEditorPreviewing) setCrdEditorPreviewing(true);
+  renderCrdReview();
+}
+function renderCrdReview() {
+  const text = document.getElementById('crd-editor-textarea').value, key = crdEditorSheetKey();
+  const auto = crdAutoFix(text), sum = auto.text !== text ? (crdFixSummary(auto.notes) || 'tidied spacing') : '';
+  const flags = crdReviewFlagsNow = crdReviewFlags(text, key);
+  const s = crdEditorSong(), guess = crdGuessSpeed(text, crdSpeedCalib(db.songs)), now = s ? (s.autoSpeed ?? CRD_AUTO_SPEED_DEFAULT) : null;
+  const whole = f => f.type === 'empty' || f.type === 'nochords' || f.type === 'key';
+  document.getElementById('crd-review-body').innerHTML =
+    `<div class="rv-row"><span>🧹 ${sum ? esc(sum[0].toUpperCase() + sum.slice(1)) : 'Nothing to tidy'}</span>${sum ? '<button class="btn btn-secondary btn-sm" onclick="crdReviewAuto()">Fix</button>' : ''}</div>` +
+    flags.map((f, i) => `<div class="rv-row"><span>${CRD_FLAG_ICON[f.type] || '•'} ${whole(f) ? '' : `Line ${f.line + 1}: `}${esc(f.msg)}</span>${f.fix ? `<button class="btn btn-secondary btn-sm" onclick="crdReviewFix(${i})">${CRD_FIX_LABEL[f.type]}</button>` : ''}</div>`).join('') +
+    (guess ? `<div class="rv-row"><span>⏩ Guessed scroll speed ${guess}${s ? ` (now ${now})` : ' (save the song first to use it)'}</span>${s && guess !== now ? `<button class="btn btn-secondary btn-sm" onclick="crdReviewUseSpeed(${guess})">Use</button>` : ''}</div>` : '');
+  document.getElementById('crd-review-all').disabled = !sum && !flags.some(f => f.fix);
+}
+function crdReviewAuto() {
+  const r = crdAutoFix(document.getElementById('crd-editor-textarea').value);
+  if (r.capo && r.capo !== '0' && !String(crdEditorCapo).trim()) { crdEditorCapo = r.capo; renderCrdEditorMeta(); }
+  crdReviewSet(r.text);
+}
+function crdReviewFix(i) { const f = crdReviewFlagsNow[i]; if (f) crdReviewSet(crdFixFlag(document.getElementById('crd-editor-textarea').value, f)); }
+function crdReviewFixAll() { crdReviewAuto(); crdReviewSet(crdFixAllFlags(document.getElementById('crd-editor-textarea').value, crdEditorSheetKey())); }
+function crdReviewUseSpeed(v) {
+  const s = crdEditorSong(); if (!s) return;
+  s.autoSpeed = v; save(); renderCrdReview(); toast(`Scroll speed ${v} for "${s.title}" (your own; goes out with ⬆ Push)`);
 }
 
 // Scroll distance per key press — the larger of "most of the visible pane" (like Page Down) or
@@ -7223,7 +7639,7 @@ async function doPull(cfg) {
 // ─────────────────────────────────────────
 // App build stamp (Italian time), shown at the bottom of the header ⋯ menu so a reload can be
 // checked against the latest deploy. Bump it in every commit that changes the app.
-const APP_BUILD = '2026-12-02 00:05';
+const APP_BUILD = '2026-12-03 23:20';
 document.getElementById('app-build').textContent = 'Build ' + APP_BUILD;
 
 const UG_TYPES = ['ukulele-chords','bass-tabs','drum-tabs','power-tab','chords','tabs','tab','official','pro'];
@@ -7368,9 +7784,14 @@ function pasteCrdInto(id) {
     }
     if (link) { toast('That\u2019s a UG link \u2014 copy the chords in the UG app, then Paste'); return; }
     if (el.value.trim() && !confirm('Replace the current chord sheet with the pasted one?')) return;
-    el.value = tidyPastedChords(t);
+    // The reviewer's safe fixes run on every paste (labels, UG header lines, spelling, spacing).
+    const r = crdAutoFix(tidyPastedChords(t)), sum = crdFixSummary(r.notes);
+    el.value = r.text;
     el.dispatchEvent(new Event('input', { bubbles: true }));
-    toast('Chords pasted');
+    const capoEl = document.getElementById(id.replace(/crd$/, 'capo'));
+    const capo = r.capo && capoEl && !capoEl.value.trim() && r.capo !== '0';
+    if (capo) { capoEl.value = r.capo; capoEl.dispatchEvent(new Event('input', { bubbles: true })); }
+    toast('Chords pasted' + (sum || capo ? ' \u2014 ' + [sum, capo ? 'capo ' + r.capo + ' from the sheet' : ''].filter(Boolean).join(', ') : ''), sum ? 4000 : undefined);
   }, fail);
 }
 
