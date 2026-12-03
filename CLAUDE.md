@@ -58,6 +58,7 @@ Repertoire is a single-page web app for managing a musical repertoire. It runs o
 |------|-------------|
 | `index.html` | Entire app — HTML, CSS, JavaScript in one file |
 | `request.html` | Public audience song-request page (phone), opened from the Live tab's QR code — standalone, shares no code with `index.html`; shows past gigs while nothing is published |
+| `crate/index.html` | **Crate**, a separate MusicBrainz browser and collection catalog (Andrea, 2026-12-03, a trial hosted here) at `…/Repertoire/crate/`. Standalone: shares no code or data with the app, calls the public MusicBrainz API and Cover Art Archive from the browser, keeps its collection in `localStorage` keys `crate.*` (no clash with `rep_*`). Not covered by the tests |
 | `r/index.html` | Short audience link (`r/?<project>[/<profile>]`), redirects to `request.html`; static title/og:title "Two of Us" (its default profile) |
 | `r/<profile>/index.html` | Per-profile audience link (`r/two_of_us/`, `r/loose_ends/`; `?<project>` optional, default `two-of-us-live`), redirects to `request.html`; static `<title>`/`og:title` = the band name, so WhatsApp/iMessage link previews show it |
 | `dev/index.html`, `dev/request.html` | Copies of the `dev` branch's `index.html` and `request.html` (the next version), so they can be tested on the iPad at `…/Repertoire/dev/`. Own `_next` storage keys, data on `data-next` (deleted after v3.0.0: recreate it from `data` before testing), personal branches `user-next/<login>`, Live on `gigs/<profile>_next`. Refreshed from `dev`; not edited here |
