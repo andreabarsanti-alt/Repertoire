@@ -2613,7 +2613,7 @@ function resetSongForm() {
   document.getElementById('f-harp').value   = '';
   document.getElementById('f-crd').value    = '';
   delete document.getElementById('f-crd').dataset.key;
-  document.getElementById('f-tryout').checked = true;
+  document.getElementById('f-tryout').checked = false;
   document.getElementById('f-lyrics').checked = false;
   document.getElementById('f-mine').checked = !iAmLead();   // a mate's new song starts in My songs
 }
@@ -7694,7 +7694,7 @@ async function doPull(cfg) {
 // ─────────────────────────────────────────
 // App build stamp (Italian time), shown at the bottom of the header ⋯ menu so a reload can be
 // checked against the latest deploy. Bump it in every commit that changes the app.
-const APP_BUILD = '2026-12-04 20:10';
+const APP_BUILD = '2026-12-04 20:15';
 document.getElementById('app-build').textContent = 'Build ' + APP_BUILD;
 
 const UG_TYPES = ['ukulele-chords','bass-tabs','drum-tabs','power-tab','chords','tabs','tab','official','pro'];
@@ -7724,7 +7724,7 @@ function openUGImport(noFocus) {
   document.getElementById('ug-import-orig').value = '';
   document.getElementById('ug-import-play').textContent = '';
   document.getElementById('ug-import-capo').value = '';
-  document.getElementById('ug-import-tryout').checked = true;
+  document.getElementById('ug-import-tryout').checked = false;
   document.getElementById('ug-import-mine').checked = !iAmLead();
   document.getElementById('ug-import-btn').disabled = true;
   openModal('ug-import-modal');
