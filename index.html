@@ -7260,7 +7260,11 @@ function crdInKey(crd, crdKey, playKey) {
 }
 
 // songs.json + band + user file → the flat db the app works on.
-function composeDb(cat, band, user, mine) {
+// 👤 songs belong to the band they were made in (Andrea, 2026-12-04): each entry of mine_<login>.json
+// carries `band`; entries written before that have none and stay with Two of Us (Andrea's choice).
+const MINE_LEGACY_BAND = 'two_of_us';
+function mineBandOf(m) { return (m && m.band) || MINE_LEGACY_BAND; }
+function composeDb(cat, band, user, mine, bandId = PROFILE) {
   const catSongs = cat?.songs || {}, us = user?.songs || {};
   const d = {};
   for (const [k, v] of Object.entries(band || {})) if (!V2_BAND_SKIP.includes(k)) d[k] = v;
@@ -7285,6 +7289,7 @@ function composeDb(cat, band, user, mine) {
   // My songs (Phase 5): your own, from mine_<login>.json on your branch, marked mine. One the band
   // now has (a proposal accepted) is dropped; your capo, speed and Lyrics only carry over.
   for (const [id, m] of Object.entries(mine?.songs || {})) {
+    if (!m || mineBandOf(m) !== bandId) continue;   // another band's 👤 song
     const inBand = d.songs.find(x => x.id === id);
     if (m.ref) {   // the catalogue song itself, kept as yours (same id): its fields come from songs.json
       const c = catSongs[id]; if (!c) continue;   // deleted for good
@@ -7353,16 +7358,19 @@ function applyUserSettings(st) {
 // The flat db → the three files. cat/band/user are the latest copies from the repo (or null): the
 // catalogue keeps every song this band doesn't have (other bands' songs), a sheet whose text
 // didn't change is kept byte for byte with its crdKey, and members/user settings come from the repo.
-function decomposeDb(d, cat, band, user, login) {
+function decomposeDb(d, cat, band, user, login, minePrev, bandId = PROFILE) {
   const catOut = { rev: (cat?.rev || 0) + 1, songs: { ...(cat?.songs || {}) } };
   for (const [id, c] of Object.entries(catOut.songs)) if (c && 'ugLink' in c) { const { ugLink, ...rest } = c; catOut.songs[id] = rest; }   // UG links aren't kept
   const bandOut = { tuneUp: !!d.tuneUp, songs: {}, members: band?.members || { [login]: 'lead' }, rev: (band?.rev || 0) + 1 };
   if (band?.name) bandOut.name = band.name;   // the band's name is the Admin tab's, never the device's
   const userOut = { songs: {}, settings: collectUserSettings(), setlists: [], tuneUp: !!d.tuneUp };
-  const mineOut = { songs: {} };
+  // Other bands' 👤 songs are kept as they are; this band's are rewritten from the device.
+  const mineOut = { songs: {} }, otherMine = new Set();
+  for (const [id, m] of Object.entries(minePrev?.songs || {})) if (m && mineBandOf(m) !== bandId) { mineOut.songs[id] = m; otherMine.add(id); }
   for (const s of d.songs || []) {
-    if (s.mine && !s.ref) { mineOut.songs[s.id] = mineEntry(s, d.tuneUp); continue; }
-    if (s.ref) mineOut.songs[s.id] = mineRefEntry(s);   // yours, same id: your key/capo in the mine file, no band entry (Move takes it out of the band)
+    if (s.mine && otherMine.has(s.id)) continue;   // another band's (a device not pulled since): leave it there
+    if (s.mine && !s.ref) { mineOut.songs[s.id] = { ...mineEntry(s, d.tuneUp), band: bandId }; continue; }
+    if (s.ref) mineOut.songs[s.id] = { ...mineRefEntry(s), band: bandId };   // yours, same id: your key/capo in the mine file, no band entry (Move takes it out of the band)
     const prev = cat?.songs?.[s.id];
     const play = playKeyFor(s, d.tuneUp);
     const orig = (s.origKey || '').trim();
@@ -7581,7 +7589,7 @@ async function doPush(cfg) {
     const lead = (band.json?.members?.[dataLogin(cfg)] === 'lead' || isAdmin()) && !fbCaps;
     let catIn = cat.json;
     if (lead) { catIn = JSON.parse(JSON.stringify(cat.json || { songs: {} })); await sharePickUp(cfg, catIn); }
-    const out = decomposeDb(db, catIn, band.json, user.json || user.from, dataLogin(cfg));
+    const out = decomposeDb(db, catIn, band.json, user.json || user.from, dataLogin(cfg), mine.json || mine.from);
     // rev only moves when something else in the file changed.
     const files = [[SONGS_FILE, out.cat, cat, cfg, true], [BAND_FILE, out.band, band, cfg, true], [userPath, out.user, user, ucfg, false]];
     if (mine.json || mine.from || Object.keys(out.mine.songs).length) files.push([minePath, out.mine, mine, ucfg, false]);
@@ -7736,7 +7744,7 @@ async function doPull(cfg) {
 // ─────────────────────────────────────────
 // App build stamp (Italian time), shown at the bottom of the header ⋯ menu so a reload can be
 // checked against the latest deploy. Bump it in every commit that changes the app.
-const APP_BUILD = '2026-12-05 01:30';
+const APP_BUILD = '2026-12-05 01:35';
 document.getElementById('app-build').textContent = 'Build ' + APP_BUILD;
 
 const UG_TYPES = ['ukulele-chords','bass-tabs','drum-tabs','power-tab','chords','tabs','tab','official','pro'];

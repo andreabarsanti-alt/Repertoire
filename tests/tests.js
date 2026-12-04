@@ -14,6 +14,21 @@ const clone = x => JSON.parse(JSON.stringify(x));
 const BAD = /(^|[^A-Za-z])(E#|Fb|Cb|B#)(?![A-Za-z#b])/;
 
 const TESTS = {
+  'My songs stay with their band'(app, eq) {
+    if (!app.mineBandOf) return;   // a build from before 👤 songs were kept per band
+    const f = fixture(), e = { title: 'X', origKey: 'D', crd: 'D', crdKey: 'D', key: 'D' };
+    const mine = { songs: { old: { ...e }, tou: { ...e, band: 'two_of_us' }, le: { ...e, band: 'loose_ends' } } };
+    const ids = d => d.songs.filter(s => s.mine).map(s => s.id).sort().join(',');
+    const dT = app.composeDb(clone(f.cat), clone(f.band), clone(f.user), clone(mine), 'two_of_us');
+    const dL = app.composeDb(clone(f.cat), clone(f.band), clone(f.user), clone(mine), 'loose_ends');
+    eq(ids(dT), 'old,tou', 'Two of Us: its own and the older ones');
+    eq(ids(dL), 'le', 'Loose Ends: only its own');
+    const out = app.decomposeDb(dL, clone(f.cat), clone(f.band), clone(f.user), 'me', clone(mine), 'loose_ends');
+    eq(Object.keys(out.mine.songs).sort().join(','), 'le,old,tou', 'other bands kept');
+    eq(out.mine.songs.le.band, 'loose_ends', 'stamped'); eq(out.mine.songs.old.band, undefined, 'older entry untouched');
+    const out2 = app.decomposeDb(dT, clone(f.cat), clone(f.band), clone(f.user), 'me', clone(mine), 'loose_ends');
+    eq(out2.mine.songs.tou.band, 'two_of_us', 'a stale device never claims another band\'s song');
+  },
   'compose → decompose keeps the catalogue byte for byte'(app, eq) {
     const f = fixture(), d = app.composeDb(clone(f.cat), clone(f.band), clone(f.user), null);
     const out = app.decomposeDb(d, clone(f.cat), clone(f.band), clone(f.user), 'me');
@@ -100,7 +115,7 @@ const TESTS = {
     eq(app.db.songs.filter(x => x.id === 'a1').length, 1, 'one song, same id');
     const out = app.decomposeDb(app.db, clone(f.cat), clone(f.band), clone(f.user), 'me');
     eq(out.band.songs.a1, undefined, 'out of the band');
-    eq(JSON.stringify(out.mine.songs.a1), JSON.stringify({ ref: true, key: 'G', harp: 'C', capo: '2', autoSpeed: 50 }), 'mine file: a reference with your fields');
+    eq(JSON.stringify(out.mine.songs.a1), JSON.stringify({ ref: true, key: 'G', harp: 'C', capo: '2', autoSpeed: 50, ...(app.mineBandOf ? { band: 'two_of_us' } : {}) }), 'mine file: a reference with your fields');
     eq(out.cat.songs.a1.crd, f.cat.songs.a1.crd, 'catalogue untouched');
     eq(Object.keys(out.cat.songs).length, 3, 'no new song');
     const d2 = app.composeDb(out.cat, out.band, out.user, out.mine);
