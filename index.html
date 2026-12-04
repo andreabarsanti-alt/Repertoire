@@ -200,7 +200,13 @@ nav { display: flex; gap: 3px; flex: 1; }
 }
 .close-x:hover { background: var(--surface2); color: var(--text); }
 /* ── KEY / CAPO / HARP BADGES ── */
-.kch-wrap { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 4px; }
+.kch-wrap { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 4px; align-items: center; }
+/* ✓ Ready songs: light green title in the pickers, dark green row in the Songs table */
+.song-ready, .song-ready a { color: #9fe3a6; }
+tr.song-ready-row td, tr.song-ready-row:nth-child(even) td { background: #1d4a2c; color: #fff; }
+tr.song-ready-row td a, tr.song-ready-row td strong { color: #fff; }
+tr.song-ready-row:hover td { background: #235a35 !important; }
+.ie-lyr { display: flex; align-items: center; gap: 4px; white-space: nowrap; font-size: .8rem; color: var(--text-dim); padding-bottom: 6px; }
 .kch {
   display: inline-block; padding: 0.18em 0.64em; border-radius: 4px;
   font-size: 0.68rem; font-weight: 500; font-family: var(--fm);
@@ -1171,6 +1177,7 @@ select.fi { cursor: pointer; }
         <option value="band">Band only</option>
         <option value="mine">👤 Mine only</option>
       </select>
+      <button class="btn btn-secondary btn-sm" id="songs-checks-btn" onclick="toggleSongsChecks()" title="Show or hide the Harp and Lyrics only checkboxes on each song">Harp 🎤</button>
       <button class="btn btn-secondary btn-sm" id="songs-likes-btn" onclick="toggleSongsLikes()" title="Show or hide every song's audience likes and requests, added up over all past gigs and tonight">❤ 🙋</button>
     </div>
     <button class="btn btn-secondary btn-sm" id="songs-prop-btn" onclick="openProposalsModal()" style="display:none" title="Song proposals from bandmates (leads review them here)">📥 Proposals</button>
@@ -1377,8 +1384,8 @@ select.fi { cursor: pointer; }
       <div class="fg"><label title="The key the song was originally recorded in. The chord sheet is saved in this key">Original key</label><input class="fi" id="f-orig" type="text" placeholder="A" onchange="formOrigChanged('f-')"></div>
       <div class="fg"><label title="The band key: the key this band plays the song in (the sounding key). The capo and the half-step tuning give the shapes you play">Band key</label><input class="fi" id="f-key" type="text" placeholder="G" oninput="formPlayHint('f-')"></div>
       <div class="fg"><label id="lbl-f-capo">Capo</label><input class="fi" id="f-capo" type="text" placeholder="2" oninput="formPlayHint('f-')"></div>
-      <div class="fg"><label>Harp</label><input class="fi" id="f-harp" type="text" placeholder="C"></div>
-      <div class="fg f-checks" style="grid-column: span 2">
+      <div class="fg f-checks" style="grid-column: span 3">
+        <label title="Harp: its key is the band key, or the relative major for a minor key"><input type="checkbox" id="f-harp"> Harp</label>
         <label title="Ready to play: the audience can request it in Live on top of the setlist; filter by it in the Songs tab"><input type="checkbox" id="f-tryout"> <span class="tryout-icon">✓</span> Ready</label>
         <label title="The chord reader hides the chords (the sheet itself is kept)"><input type="checkbox" id="f-lyrics"> <span class="lyrics-icon">🎤</span> Lyrics</label>
         <label title="In My songs: only you see it; propose it to the band later"><input type="checkbox" id="f-mine"> 👤 Mine</label>
@@ -1920,6 +1927,13 @@ let sortCol = 'title', sortDir = 'asc';
 let songsCrdFilter   = 'all'; // 'all' | 'with' | 'without' — Songs tab toolbar filter on whether s.crd is set
 // ❤ Likes column on the Songs tab (Andrea, 2026-11-28): device-local, hidden by default. A pure
 // show/hide — it never changes or clears any like.
+const SONGS_CHECKS_KEY = 'rep_songs_checks';   // device-local: show the Harp / Lyrics only checkboxes on Songs rows
+let songsShowChecks = (() => { try { return localStorage.getItem(SONGS_CHECKS_KEY) === '1'; } catch { return false; } })();
+function toggleSongsChecks() {
+  songsShowChecks = !songsShowChecks;
+  try { localStorage.setItem(SONGS_CHECKS_KEY, songsShowChecks ? '1' : '0'); } catch {}
+  renderSongs();
+}
 const SONGS_LIKES_KEY = 'rep_songs_likes';
 let songsShowLikes = (() => { try { return localStorage.getItem(SONGS_LIKES_KEY) === '1'; } catch { return false; } })();
 let songsOwnerFilter = 'all'; // 'all' | 'band' | 'mine' — 👤 My songs (s.mine) or the band's
@@ -2285,13 +2299,22 @@ window.addEventListener('resize', () => {
 // ─────────────────────────────────────────
 // KEY / CAPO / HARP BADGES
 // ─────────────────────────────────────────
-function kchBadges(s) {
+// Harp (Andrea, 2026-12-04): a checkbox; the harp key is the band key, or its relative major
+// for a minor key. s.harp keeps a non-empty string (that key) while ticked.
+const HARP_NAMES = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
+function harpKeyFor(s) {
+  const k = parseKeyName(s.key);
+  if (!k) return (s.harp && s.harp !== '1') ? String(s.harp) : '';
+  return HARP_NAMES[((k.idx + (k.qual ? 3 : 0)) % 12 + 12) % 12];
+}
+function harpLabel(s) { const k = harpKeyFor(s); return k ? `Harp ${k}` : 'Harp'; }
+function harpValue(on, key, old) { return on ? (old || harpKeyFor({ key }) || '1') : ''; }
+function kchBadges(s, { noLyrics = false } = {}) {
   const parts = [];
   if (s.key)  parts.push(`<span class="kch">${esc(s.key)}</span>`);
   if (s.capo) parts.push(`<span class="kch">${esc(capoText(s.capo))}</span>`);
-  if (s.harp) parts.push(`<span class="kch harp">Harp ${esc(s.harp)}</span>`);
-  if (s.tryOut) parts.push(`<span class="kch tryout">Not ready</span>`);
-  if (s.lyricsOnly) parts.push(`<span class="kch lyrics">🎤 Lyrics only</span>`);
+  if (s.harp) parts.push(`<span class="kch harp">${esc(harpLabel(s))}</span>`);
+  if (s.lyricsOnly && !noLyrics) parts.push(`<span class="kch lyrics" title="Lyrics only">🎤</span>`);
   if (s.mine) parts.push(`<span class="kch mine" title="My songs: only you see it">👤 Mine</span>`);
   if (s.propose) parts.push(`<span class="kch prop" title="Proposed to the band with your next ⬆ Push">📤 Proposed</span>`);
   { const src = mineSource(s);
@@ -2460,6 +2483,8 @@ function renderSongs() {
   const likeTot = songsShowLikes ? songLikeTotals() : {};
   const reqTot = songsShowLikes ? songReqTotals() : {};
   if (songsShowLikes) songsLikesEnsure(false);
+  document.getElementById('songs-checks-btn')?.classList.toggle('btn-primary', songsShowChecks);
+  document.getElementById('songs-checks-btn')?.classList.toggle('btn-secondary', !songsShowChecks);
   document.getElementById('songs-likes-btn')?.classList.toggle('btn-primary', songsShowLikes);
   document.getElementById('songs-likes-btn')?.classList.toggle('btn-secondary', !songsShowLikes);
   { const b = document.getElementById('songs-tally-clear'); if (b) b.style.display = songsShowLikes ? '' : 'none'; }
@@ -2505,10 +2530,15 @@ function songDisplayRow(s, likes, reqs) {
                  .map(t => `<span class="tag-chip">${esc(t)}</span>`).join('');
   const badges = kchBadges(s);
   const titleEl = songTitleLink(s, { cls: 'tbl-title', wrap: 'strong' });
-  return `<tr style="cursor:pointer" onclick="handleRowClick(event,${jsq(s.id)})">
+  // Harp / Lyrics only checkboxes: shown with the Songs toolbar's "Harp 🎤" toggle (songsShowChecks)
+  const checks = songsShowChecks ? `<label class="row-tryout" title="Harp (key from the band key)" onclick="event.stopPropagation()">
+        <input type="checkbox" ${s.harp ? 'checked' : ''} onchange="toggleSongHarp(${jsq(s.id)})"> <span class="lyrics-icon">Harp</span></label>
+      <label class="row-tryout" title="🎤 Lyrics only: the chord reader shows the words without chords" onclick="event.stopPropagation()">
+        <input type="checkbox" ${s.lyricsOnly ? 'checked' : ''} onchange="toggleSongLyricsOnly(${jsq(s.id)})"> <span class="lyrics-icon">🎤</span></label>` : '';
+  return `<tr class="${s.tryOut ? '' : 'song-ready-row'}" style="cursor:pointer" onclick="handleRowClick(event,${jsq(s.id)})">
     <td>
       ${titleEl}
-      ${badges ? `<div class="kch-wrap">${badges}</div>` : ''}
+      ${badges || checks ? `<div class="kch-wrap">${badges}${checks}</div>` : ''}
     </td>
     <td>${tagChips}</td>
     ${songsShowLikes ? `<td>${likes ? `<span class="live-likes">❤ ${likes}</span>` : '<span style="color:var(--text-dim)">—</span>'}</td>
@@ -2516,9 +2546,6 @@ function songDisplayRow(s, likes, reqs) {
     <td><div class="row-actions">
       <label class="row-tryout" title="✓ Ready (the audience can request it in Live)" onclick="event.stopPropagation()">
         <input type="checkbox" ${s.tryOut ? '' : 'checked'} onchange="toggleSongTryOut(${jsq(s.id)})"> <span class="tryout-icon">✓</span>
-      </label>
-      <label class="row-tryout" title="🎤 Lyrics only" onclick="event.stopPropagation()">
-        <input type="checkbox" ${s.lyricsOnly ? 'checked' : ''} onchange="toggleSongLyricsOnly(${jsq(s.id)})"> <span class="lyrics-icon">🎤</span>
       </label>
       ${s.mine ? (iAmLead() ? `<button class="btn btn-secondary btn-sm" onclick="event.stopPropagation();mineToBand(${jsq(s.id)})" title="${mineSource(s) ? 'Put your version into the band\'s song (with your next ⬆ Push)' : 'Add this song of yours to the band (with your next ⬆ Push)'}">➜ Band</button>`
                             : `<button class="btn btn-secondary btn-sm" onclick="event.stopPropagation();mineProposeToggle(${jsq(s.id)})" title="${s.propose ? 'Withdraw the proposal' : mineSource(s) ? 'Propose your changes to the band\'s song (sent with your next ⬆ Push)' : 'Propose this song to the band (sent with your next ⬆ Push)'}">${s.propose ? '↩ Withdraw' : '📤 Propose'}</button>`)
@@ -2539,11 +2566,11 @@ function songEditRow(s) {
         <label class="ie-lbl">Band key<input class="inline-fi inline-sm" id="ie-key" value="${esc(s.key||'')}" placeholder="G" title="The band key: the key this band plays the song in (the sounding key). The capo and the half-step tuning give the shapes you play" oninput="formPlayHint('ie-')" ${k}></label>
         <label class="ie-lbl">${capoWord()}<input class="inline-fi inline-sm" id="ie-capo" value="${esc(s.capo||'')}" placeholder="0" oninput="formPlayHint('ie-')" ${k}></label>
         <span class="form-play-hint" id="ie-play">${esc(playHintText(s.key, s.capo))}</span>
-        <label class="ie-lbl ie-harp">Harp<input class="inline-fi inline-sm" id="ie-harp" value="${esc(s.harp||'')}" placeholder="C" ${k}></label>
+        <label class="ie-lyr ie-harp" title="Harp: its key is the band key, or the relative major for a minor key"><input type="checkbox" id="ie-harp" ${s.harp ? 'checked' : ''}> Harp</label>
+        <label class="ie-lyr" title="Lyrics only: the chord reader shows the words without chords"><input type="checkbox" id="ie-lyrics" ${s.lyricsOnly ? 'checked' : ''}> 🎤 Lyrics</label>
       </div>
       <div class="ie-checks">
         <label><input type="checkbox" id="ie-tryout" ${s.tryOut ? '' : 'checked'}> <span class="tryout-icon">✓</span> Ready</label>
-        <label><input type="checkbox" id="ie-lyrics" ${s.lyricsOnly ? 'checked' : ''}> <span class="lyrics-icon">🎤</span> Lyrics only</label>
       </div>
     </td>
     <td><input class="inline-fi" id="ie-tags" value="${esc(s.tags||'')}" placeholder="Tags" ${k}></td>
@@ -2584,7 +2611,7 @@ function saveInlineEdit(id) {
   if (!title) { toast('Title is required'); return; }
   s.title       = title;
   s.tags        = document.getElementById('ie-tags')?.value.trim()        || '';
-  s.harp        = document.getElementById('ie-harp')?.value.trim()        || '';
+  s.harp        = harpValue(!!document.getElementById('ie-harp')?.checked, s.key, s.harp);
   s.origKey     = document.getElementById('ie-orig')?.value.trim()        || '';
   saveBandKeyCapo(s, document.getElementById('ie-key')?.value, document.getElementById('ie-capo')?.value,
     document.getElementById('ie-crd')?.value || '', formSheetKey('ie-'));
@@ -2610,7 +2637,7 @@ function resetSongForm() {
   document.getElementById('f-orig').value   = '';
   document.getElementById('f-play').textContent = '';
   document.getElementById('f-capo').value   = '';
-  document.getElementById('f-harp').value   = '';
+  document.getElementById('f-harp').checked = false;
   document.getElementById('f-crd').value    = '';
   delete document.getElementById('f-crd').dataset.key;
   document.getElementById('f-tryout').checked = false;
@@ -2765,7 +2792,7 @@ function saveSong() {
     tags:        document.getElementById('f-tags').value.trim(),
     key:         document.getElementById('f-key').value.trim(),
     capo:        document.getElementById('f-capo').value.trim(),
-    harp:        document.getElementById('f-harp').value.trim(),
+    harp:        harpValue(document.getElementById('f-harp').checked, document.getElementById('f-key').value.trim()),
     origKey:     document.getElementById('f-orig').value.trim(),
     crd:    formSheetToPlay('f-'),
     tryOut: !document.getElementById('f-tryout').checked,
@@ -2782,6 +2809,12 @@ function toggleSongTryOut(id) {
   const s = db.songs.find(x => x.id === id);
   if (!s) return;
   s.tryOut = !s.tryOut;
+  save(); renderAll();
+}
+function toggleSongHarp(id) {
+  const s = db.songs.find(x => x.id === id);
+  if (!s) return;
+  s.harp = harpValue(!s.harp, s.key);
   save(); renderAll();
 }
 function toggleSongLyricsOnly(id) {
@@ -4807,7 +4840,7 @@ function renderCrdBody() {
     <input class="kch kch-edit kch-key" id="crd-tkey-input" type="text" placeholder="Playing key" autocomplete="off"
       value="${esc(crdEditTKey)}" oninput="crdMetaEdited('tkey', this.value)">
     <span class="kch" id="crd-capo-badge">${esc(capoBadgeText(computeCapo(crdEditKey, crdEditTKey)))}</span>
-    ${s.harp ? `<span class="kch harp">Harp ${esc(s.harp)}</span>` : ''}
+    ${s.harp ? `<span class="kch harp">${esc(harpLabel(s))}</span>` : ''}
   </div>`;
   crdUpdateStoreBtn();
   crdUpdateMiniCapo();
@@ -5880,11 +5913,11 @@ function slEditRow(s, i, nested) {
       <label class="ie-lbl">Band key<input class="inline-fi inline-sm" id="sl-ie-key" value="${esc(s.key||'')}" placeholder="G" title="The band key: the key this band plays the song in (the sounding key). The capo and the half-step tuning give the shapes you play" oninput="formPlayHint('sl-ie-')" ${k}></label>
       <label class="ie-lbl">${capoWord()}<input class="inline-fi inline-sm" id="sl-ie-capo" value="${esc(s.capo||'')}" placeholder="0" oninput="formPlayHint('sl-ie-')" ${k}></label>
       <span class="form-play-hint" id="sl-ie-play">${esc(playHintText(s.key, s.capo))}</span>
-      <label class="ie-lbl ie-harp">Harp<input class="inline-fi inline-sm" id="sl-ie-harp" value="${esc(s.harp||'')}" placeholder="C" ${k}></label>
+      <label class="ie-lyr ie-harp" title="Harp: its key is the band key, or the relative major for a minor key"><input type="checkbox" id="sl-ie-harp" ${s.harp ? 'checked' : ''}> Harp</label>
+        <label class="ie-lyr" title="Lyrics only: the chord reader shows the words without chords"><input type="checkbox" id="sl-ie-lyrics" ${s.lyricsOnly ? 'checked' : ''}> 🎤 Lyrics</label>
     </div>
     <div class="ie-checks">
       <label><input type="checkbox" id="sl-ie-tryout" ${s.tryOut ? '' : 'checked'}> <span class="tryout-icon">✓</span> Ready</label>
-      <label><input type="checkbox" id="sl-ie-lyrics" ${s.lyricsOnly ? 'checked' : ''}> <span class="lyrics-icon">🎤</span> Lyrics only</label>
     </div>
     <input class="inline-fi" id="sl-ie-tags" value="${esc(s.tags||'')}" placeholder="Tags" ${k}>
     <div>
@@ -5912,7 +5945,7 @@ function saveSlEdit(id) {
   if (!title) { toast('Title is required'); return; }
   s.title  = title;
   s.tags   = document.getElementById('sl-ie-tags')?.value.trim()  || '';
-  s.harp   = document.getElementById('sl-ie-harp')?.value.trim()  || '';
+  s.harp   = harpValue(!!document.getElementById('sl-ie-harp')?.checked, s.key, s.harp);
   s.origKey = document.getElementById('sl-ie-orig')?.value.trim() || '';
   saveBandKeyCapo(s, document.getElementById('sl-ie-key')?.value, document.getElementById('sl-ie-capo')?.value,
     document.getElementById('sl-ie-crd')?.value || '', formSheetKey('sl-ie-'));
@@ -6128,7 +6161,7 @@ function renderAltPickList(q) {
     <label class="song-pick-item">
       <input type="radio" name="alt-pick" value="${s.id}" ${item.altSongId===s.id?'checked':''}>
       <div>
-        <div class="pick-title">${esc(s.title)}${s.tryOut ? ' <span class="kch tryout">Not ready</span>' : ''}${already ? ' <span class="kch">✓ In setlist</span>' : ''}</div>
+        <div class="pick-title${s.tryOut ? '' : ' song-ready'}">${esc(s.title)}${already ? ' <span class="kch">✓ In setlist</span>' : ''}</div>
         <div class="pick-sub">${esc(s.tags)}${s.key?' · '+esc(s.key):''}</div>
       </div>
     </label>`;
@@ -6625,7 +6658,7 @@ function renderPickList(q) {
     <label class="song-pick-item">
       <input type="checkbox" value="${s.id}">
       <div>
-        <div class="pick-title">${esc(s.title)}${s.tryOut ? ' <span class="kch tryout">Not ready</span>' : ''}${already ? ' <span class="kch">✓ In setlist</span>' : ''}</div>
+        <div class="pick-title${s.tryOut ? '' : ' song-ready'}">${esc(s.title)}${already ? ' <span class="kch">✓ In setlist</span>' : ''}</div>
         <div class="pick-sub">${esc(s.tags)}${s.key?' · '+esc(s.key):''}</div>
       </div>
     </label>`;
@@ -6694,7 +6727,7 @@ function buildPrintSheet(inclCapo, inclHarp) {
   const extrasOf = s => {
     const ex = [];
     if (inclCapo && s.capo) ex.push({ text: capoText(s.capo), harp: false });
-    if (inclHarp && s.harp) ex.push({ text: `Harp ${s.harp}`, harp: true });
+    if (inclHarp && s.harp) ex.push({ text: harpLabel(s), harp: true });
     return ex;
   };
   const song = (s, num, nested, altSong) =>
@@ -7694,7 +7727,7 @@ async function doPull(cfg) {
 // ─────────────────────────────────────────
 // App build stamp (Italian time), shown at the bottom of the header ⋯ menu so a reload can be
 // checked against the latest deploy. Bump it in every commit that changes the app.
-const APP_BUILD = '2026-12-04 20:15';
+const APP_BUILD = '2026-12-05 00:05';
 document.getElementById('app-build').textContent = 'Build ' + APP_BUILD;
 
 const UG_TYPES = ['ukulele-chords','bass-tabs','drum-tabs','power-tab','chords','tabs','tab','official','pro'];
