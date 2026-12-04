@@ -2538,7 +2538,7 @@ function songDisplayRow(s, likes, reqs) {
   return `<tr class="${s.tryOut ? '' : 'song-ready-row'}" style="cursor:pointer" onclick="handleRowClick(event,${jsq(s.id)})">
     <td>
       ${titleEl}
-      ${badges || checks ? `<div class="kch-wrap">${badges}${checks}</div>` : ''}
+      ${badges ? `<div class="kch-wrap">${badges}</div>` : ''}
     </td>
     <td>${tagChips}</td>
     ${songsShowLikes ? `<td>${likes ? `<span class="live-likes">❤ ${likes}</span>` : '<span style="color:var(--text-dim)">—</span>'}</td>
@@ -2547,6 +2547,7 @@ function songDisplayRow(s, likes, reqs) {
       <label class="row-tryout" title="✓ Ready (the audience can request it in Live)" onclick="event.stopPropagation()">
         <input type="checkbox" ${s.tryOut ? '' : 'checked'} onchange="toggleSongTryOut(${jsq(s.id)})"> <span class="tryout-icon">✓</span>
       </label>
+      ${checks}
       ${s.mine ? (iAmLead() ? `<button class="btn btn-secondary btn-sm" onclick="event.stopPropagation();mineToBand(${jsq(s.id)})" title="${mineSource(s) ? 'Put your version into the band\'s song (with your next ⬆ Push)' : 'Add this song of yours to the band (with your next ⬆ Push)'}">➜ Band</button>`
                             : `<button class="btn btn-secondary btn-sm" onclick="event.stopPropagation();mineProposeToggle(${jsq(s.id)})" title="${s.propose ? 'Withdraw the proposal' : mineSource(s) ? 'Propose your changes to the band\'s song (sent with your next ⬆ Push)' : 'Propose this song to the band (sent with your next ⬆ Push)'}">${s.propose ? '↩ Withdraw' : '📤 Propose'}</button>`)
                : `<button class="btn btn-secondary btn-sm btn-icon" onclick="event.stopPropagation();songCopyToMine(${jsq(s.id)})" title="Move to 👤 My songs (the same song), or copy it">⋯</button>`}
@@ -7727,7 +7728,7 @@ async function doPull(cfg) {
 // ─────────────────────────────────────────
 // App build stamp (Italian time), shown at the bottom of the header ⋯ menu so a reload can be
 // checked against the latest deploy. Bump it in every commit that changes the app.
-const APP_BUILD = '2026-12-05 00:10';
+const APP_BUILD = '2026-12-05 00:15';
 document.getElementById('app-build').textContent = 'Build ' + APP_BUILD;
 
 const UG_TYPES = ['ukulele-chords','bass-tabs','drum-tabs','power-tab','chords','tabs','tab','official','pro'];
