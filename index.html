@@ -1142,6 +1142,7 @@ select.fi { cursor: pointer; }
         <label class="tune-toggle" title="Songs table colours. On (default): not ready rows dark grey. Off: every row the same background">
           <input type="checkbox" id="ready-swap-toggle" onchange="setReadySwap(this.checked); this.blur()"> Grey = not ready
         </label>
+        <button class="btn btn-secondary btn-sm" onclick="updateCheckNow()" title="Look for a newer build of the app now (it also checks once a day by itself)">↻ Check for updates</button>
         <div id="app-build" style="font-size:0.72rem;color:var(--text-dim);text-align:center;padding:2px 4px;white-space:nowrap"></div>
       </div>
     </div>
@@ -2241,19 +2242,28 @@ function hardReloadPage() {
 const UPDATE_CHECK_KEY = 'rep_update_check';
 const UPDATE_CHECK_MS = 24 * 3600 * 1000;
 async function updateCheck(force) {
-  if (!/^https?:$/.test(location.protocol)) return;
+  if (!/^https?:$/.test(location.protocol)) return 'off';
   let last = 0; try { last = +localStorage.getItem(UPDATE_CHECK_KEY) || 0; } catch {}
-  if (!force && Date.now() - last < UPDATE_CHECK_MS) return;
+  if (!force && Date.now() - last < UPDATE_CHECK_MS) return 'skip';
   try {
     const r = await fetch(location.pathname + '?_uc=' + Date.now(), { cache: 'no-store' });
-    if (!r.ok) return;
+    if (!r.ok) return 'fail';
     const m = (await r.text()).match(/^const APP_BUILD = '(\d{4}-[\d-]+ [\d:]+)'/m);
     try { localStorage.setItem(UPDATE_CHECK_KEY, String(Date.now())); } catch {}
     if (m && m[1] > APP_BUILD) {
       document.getElementById('update-msg').textContent = `A new version of the app is out (build ${m[1]}). Update reloads only the app: your songs, setlists and unpushed changes stay.`;
       document.getElementById('update-banner').classList.remove('hidden');
+      syncHeaderHeight();
+      return 'new';
     }
-  } catch {}   // offline: try again on the next return to the app
+    return m ? 'same' : 'fail';
+  } catch { return 'fail'; }   // offline: try again on the next return to the app
+}
+// ⋯ menu "↻ Check for updates": the same check right now, with a toast saying what it found.
+async function updateCheckNow() {
+  const res = await updateCheck(true);
+  if (res === 'new') { document.getElementById('hdr-more')?.classList.remove('open'); return; }
+  toast(res === 'same' ? `Up to date (build ${APP_BUILD})` : res === 'off' ? 'Update check only works on the published app' : 'Couldn\'t check for updates (offline?)', 3500);
 }
 function updateLater() { document.getElementById('update-banner').classList.add('hidden'); }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') updateCheck(); });
@@ -7766,7 +7776,7 @@ async function doPull(cfg) {
 // ─────────────────────────────────────────
 // App build stamp (Italian time), shown at the bottom of the header ⋯ menu so a reload can be
 // checked against the latest deploy. Bump it in every commit that changes the app.
-const APP_BUILD = '2026-12-05 00:35';
+const APP_BUILD = '2026-12-05 00:45';
 document.getElementById('app-build').textContent = 'Build ' + APP_BUILD;
 
 const UG_TYPES = ['ukulele-chords','bass-tabs','drum-tabs','power-tab','chords','tabs','tab','official','pro'];
