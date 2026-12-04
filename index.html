@@ -1146,7 +1146,6 @@ select.fi { cursor: pointer; }
       </div>
     </div>
     <button type="button" class="btn btn-secondary btn-sm hdr-more-toggle" id="hdr-more-toggle" onclick="toggleHdrMore()" title="More options">⋯</button>
-    <button class="btn btn-secondary btn-sm" onclick="forceRefresh()" id="btn-force-refresh" title="Hard-reload the app, and its data from repertoire_&lt;profile&gt;.json on the repo's data branch — no login needed, but discards any local changes not yet pushed">🔄 Refresh</button>
     <button class="btn btn-secondary btn-sm" onclick="pullFromGithub()" id="btn-pull" title="Pull this profile's data file (repertoire_&lt;profile&gt;.json) from GitHub">⬇ Pull</button>
     <button class="btn btn-secondary btn-sm" onclick="pushToGithub()" id="btn-push" title="Push this profile's data file (repertoire_&lt;profile&gt;.json) to GitHub">⬆ Push</button>
   </div>
@@ -1791,7 +1790,7 @@ const BAND_FILE   = 'band_' + PROFILE + '.json';
 // The profile JSON files live on their own `data` branch, not on `main` (which only holds the
 // app and is what GitHub Pages serves), so data pushes never clutter the app's history. That
 // means SEED_FILE is no longer a same-origin file next to index.html — every read (first-load
-// seed, startup repo check, 🔄 Refresh, ⬇ Pull) and every write (⬆ Push) goes through the
+// seed, startup repo check, ⬇ Pull) and every write (⬆ Push) goes through the
 // GitHub Contents API on DATA_BRANCH instead (see fetchRepoData()). DATA_BRANCH is defined above.
 // Repo to read from when there's no saved GitHub config and the page isn't on <owner>.github.io
 // (e.g. testing from a local server) — the public repo this app lives in.
@@ -1907,7 +1906,7 @@ function migrateCrdPlayed(data = db) {
   data.chordsAsPlayed = true;
   return true;
 }
-// Runs every load-time migration on db (boot, first seed, Pull, Refresh, Import, Load from repo).
+// Runs every load-time migration on db (boot, first seed, Pull, Import, Load from repo).
 function migrateAll() {
   const a = migrateSetlists();
   const b = migrateCrdPlayed();
@@ -1968,7 +1967,7 @@ let crdEditTKey = '';
 // PERSISTENCE
 // ─────────────────────────────────────────
 async function boot() {
-  // Clean the "_hr" cache-bust param (from hardReloadPage/forceRefresh) back off the visible
+  // Clean the "_hr" cache-bust param (from hardReloadPage) back off the visible
   // URL — history.replaceState doesn't trigger another fetch, so this is safe to do unconditionally
   if (new URLSearchParams(location.search).has('_hr')) {
     const clean = new URL(location.href);
@@ -2008,7 +2007,7 @@ async function boot() {
     } catch (e) {
       // Unreadable local data (review R#13): keep a copy instead of letting the next save overwrite it.
       try { localStorage.setItem(STORAGE_KEY + '_unreadable', saved); } catch {}
-      setTimeout(() => toast('This device\'s saved data couldn\'t be read (a copy was kept) — 🔄 Refresh loads the band\'s data', 6000), 800);
+      setTimeout(() => toast('This device\'s saved data couldn\'t be read (a copy was kept) — ⬇ Pull loads the band\'s data', 6000), 800);
     }
     checkRepoSync();
   } else {
@@ -2221,33 +2220,6 @@ function acceptSync() {
 
 function dismissSync() {
   document.getElementById('sync-banner').classList.add('hidden');
-}
-
-// Manual "🔄 Refresh" button — unlike checkRepoSync (which only runs once on boot and just
-// shows a banner), this reloads SEED_FILE from the data branch right now (fetchRepoData — no
-// token needed, the repo is public; uses the saved token if there is one). Always overwrites local data, so it confirms
-// first — same JSON-shape validation/migration as doPull()/acceptSync().
-async function forceRefresh() {
-  if (!getGithubConfig()?.token) { toast(NO_TOKEN, 4000); openGithubConfigModal('pull'); return; }
-  if (!confirm('Force refresh ' + PROFILE + ' from the repo\'s ' + DATA_BRANCH + ' branch? Any local changes not yet pushed will be lost, and the page will reload.')) return;
-  const btn = document.getElementById('btn-force-refresh');
-  btn.disabled = true; btn.textContent = '🔄…';
-  try {
-    const d = await fetchRepoData();
-    if (!d) throw new Error(BAND_FILE + ' not found on the ' + DATA_BRANCH + ' branch');
-    if (!Array.isArray(d.songs)) throw new Error('Invalid data');
-    if (!d.tagMeta) d.tagMeta = db.tagMeta || {};
-    db = d; migrateAll();
-    save(); applyUserSettings(d.userSettings);
-    // Data's refreshed in localStorage — now hard-reload the page itself (cache-busted URL, so
-    // the browser can't serve a stale index.html out of its cache) so the app code (HTML/CSS/JS
-    // are all inline in this one file) gets refreshed too, not just the JSON. boot() picks the
-    // fresh data straight back up from localStorage on the way back in.
-    hardReloadPage();
-  } catch (err) {
-    toast('Refresh failed: ' + err.message, 4000);
-    btn.disabled = false; btn.textContent = '🔄 Refresh';
-  }
 }
 
 // Forces a real network fetch of index.html itself, bypassing the browser's HTTP cache — plain
@@ -7400,7 +7372,7 @@ function composeDb(cat, band, user, mine) {
 }
 // Your settings that follow you per band (Phase 5): Keyboard Mode, Scroll %, Pedal Auto-scroll and
 // Pedal tap = speed. Pushed in your user file; applied when the band's data is loaded from the repo
-// (first load, ⬇ Pull, 🔄 Refresh).
+// (first load, ⬇ Pull).
 function collectUserSettings() { return { keyboardMode, scrollPct: crdScrollPct, pedalAuto: pedalAutoMode, pedalTapSpeed }; }
 function applyUserSettings(st) {
   if (!st || typeof st !== 'object') return;
@@ -7510,7 +7482,7 @@ async function repoGetFile(cfg, path, onBranch, inRepo) {
 }
 
 // Reads this band's data from the repo — the one read path for the first-load seed, the startup
-// repo check, 🔄 Refresh and ⬇ Pull. Returns the composed flat db, or null when the band file
+// repo check and ⬇ Pull. Returns the composed flat db, or null when the band file
 // doesn't exist yet (a brand-new profile); throws on other errors.
 const NO_TOKEN = 'Set your GitHub token first (⬆ Push settings): the data is in a private repo';
 async function fetchRepoData(cfg) {
@@ -7794,7 +7766,7 @@ async function doPull(cfg) {
 // ─────────────────────────────────────────
 // App build stamp (Italian time), shown at the bottom of the header ⋯ menu so a reload can be
 // checked against the latest deploy. Bump it in every commit that changes the app.
-const APP_BUILD = '2026-12-05 00:30';
+const APP_BUILD = '2026-12-05 00:35';
 document.getElementById('app-build').textContent = 'Build ' + APP_BUILD;
 
 const UG_TYPES = ['ukulele-chords','bass-tabs','drum-tabs','power-tab','chords','tabs','tab','official','pro'];
