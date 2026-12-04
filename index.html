@@ -206,6 +206,9 @@ nav { display: flex; gap: 3px; flex: 1; }
 tr.song-ready-row td, tr.song-ready-row:nth-child(even) td { background: #0f1f16; color: #fff; }
 tr.song-ready-row td a, tr.song-ready-row td strong { color: #fff; }
 tr.song-ready-row:hover td { background: #14291d !important; }
+tr.song-notready-row td, tr.song-notready-row:nth-child(even) td { background: #26282e; }
+tr.song-notready-row:hover td { background: #2e3037 !important; }
+td.mine-col { white-space: nowrap; }
 .ie-lyr { display: flex; align-items: center; gap: 4px; white-space: nowrap; font-size: .8rem; color: var(--text-dim); padding-bottom: 6px; }
 .kch {
   display: inline-block; padding: 0.18em 0.64em; border-radius: 4px;
@@ -1136,6 +1139,9 @@ select.fi { cursor: pointer; }
         </label>
         <label class="tune-toggle" title="Pedal Auto-scroll: swaps the pedal's tap and double press. Off (default): tap = play/pause, double press = speed (Down faster, Up slower). On: tap = speed, double press = play/pause. A hold always scrolls">
           <input type="checkbox" id="pedal-tap-toggle" onchange="setPedalTapSpeed(this.checked); this.blur()"> Pedal tap = speed
+        </label>
+        <label class="tune-toggle" title="Songs table colours. Off (default): ✓ Ready rows dark green, not ready rows black. On: Ready rows black, not ready rows dark grey">
+          <input type="checkbox" id="ready-swap-toggle" onchange="setReadySwap(this.checked); this.blur()"> Grey = not ready
         </label>
         <div id="app-build" style="font-size:0.72rem;color:var(--text-dim);text-align:center;padding:2px 4px;white-space:nowrap"></div>
       </div>
@@ -2307,14 +2313,25 @@ function harpKeyFor(s) {
   if (!k) return (s.harp && s.harp !== '1') ? String(s.harp) : '';
   return HARP_NAMES[((k.idx + (k.qual ? 3 : 0)) % 12 + 12) % 12];
 }
-function harpLabel(s) { const k = harpKeyFor(s); return k ? `Harp ${k}` : 'Harp'; }
+// Major band key: just "Harp"; minor: "Harp <relative major>"; unparsed key: the stored harp key if any.
+function harpLabel(s) {
+  const k = parseKeyName(s.key);
+  if (k) return k.qual ? `Harp ${harpKeyFor(s)}` : 'Harp';
+  const h = harpKeyFor(s); return h ? `Harp ${h}` : 'Harp';
+}
 function harpValue(on, key, old) { return on ? (old || harpKeyFor({ key }) || '1') : ''; }
-function kchBadges(s, { noLyrics = false } = {}) {
+function kchBadges(s, { noLyrics = false, noMine = false } = {}) {
   const parts = [];
   if (s.key)  parts.push(`<span class="kch">${esc(s.key)}</span>`);
   if (s.capo) parts.push(`<span class="kch">${esc(capoText(s.capo))}</span>`);
   if (s.harp) parts.push(`<span class="kch harp">${esc(harpLabel(s))}</span>`);
   if (s.lyricsOnly && !noLyrics) parts.push(`<span class="kch lyrics" title="Lyrics only">🎤</span>`);
+  if (!noMine) parts.push(mineChips(s));
+  return parts.join('');
+}
+// 👤 Mine / 📤 Proposed / 🔄 Band changed chips (in the Songs table they have their own column).
+function mineChips(s) {
+  const parts = [];
   if (s.mine) parts.push(`<span class="kch mine" title="My songs: only you see it">👤 Mine</span>`);
   if (s.propose) parts.push(`<span class="kch prop" title="Proposed to the band with your next ⬆ Push">📤 Proposed</span>`);
   { const src = mineSource(s);
@@ -2357,6 +2374,7 @@ function renderSongsHeader() {
     <th class="${cls('artist')}" data-col="artist" onclick="sortBy('artist')" title="Sort by artist (a song's first tag)">Artist · Tags</th>
     ${songsShowLikes ? `<th class="${cls('likes')}" data-col="likes" onclick="sortBy('likes')" title="Audience likes: all past gigs plus tonight">❤</th>
     <th class="${cls('reqs')}" data-col="reqs" onclick="sortBy('reqs')" title="Audience requests: all past gigs plus tonight">🙋</th>` : ''}
+    <th title="👤 My songs">👤</th>
     <th></th>
   </tr>`;
 }
@@ -2504,7 +2522,7 @@ function renderSongs() {
 
   renderSongsHeader();
 
-  const colCount = songsShowLikes ? 5 : 3;
+  const colCount = songsShowLikes ? 6 : 4;
   const tbody = document.getElementById('songs-tbody');
   if (!rows.length) {
     const emptyMsg = q ? 'No songs match your search'
@@ -2528,14 +2546,16 @@ function renderSongs() {
 function songDisplayRow(s, likes, reqs) {
   const tagChips = (s.tags || '').split(',').map(t => t.trim()).filter(Boolean)
                  .map(t => `<span class="tag-chip">${esc(t)}</span>`).join('');
-  const badges = kchBadges(s);
+  const badges = kchBadges(s, { noMine: true });
+  const mineCol = mineChips(s);
   const titleEl = songTitleLink(s, { cls: 'tbl-title', wrap: 'strong' });
   // Harp / Lyrics only checkboxes: shown with the Songs toolbar's "Harp 🎤" toggle (songsShowChecks)
   const checks = songsShowChecks ? `<label class="row-tryout" title="Harp (key from the band key)" onclick="event.stopPropagation()">
         <input type="checkbox" ${s.harp ? 'checked' : ''} onchange="toggleSongHarp(${jsq(s.id)})"> <span class="lyrics-icon">Harp</span></label>
       <label class="row-tryout" title="🎤 Lyrics only: the chord reader shows the words without chords" onclick="event.stopPropagation()">
         <input type="checkbox" ${s.lyricsOnly ? 'checked' : ''} onchange="toggleSongLyricsOnly(${jsq(s.id)})"> <span class="lyrics-icon">🎤</span></label>` : '';
-  return `<tr class="${s.tryOut ? '' : 'song-ready-row'}" style="cursor:pointer" onclick="handleRowClick(event,${jsq(s.id)})">
+  const rowCls = readySwap ? (s.tryOut ? 'song-notready-row' : '') : (s.tryOut ? '' : 'song-ready-row');
+  return `<tr class="${rowCls}" style="cursor:pointer" onclick="handleRowClick(event,${jsq(s.id)})">
     <td>
       ${titleEl}
       ${badges ? `<div class="kch-wrap">${badges}</div>` : ''}
@@ -2543,6 +2563,7 @@ function songDisplayRow(s, likes, reqs) {
     <td>${tagChips}</td>
     ${songsShowLikes ? `<td>${likes ? `<span class="live-likes">❤ ${likes}</span>` : '<span style="color:var(--text-dim)">—</span>'}</td>
     <td>${reqs ? `<span class="live-likes">🙋 ${reqs}</span>` : '<span style="color:var(--text-dim)">—</span>'}</td>` : ''}
+    <td class="mine-col">${mineCol ? `<div class="kch-wrap">${mineCol}</div>` : ''}</td>
     <td><div class="row-actions">
       <label class="row-tryout" title="✓ Ready (the audience can request it in Live)" onclick="event.stopPropagation()">
         <input type="checkbox" ${s.tryOut ? '' : 'checked'} onchange="toggleSongTryOut(${jsq(s.id)})"> <span class="tryout-icon">✓</span>
@@ -2576,13 +2597,14 @@ function songEditRow(s) {
     </td>
     <td><input class="inline-fi" id="ie-tags" value="${esc(s.tags||'')}" placeholder="Tags" ${k}></td>
     ${songsShowLikes ? '<td></td><td></td>' : ''}
+    <td></td>
     <td><div class="row-actions">
       <button class="btn btn-primary   btn-sm btn-icon" onclick="saveInlineEdit(${jsq(s.id)})" title="Save">✓</button>
       <button class="btn btn-secondary btn-sm btn-icon" onclick="cancelInlineEdit()"        title="Cancel">✕</button>
     </div></td>
   </tr>
   <tr class="editing-row editing-row-crd">
-    <td colspan="${songsShowLikes ? 5 : 3}">
+    <td colspan="${songsShowLikes ? 6 : 4}">
       <label class="crd-edit-label">Chord Sheet (CRD) — if filled in, this song opens in-app instead of Ultimate Guitar <span style="display:inline-flex;gap:6px"><button type="button" class="crd-expand-btn" onclick="pasteCrdInto('ie-crd')" title="Paste chords copied from the UG app (or anywhere)">📋 Paste</button><button type="button" class="crd-expand-btn" onclick="openCrdEditor('ie-crd')" title="Open full-page editor">⤢ Full editor</button></span></label>
       <textarea class="inline-fi fi" id="ie-crd" rows="8" data-key="${esc(sheetKeyFor(s))}" placeholder="Paste or type a chord/lyric sheet…">${esc(sheetTextFor(s))}</textarea>
     </td>
@@ -4949,6 +4971,8 @@ function syncTuneToggles() {
   if (pa) pa.checked = pedalAutoMode;
   const pt = document.getElementById('pedal-tap-toggle');
   if (pt) pt.checked = pedalTapSpeed;
+  const rs = document.getElementById('ready-swap-toggle');
+  if (rs) rs.checked = readySwap;
   const lblF = document.getElementById('lbl-f-capo');
   if (lblF) lblF.textContent = capoWord();
   const lblU = document.getElementById('lbl-ug-capo');
@@ -5489,6 +5513,14 @@ function crdPedalUp(key) {
 }
 // Default: tap = play/pause (either side), double press = speed step; "Pedal tap = speed" in the ⋯ menu
 // (#pedal-tap-toggle, localStorage rep_pedal_tap_swap) swaps them. A hold always scrolls.
+// Songs table row colours swap (device-local, ⋯ menu): ready = normal black, not ready = dark grey.
+const READY_SWAP_KEY = 'rep_ready_swap';
+let readySwap = (() => { try { return localStorage.getItem(READY_SWAP_KEY) === '1'; } catch { return false; } })();
+function setReadySwap(on) {
+  readySwap = !!on;
+  try { localStorage.setItem(READY_SWAP_KEY, readySwap ? '1' : '0'); } catch {}
+  renderSongs();
+}
 function setPedalTapSpeed(on) {
   pedalTapSpeed = !!on;
   localStorage.setItem('rep_pedal_tap_swap', pedalTapSpeed ? '1' : '0');
@@ -7728,7 +7760,7 @@ async function doPull(cfg) {
 // ─────────────────────────────────────────
 // App build stamp (Italian time), shown at the bottom of the header ⋯ menu so a reload can be
 // checked against the latest deploy. Bump it in every commit that changes the app.
-const APP_BUILD = '2026-12-05 00:15';
+const APP_BUILD = '2026-12-05 00:20';
 document.getElementById('app-build').textContent = 'Build ' + APP_BUILD;
 
 const UG_TYPES = ['ukulele-chords','bass-tabs','drum-tabs','power-tab','chords','tabs','tab','official','pro'];
