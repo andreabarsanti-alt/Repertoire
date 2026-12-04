@@ -100,18 +100,9 @@ header {
   flex-wrap: wrap;
   box-shadow: 0 2px 24px rgba(0,0,0,.65);
 }
-#sync-banner {
-  background: rgba(61,158,140,.1);
-  border-bottom: 1px solid rgba(61,158,140,.25);
-  padding: 9px 18px;
-  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
-  font-size: 0.8rem; color: var(--text);
-  position: sticky; top: var(--hdr-h); z-index: 190;
-}
-#sync-banner.hidden, #update-banner.hidden { display: none; }
+#update-banner.hidden { display: none; }
 #update-banner { background: rgba(61,158,140,.18); border-bottom: 1px solid rgba(61,158,140,.35); padding: 9px 18px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 0.8rem; color: var(--text); position: sticky; top: var(--hdr-h); z-index: 191; }
 #update-banner .sync-actions { display: flex; gap: 6px; margin-left: auto; }
-#sync-banner .sync-actions { display: flex; gap: 6px; margin-left: auto; }
 header h1 {
   font-family: var(--fd);
   font-size: 1.45rem; font-weight: 700;
@@ -1159,13 +1150,6 @@ select.fi { cursor: pointer; }
     <button class="btn btn-secondary btn-sm" onclick="updateLater()">Later</button>
   </div>
 </div>
-<div id="sync-banner" class="hidden">
-  <span>⚠ </span><span id="sync-msg"></span>
-  <div class="sync-actions">
-    <button class="btn btn-primary btn-sm"   onclick="acceptSync()">Load from repo</button>
-    <button class="btn btn-secondary btn-sm" onclick="dismissSync()">Keep local</button>
-  </div>
-</div>
 
 <!-- ══ SONGS ══ -->
 <div id="tab-songs" class="tab active">
@@ -2010,7 +1994,7 @@ async function boot() {
       try { localStorage.setItem(STORAGE_KEY + '_unreadable', saved); } catch {}
       setTimeout(() => toast('This device\'s saved data couldn\'t be read (a copy was kept) — ⬇ Pull loads the band\'s data', 6000), 800);
     }
-    checkRepoSync();
+    // No repo check at start any more (Andrea, 2026-12-05): ⬇ Pull shows what would change first.
   } else {
     try {
       const d = await fetchRepoData();
@@ -2028,7 +2012,7 @@ async function boot() {
   loadLiveRec(); renderLiveRec();     // a live started before the app was closed carries on
   liveInit();                         // Live tab: audience requests (reconnects if a setlist is published)
   syncHeaderHeight();
-  setTimeout(updateCheck, 5000);      // once a day: is there a newer build of the app?
+  setTimeout(() => updateCheck(true), 3000);   // on every open, then once a day: is there a newer build?
   // Inter/DM Mono load async from Google Fonts (see <head>) and can nudge the header's
   // wrapped height slightly once they swap in — resync once that settles.
   document.fonts?.ready?.then(syncHeaderHeight);
@@ -2174,53 +2158,26 @@ function dbFingerprint(data) {
   });
 }
 
-async function checkRepoSync() {
-  try {
-    const repoData = await fetchRepoData();
-    if (!repoData || !Array.isArray(repoData.songs)) return;
-    migrateCrdPlayed(repoData);   // an unconverted repo file compares as the app would load it
-    if (dbFingerprint(db) === dbFingerprint(repoData)) return;
-
-    const parts = [];
-    const plural = (n, w) => `${n} ${w}${n > 1 ? 's' : ''}`;
-    const diffCounts = (loc, rep, canon) => {
-      const L = new Map((loc || []).map(x => [x.id, canon(x)]));
-      const R = new Map((rep || []).map(x => [x.id, canon(x)]));
-      let onlyRepo = 0, onlyLocal = 0, edited = 0;
-      R.forEach((v, id) => { if (!L.has(id)) onlyRepo++; else if (L.get(id) !== v) edited++; });
-      L.forEach((v, id) => { if (!R.has(id)) onlyLocal++; });
-      return { onlyRepo, onlyLocal, edited };
-    };
-    const sd = diffCounts(db.songs, repoData.songs, canonSong);
-    if (sd.onlyRepo)  parts.push(`${plural(sd.onlyRepo, 'song')} only in repo`);
-    if (sd.onlyLocal) parts.push(`${plural(sd.onlyLocal, 'song')} only local`);
-    if (sd.edited)    parts.push(`${plural(sd.edited, 'song')} edited`);
-    const ld = diffCounts(db.setlists, repoData.setlists, canonSetlist);
-    if (ld.onlyRepo)  parts.push(`${plural(ld.onlyRepo, 'setlist')} only in repo`);
-    if (ld.onlyLocal) parts.push(`${plural(ld.onlyLocal, 'setlist')} only local`);
-    if (ld.edited)    parts.push(`${plural(ld.edited, 'setlist')} edited`);
-    if (!parts.length) parts.push('settings differ (tag colours / tuning)');
-
-    document.getElementById('sync-msg').textContent = `Repo differs — ${parts.join(', ')}.`;
-    const banner = document.getElementById('sync-banner');
-    banner._repoData = repoData;
-    banner.classList.remove('hidden');
-  } catch {}
-}
-
-function acceptSync() {
-  const banner = document.getElementById('sync-banner');
-  const localTagMeta = db.tagMeta || {};
-  db = banner._repoData;
-  if (!db.tagMeta) db.tagMeta = localTagMeta;
-  migrateAll();
-  save(); renderAll();
-  banner.classList.add('hidden');
-  toast('Loaded from repo');
-}
-
-function dismissSync() {
-  document.getElementById('sync-banner').classList.add('hidden');
+// What a Pull would change on this device (Andrea, 2026-12-05): songs and setlists new in the
+// repo, only on this device (they'd be dropped) and edited, by name; null when nothing differs.
+function pullDiffLines(loc, rep) {
+  if (dbFingerprint(loc) === dbFingerprint(rep)) return null;
+  const lines = [];
+  const names = arr => arr.length > 6 ? arr.slice(0, 6).join(', ') + ` and ${arr.length - 6} more` : arr.join(', ');
+  const diff = (l, r, canon, name, what) => {
+    const L = new Map((l || []).map(x => [x.id, x])), R = new Map((r || []).map(x => [x.id, x]));
+    const added = [], dropped = [], edited = [];
+    R.forEach((x, id) => { if (!L.has(id)) added.push(name(x)); else if (canon(L.get(id)) !== canon(x)) edited.push(name(x)); });
+    L.forEach((x, id) => { if (!R.has(id)) dropped.push(name(x)); });
+    const n = a => `${a.length} ${a.length > 1 ? what + 's' : what}`;
+    if (added.length)   lines.push(`+ ${n(added)} new: ${names(added)}`);
+    if (edited.length)  lines.push(`✎ ${n(edited)} changed: ${names(edited)}`);
+    if (dropped.length) lines.push(`− ${n(dropped)} only on this device, will be removed: ${names(dropped)}`);
+  };
+  diff(loc.songs, rep.songs, canonSong, s => s.title || '(untitled)', 'song');
+  diff(loc.setlists, rep.setlists, canonSetlist, sl => sl.name || '(unnamed)', 'setlist');
+  if (!lines.length) lines.push('Settings differ (tag colours, tuning or totals)');
+  return lines;
 }
 
 // Forces a real network fetch of index.html itself, bypassing the browser's HTTP cache — plain
@@ -7646,7 +7603,6 @@ async function doPush(cfg) {
     if (wrote) msg.push(lead ? 'Pushed to GitHub!' : 'Your own data pushed.');
     if (proposed) msg.push(`${proposed} change${proposed > 1 ? 's' : ''} (songs or setlists) sent to the band's leads as a proposal.`);
     toast(msg.join(' ') || 'Nothing to push: the repo already matches', msg.length > 1 ? 5500 : 2600);
-    if (lead || (!held)) document.getElementById('sync-banner').classList.add('hidden');
     if (lead && liveCanRun() === true) {
       await liveArchiveFlush();        // any live snapshot still waiting on this iPad (dev copy: on data-next)
       fbBackupPush(cfg);               // Firebase backup (signed in only; silent otherwise)
@@ -7725,10 +7681,13 @@ async function doPull(cfg) {
     if (!d) throw new Error(`${BAND_FILE} not found on branch ${cfg.branch}`);
     if (!Array.isArray(d.songs)) throw new Error('Invalid data');
     if (!d.tagMeta) d.tagMeta = db.tagMeta || {};
+    migrateCrdPlayed(d);
+    // Say what would change before loading it (Andrea, 2026-12-05).
+    const lines = pullDiffLines(db, d);
+    if (lines && !confirm(`Pull ${PROFILE} from the repo? This device's copy will change:\n\n${lines.join('\n')}\n\nChanges not pushed yet are lost.`)) return;
     db = d; migrateAll();
     save(); applyUserSettings(d.userSettings); renderAll(); if (crdSongId) renderCrdBody();
-    document.getElementById('sync-banner').classList.add('hidden');
-    toast('Pulled from GitHub!');
+    toast(lines ? 'Pulled from GitHub!' : 'Already up to date');
     proposalsRefresh(true);
   } catch (err) {
     toast('Pull failed: ' + err.message, 4000);
@@ -7776,7 +7735,7 @@ async function doPull(cfg) {
 // ─────────────────────────────────────────
 // App build stamp (Italian time), shown at the bottom of the header ⋯ menu so a reload can be
 // checked against the latest deploy. Bump it in every commit that changes the app.
-const APP_BUILD = '2026-12-05 00:45';
+const APP_BUILD = '2026-12-05 01:00';
 document.getElementById('app-build').textContent = 'Build ' + APP_BUILD;
 
 const UG_TYPES = ['ukulele-chords','bass-tabs','drum-tabs','power-tab','chords','tabs','tab','official','pro'];
