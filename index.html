@@ -205,9 +205,6 @@ nav { display: flex; gap: 3px; flex: 1; }
 .kch-wrap { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 4px; align-items: center; }
 /* ✓ Ready songs: light green title in the pickers, dark green row in the Songs table */
 .song-ready, .song-ready a { color: #9fe3a6; }
-tr.song-ready-row td, tr.song-ready-row:nth-child(even) td { background: #0f1f16; color: #fff; }
-tr.song-ready-row td a, tr.song-ready-row td strong { color: #fff; }
-tr.song-ready-row:hover td { background: #14291d !important; }
 tr.song-notready-row td, tr.song-notready-row:nth-child(even) td { background: #26282e; }
 tr.song-notready-row:hover td { background: #2e3037 !important; }
 td.mine-col { white-space: nowrap; }
@@ -1142,7 +1139,7 @@ select.fi { cursor: pointer; }
         <label class="tune-toggle" title="Pedal Auto-scroll: swaps the pedal's tap and double press. Off (default): tap = play/pause, double press = speed (Down faster, Up slower). On: tap = speed, double press = play/pause. A hold always scrolls">
           <input type="checkbox" id="pedal-tap-toggle" onchange="setPedalTapSpeed(this.checked); this.blur()"> Pedal tap = speed
         </label>
-        <label class="tune-toggle" title="Songs table colours. Off (default): ✓ Ready rows dark green, not ready rows black. On: Ready rows black, not ready rows dark grey">
+        <label class="tune-toggle" title="Songs table colours. On (default): not ready rows dark grey. Off: every row the same background">
           <input type="checkbox" id="ready-swap-toggle" onchange="setReadySwap(this.checked); this.blur()"> Grey = not ready
         </label>
         <div id="app-build" style="font-size:0.72rem;color:var(--text-dim);text-align:center;padding:2px 4px;white-space:nowrap"></div>
@@ -2590,7 +2587,7 @@ function songDisplayRow(s, likes, reqs) {
         <input type="checkbox" ${s.harp ? 'checked' : ''} onchange="toggleSongHarp(${jsq(s.id)})"> <span class="lyrics-icon">Harp</span></label>
       <label class="row-tryout" title="🎤 Lyrics only: the chord reader shows the words without chords" onclick="event.stopPropagation()">
         <input type="checkbox" ${s.lyricsOnly ? 'checked' : ''} onchange="toggleSongLyricsOnly(${jsq(s.id)})"> <span class="lyrics-icon">🎤</span></label>` : '';
-  const rowCls = readySwap ? (s.tryOut ? 'song-notready-row' : '') : (s.tryOut ? '' : 'song-ready-row');
+  const rowCls = readySwap && s.tryOut ? 'song-notready-row' : '';
   return `<tr class="${rowCls}" style="cursor:pointer" onclick="handleRowClick(event,${jsq(s.id)})">
     <td>
       ${titleEl}
@@ -5549,9 +5546,10 @@ function crdPedalUp(key) {
 }
 // Default: tap = play/pause (either side), double press = speed step; "Pedal tap = speed" in the ⋯ menu
 // (#pedal-tap-toggle, localStorage rep_pedal_tap_swap) swaps them. A hold always scrolls.
-// Songs table row colours swap (device-local, ⋯ menu): ready = normal black, not ready = dark grey.
-const READY_SWAP_KEY = 'rep_ready_swap';
-let readySwap = (() => { try { return localStorage.getItem(READY_SWAP_KEY) === '1'; } catch { return false; } })();
+
+// Songs table: not-ready rows dark grey (default, Andrea 2026-12-05), or every row the same (⋯ menu).
+const READY_SWAP_KEY = 'rep_notready_grey';
+let readySwap = (() => { try { return localStorage.getItem(READY_SWAP_KEY) !== '0'; } catch { return true; } })();
 function setReadySwap(on) {
   readySwap = !!on;
   try { localStorage.setItem(READY_SWAP_KEY, readySwap ? '1' : '0'); } catch {}
@@ -7796,7 +7794,7 @@ async function doPull(cfg) {
 // ─────────────────────────────────────────
 // App build stamp (Italian time), shown at the bottom of the header ⋯ menu so a reload can be
 // checked against the latest deploy. Bump it in every commit that changes the app.
-const APP_BUILD = '2026-12-05 00:25';
+const APP_BUILD = '2026-12-05 00:30';
 document.getElementById('app-build').textContent = 'Build ' + APP_BUILD;
 
 const UG_TYPES = ['ukulele-chords','bass-tabs','drum-tabs','power-tab','chords','tabs','tab','official','pro'];
