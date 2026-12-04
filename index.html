@@ -279,9 +279,9 @@ tr:hover td { background: rgba(61,158,140,.07) !important; }
   display: inline-flex; align-items: center; gap: 3px;
   cursor: pointer; font-size: 0.85rem; padding: 0 4px; min-height: 36px;
 }
-.row-tryout input { width: 15px; height: 15px; cursor: pointer; accent-color: #e0c060; }
+.row-tryout input { width: 15px; height: 15px; cursor: pointer; accent-color: var(--accent); }
 .tryout-icon { color: var(--text-dim); font-weight: 700; }
-input:checked + .tryout-icon { color: #e0c060; }
+input:checked + .tryout-icon { color: var(--accent); }
 .lyrics-icon { opacity: .45; }
 input:checked + .lyrics-icon { opacity: 1; }
 .editing-row td { background: rgba(212,144,30,.05) !important; vertical-align: top; padding-top: 8px; }
@@ -1163,8 +1163,8 @@ select.fi { cursor: pointer; }
       </select>
       <select class="profile-select" id="songs-scope-select" onchange="setSongsScopeFilter(this.value)" title="Filter by repertoire status">
         <option value="all">Any song</option>
-        <option value="repertoire">In repertoire</option>
-        <option value="tryout">❓ Not ready</option>
+        <option value="repertoire">✓ Ready</option>
+        <option value="tryout">Not ready</option>
       </select>
       <select class="profile-select" id="songs-owner-select" onchange="setSongsOwnerFilter(this.value)" title="Band songs or 👤 My songs (only you see those)" style="display:none">
         <option value="all">Band + mine</option>
@@ -1379,7 +1379,7 @@ select.fi { cursor: pointer; }
       <div class="fg"><label id="lbl-f-capo">Capo</label><input class="fi" id="f-capo" type="text" placeholder="2" oninput="formPlayHint('f-')"></div>
       <div class="fg"><label>Harp</label><input class="fi" id="f-harp" type="text" placeholder="C"></div>
       <div class="fg f-checks" style="grid-column: span 2">
-        <label title="Not ready to play yet: kept out of the audience page; filter by it in the Songs tab"><input type="checkbox" id="f-tryout"> <span class="tryout-icon">?</span> Not ready</label>
+        <label title="Ready to play: the audience can request it in Live on top of the setlist; filter by it in the Songs tab"><input type="checkbox" id="f-tryout"> <span class="tryout-icon">✓</span> Ready</label>
         <label title="The chord reader hides the chords (the sheet itself is kept)"><input type="checkbox" id="f-lyrics"> <span class="lyrics-icon">🎤</span> Lyrics</label>
         <label title="In My songs: only you see it; propose it to the band later"><input type="checkbox" id="f-mine"> 👤 Mine</label>
       </div>
@@ -1489,7 +1489,7 @@ select.fi { cursor: pointer; }
       <input type="checkbox" id="pick-hide-existing" checked onchange="renderPickList(document.getElementById('pick-search').value)"> Hide songs already in this setlist
     </label>
     <label style="display:flex;align-items:center;gap:6px;font-size:0.78rem;color:var(--text-dim);cursor:pointer;margin-bottom:12px">
-      <input type="checkbox" id="pick-hide-tryout" onchange="renderPickList(document.getElementById('pick-search').value)"> Hide ❓ Not ready songs
+      <input type="checkbox" id="pick-hide-tryout" onchange="renderPickList(document.getElementById('pick-search').value)"> Only ✓ Ready songs
     </label>
     <div class="pick-bulk">
       <button class="btn btn-secondary btn-sm" onclick="addAllSongs()">+ Add all songs</button>
@@ -1515,7 +1515,7 @@ select.fi { cursor: pointer; }
       <input type="checkbox" id="alt-hide-existing" checked onchange="renderAltPickList(document.getElementById('alt-search').value)"> Hide songs already in this setlist
     </label>
     <label style="display:flex;align-items:center;gap:6px;font-size:0.78rem;color:var(--text-dim);cursor:pointer;margin-bottom:12px">
-      <input type="checkbox" id="alt-hide-tryout" onchange="renderAltPickList(document.getElementById('alt-search').value)"> Hide ❓ Not ready songs
+      <input type="checkbox" id="alt-hide-tryout" onchange="renderAltPickList(document.getElementById('alt-search').value)"> Only ✓ Ready songs
     </label>
     <div class="song-pick-list" id="alt-pick-list"></div>
     <div class="modal-footer">
@@ -1674,7 +1674,7 @@ select.fi { cursor: pointer; }
     </div>
     <div class="fg">
       <label style="display:flex;align-items:center;gap:6px;cursor:pointer">
-        <input type="checkbox" id="ug-import-tryout"> <span class="tryout-icon">?</span> Not ready
+        <input type="checkbox" id="ug-import-tryout"> <span class="tryout-icon">✓</span> Ready
       </label>
       <label style="display:flex;align-items:center;gap:6px;cursor:pointer;margin-top:6px">
         <input type="checkbox" id="ug-import-mine"> 👤 Only for me
@@ -2290,7 +2290,7 @@ function kchBadges(s) {
   if (s.key)  parts.push(`<span class="kch">${esc(s.key)}</span>`);
   if (s.capo) parts.push(`<span class="kch">${esc(capoText(s.capo))}</span>`);
   if (s.harp) parts.push(`<span class="kch harp">Harp ${esc(s.harp)}</span>`);
-  if (s.tryOut) parts.push(`<span class="kch tryout">❓ Not ready</span>`);
+  if (s.tryOut) parts.push(`<span class="kch tryout">Not ready</span>`);
   if (s.lyricsOnly) parts.push(`<span class="kch lyrics">🎤 Lyrics only</span>`);
   if (s.mine) parts.push(`<span class="kch mine" title="My songs: only you see it">👤 Mine</span>`);
   if (s.propose) parts.push(`<span class="kch prop" title="Proposed to the band with your next ⬆ Push">📤 Proposed</span>`);
@@ -2484,10 +2484,10 @@ function renderSongs() {
   if (!rows.length) {
     const emptyMsg = q ? 'No songs match your search'
       : songsOwnerFilter === 'mine' ? 'No 👤 songs of yours here'
-      : songsScopeFilter === 'tryout' ? 'No songs checked ❓ Not ready yet'
-      : songsScopeFilter === 'repertoire' && songsCrdFilter === 'with' ? 'No repertoire songs with chords yet'
-      : songsScopeFilter === 'repertoire' && songsCrdFilter === 'without' ? 'No repertoire songs without chords'
-      : songsScopeFilter === 'repertoire' ? 'No songs in the repertoire yet'
+      : songsScopeFilter === 'tryout' ? 'Every song is ✓ Ready'
+      : songsScopeFilter === 'repertoire' && songsCrdFilter === 'with' ? 'No ✓ Ready songs with chords yet'
+      : songsScopeFilter === 'repertoire' && songsCrdFilter === 'without' ? 'No ✓ Ready songs without chords'
+      : songsScopeFilter === 'repertoire' ? 'No ✓ Ready songs yet'
       : songsCrdFilter === 'with' ? 'No songs with chords yet'
       : songsCrdFilter === 'without' ? 'No songs without chords'
       : 'No songs yet';
@@ -2514,8 +2514,8 @@ function songDisplayRow(s, likes, reqs) {
     ${songsShowLikes ? `<td>${likes ? `<span class="live-likes">❤ ${likes}</span>` : '<span style="color:var(--text-dim)">—</span>'}</td>
     <td>${reqs ? `<span class="live-likes">🙋 ${reqs}</span>` : '<span style="color:var(--text-dim)">—</span>'}</td>` : ''}
     <td><div class="row-actions">
-      <label class="row-tryout" title="❓ Not ready" onclick="event.stopPropagation()">
-        <input type="checkbox" ${s.tryOut ? 'checked' : ''} onchange="toggleSongTryOut(${jsq(s.id)})"> <span class="tryout-icon">?</span>
+      <label class="row-tryout" title="✓ Ready (the audience can request it in Live)" onclick="event.stopPropagation()">
+        <input type="checkbox" ${s.tryOut ? '' : 'checked'} onchange="toggleSongTryOut(${jsq(s.id)})"> <span class="tryout-icon">✓</span>
       </label>
       <label class="row-tryout" title="🎤 Lyrics only" onclick="event.stopPropagation()">
         <input type="checkbox" ${s.lyricsOnly ? 'checked' : ''} onchange="toggleSongLyricsOnly(${jsq(s.id)})"> <span class="lyrics-icon">🎤</span>
@@ -2542,7 +2542,7 @@ function songEditRow(s) {
         <label class="ie-lbl ie-harp">Harp<input class="inline-fi inline-sm" id="ie-harp" value="${esc(s.harp||'')}" placeholder="C" ${k}></label>
       </div>
       <div class="ie-checks">
-        <label><input type="checkbox" id="ie-tryout" ${s.tryOut ? 'checked' : ''}> <span class="tryout-icon">?</span> Not ready</label>
+        <label><input type="checkbox" id="ie-tryout" ${s.tryOut ? '' : 'checked'}> <span class="tryout-icon">✓</span> Ready</label>
         <label><input type="checkbox" id="ie-lyrics" ${s.lyricsOnly ? 'checked' : ''}> <span class="lyrics-icon">🎤</span> Lyrics only</label>
       </div>
     </td>
@@ -2588,7 +2588,7 @@ function saveInlineEdit(id) {
   s.origKey     = document.getElementById('ie-orig')?.value.trim()        || '';
   saveBandKeyCapo(s, document.getElementById('ie-key')?.value, document.getElementById('ie-capo')?.value,
     document.getElementById('ie-crd')?.value || '', formSheetKey('ie-'));
-  s.tryOut = !!document.getElementById('ie-tryout')?.checked;
+  s.tryOut = !document.getElementById('ie-tryout')?.checked;
   s.lyricsOnly = !!document.getElementById('ie-lyrics')?.checked;
   inlineEditId = null;
   save(); renderAll(); toast('Song updated');
@@ -2613,7 +2613,7 @@ function resetSongForm() {
   document.getElementById('f-harp').value   = '';
   document.getElementById('f-crd').value    = '';
   delete document.getElementById('f-crd').dataset.key;
-  document.getElementById('f-tryout').checked = false;
+  document.getElementById('f-tryout').checked = true;
   document.getElementById('f-lyrics').checked = false;
   document.getElementById('f-mine').checked = !iAmLead();   // a mate's new song starts in My songs
 }
@@ -2768,7 +2768,7 @@ function saveSong() {
     harp:        document.getElementById('f-harp').value.trim(),
     origKey:     document.getElementById('f-orig').value.trim(),
     crd:    formSheetToPlay('f-'),
-    tryOut: document.getElementById('f-tryout').checked,
+    tryOut: !document.getElementById('f-tryout').checked,
     lyricsOnly: document.getElementById('f-lyrics').checked,
     ...(document.getElementById('f-mine').checked ? { mine: true } : {}),
   });
@@ -5883,7 +5883,7 @@ function slEditRow(s, i, nested) {
       <label class="ie-lbl ie-harp">Harp<input class="inline-fi inline-sm" id="sl-ie-harp" value="${esc(s.harp||'')}" placeholder="C" ${k}></label>
     </div>
     <div class="ie-checks">
-      <label><input type="checkbox" id="sl-ie-tryout" ${s.tryOut ? 'checked' : ''}> <span class="tryout-icon">?</span> Not ready</label>
+      <label><input type="checkbox" id="sl-ie-tryout" ${s.tryOut ? '' : 'checked'}> <span class="tryout-icon">✓</span> Ready</label>
       <label><input type="checkbox" id="sl-ie-lyrics" ${s.lyricsOnly ? 'checked' : ''}> <span class="lyrics-icon">🎤</span> Lyrics only</label>
     </div>
     <input class="inline-fi" id="sl-ie-tags" value="${esc(s.tags||'')}" placeholder="Tags" ${k}>
@@ -5916,7 +5916,7 @@ function saveSlEdit(id) {
   s.origKey = document.getElementById('sl-ie-orig')?.value.trim() || '';
   saveBandKeyCapo(s, document.getElementById('sl-ie-key')?.value, document.getElementById('sl-ie-capo')?.value,
     document.getElementById('sl-ie-crd')?.value || '', formSheetKey('sl-ie-'));
-  s.tryOut = !!document.getElementById('sl-ie-tryout')?.checked;
+  s.tryOut = !document.getElementById('sl-ie-tryout')?.checked;
   s.lyricsOnly = !!document.getElementById('sl-ie-lyrics')?.checked;
   slEditSongId = null;
   save(); renderAll(); toast('Song updated');
@@ -6128,7 +6128,7 @@ function renderAltPickList(q) {
     <label class="song-pick-item">
       <input type="radio" name="alt-pick" value="${s.id}" ${item.altSongId===s.id?'checked':''}>
       <div>
-        <div class="pick-title">${esc(s.title)}${s.tryOut ? ' <span class="kch tryout">❓ Not ready</span>' : ''}${already ? ' <span class="kch">✓ In setlist</span>' : ''}</div>
+        <div class="pick-title">${esc(s.title)}${s.tryOut ? ' <span class="kch tryout">Not ready</span>' : ''}${already ? ' <span class="kch">✓ In setlist</span>' : ''}</div>
         <div class="pick-sub">${esc(s.tags)}${s.key?' · '+esc(s.key):''}</div>
       </div>
     </label>`;
@@ -6625,7 +6625,7 @@ function renderPickList(q) {
     <label class="song-pick-item">
       <input type="checkbox" value="${s.id}">
       <div>
-        <div class="pick-title">${esc(s.title)}${s.tryOut ? ' <span class="kch tryout">❓ Not ready</span>' : ''}${already ? ' <span class="kch">✓ In setlist</span>' : ''}</div>
+        <div class="pick-title">${esc(s.title)}${s.tryOut ? ' <span class="kch tryout">Not ready</span>' : ''}${already ? ' <span class="kch">✓ In setlist</span>' : ''}</div>
         <div class="pick-sub">${esc(s.tags)}${s.key?' · '+esc(s.key):''}</div>
       </div>
     </label>`;
@@ -7694,7 +7694,7 @@ async function doPull(cfg) {
 // ─────────────────────────────────────────
 // App build stamp (Italian time), shown at the bottom of the header ⋯ menu so a reload can be
 // checked against the latest deploy. Bump it in every commit that changes the app.
-const APP_BUILD = '2026-12-03 23:20';
+const APP_BUILD = '2026-12-04 20:10';
 document.getElementById('app-build').textContent = 'Build ' + APP_BUILD;
 
 const UG_TYPES = ['ukulele-chords','bass-tabs','drum-tabs','power-tab','chords','tabs','tab','official','pro'];
@@ -7724,7 +7724,7 @@ function openUGImport(noFocus) {
   document.getElementById('ug-import-orig').value = '';
   document.getElementById('ug-import-play').textContent = '';
   document.getElementById('ug-import-capo').value = '';
-  document.getElementById('ug-import-tryout').checked = false;
+  document.getElementById('ug-import-tryout').checked = true;
   document.getElementById('ug-import-mine').checked = !iAmLead();
   document.getElementById('ug-import-btn').disabled = true;
   openModal('ug-import-modal');
@@ -7798,7 +7798,7 @@ function quickAddUGImport() {
     harp: '',
     origKey: document.getElementById('ug-import-orig').value.trim(),
     crd: formSheetToPlay('ug-import-'),
-    tryOut: document.getElementById('ug-import-tryout').checked,
+    tryOut: !document.getElementById('ug-import-tryout').checked,
     lyricsOnly: false,
     ...(document.getElementById('ug-import-mine').checked ? { mine: true } : {}),
   });
@@ -8529,7 +8529,7 @@ const LIVE_NO_SET = '__none__';
 function liveNoSet() { return localStorage.getItem(LIVE_SET_KEY) === LIVE_NO_SET; }
 function liveChooseSet(id) { localStorage.setItem(LIVE_SET_KEY, id); renderLive(); }
 // What the audience page offers: the chosen setlist, plus every other song in the library that
-// isn't marked Not ready (s.tryOut). Setlist songs go in even if Not ready, since they're planned.
+// is ✓ Ready (!s.tryOut). Setlist songs go in even if not Ready, since they're planned.
 function liveAudienceSongs(sl) {
   const out = liveSetSongs(sl).filter(s => !s.hidden), seen = new Set(out.map(s => s.id));
   db.songs.forEach(s => { if (!s.tryOut && !s.hidden && !s.mine && !seen.has(s.id)) { seen.add(s.id); out.push(s); } });
@@ -9240,7 +9240,7 @@ async function liveClearRequests() {
 // Marks a song played (or not) on the audience board; marking it played also settles every
 // pending request for it.
 // A song played while published but not on the audience page (added to the songs after Publish,
-// or a ❓ Not ready one): append it to the published songs so the audience sees it played.
+// or a not-Ready one): append it to the published songs so the audience sees it played.
 function livePubSong(s, o) { return { id: s.id, k: fbKey(s.id), t: s.title || '', g: (s.tags || '').split(',').map(t => t.trim()).filter(Boolean), o }; }
 async function liveEnsurePublished(songId) {
   const ids = livePubIds(), s = db.songs.find(x => x.id === songId);
