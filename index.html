@@ -1133,11 +1133,11 @@ select.fi { cursor: pointer; }
         <label class="tune-toggle" title="Songs table colours. On (default): not ready rows dark grey. Off: every row the same background">
           <input type="checkbox" id="ready-swap-toggle" onchange="setReadySwap(this.checked); this.blur()"> Grey = not ready
         </label>
-        <button class="btn btn-secondary btn-sm" onclick="updateCheckNow()" title="Look for a newer build of the app now (it also checks once a day by itself)">↻ Check for updates</button>
         <div id="app-build" style="font-size:0.72rem;color:var(--text-dim);text-align:center;padding:2px 4px;white-space:nowrap"></div>
       </div>
     </div>
     <button type="button" class="btn btn-secondary btn-sm hdr-more-toggle" id="hdr-more-toggle" onclick="toggleHdrMore()" title="More options">⋯</button>
+    <button class="btn btn-secondary btn-sm" onclick="updateCheckNow()" id="btn-update" title="Update the app: looks for a newer build now and, if there is one, reloads only the app (songs, setlists and unpushed changes stay). It also checks by itself at every open">↻ Update</button>
     <button class="btn btn-secondary btn-sm" onclick="pullFromGithub()" id="btn-pull" title="Pull this profile's data file (repertoire_&lt;profile&gt;.json) from GitHub">⬇ Pull</button>
     <button class="btn btn-secondary btn-sm" onclick="pushToGithub()" id="btn-push" title="Push this profile's data file (repertoire_&lt;profile&gt;.json) to GitHub">⬆ Push</button>
   </div>
@@ -2216,10 +2216,11 @@ async function updateCheck(force) {
     return m ? 'same' : 'fail';
   } catch { return 'fail'; }   // offline: try again on the next return to the app
 }
-// ⋯ menu "↻ Check for updates": the same check right now, with a toast saying what it found.
+// Header "↻ Update": checks now; a newer build reloads the app straight away (hardReloadPage),
+// otherwise a toast says what it found.
 async function updateCheckNow() {
   const res = await updateCheck(true);
-  if (res === 'new') { document.getElementById('hdr-more')?.classList.remove('open'); return; }
+  if (res === 'new') { toast('Updating…'); hardReloadPage(); return; }
   toast(res === 'same' ? `Up to date (build ${APP_BUILD})` : res === 'off' ? 'Update check only works on the published app' : 'Couldn\'t check for updates (offline?)', 3500);
 }
 function updateLater() { document.getElementById('update-banner').classList.add('hidden'); }
@@ -7735,7 +7736,7 @@ async function doPull(cfg) {
 // ─────────────────────────────────────────
 // App build stamp (Italian time), shown at the bottom of the header ⋯ menu so a reload can be
 // checked against the latest deploy. Bump it in every commit that changes the app.
-const APP_BUILD = '2026-12-05 01:00';
+const APP_BUILD = '2026-12-05 01:30';
 document.getElementById('app-build').textContent = 'Build ' + APP_BUILD;
 
 const UG_TYPES = ['ukulele-chords','bass-tabs','drum-tabs','power-tab','chords','tabs','tab','official','pro'];
