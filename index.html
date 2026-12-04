@@ -203,9 +203,9 @@ nav { display: flex; gap: 3px; flex: 1; }
 .kch-wrap { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 4px; align-items: center; }
 /* ✓ Ready songs: light green title in the pickers, dark green row in the Songs table */
 .song-ready, .song-ready a { color: #9fe3a6; }
-tr.song-ready-row td, tr.song-ready-row:nth-child(even) td { background: #1d4a2c; color: #fff; }
+tr.song-ready-row td, tr.song-ready-row:nth-child(even) td { background: #0f1f16; color: #fff; }
 tr.song-ready-row td a, tr.song-ready-row td strong { color: #fff; }
-tr.song-ready-row:hover td { background: #235a35 !important; }
+tr.song-ready-row:hover td { background: #14291d !important; }
 .ie-lyr { display: flex; align-items: center; gap: 4px; white-space: nowrap; font-size: .8rem; color: var(--text-dim); padding-bottom: 6px; }
 .kch {
   display: inline-block; padding: 0.18em 0.64em; border-radius: 4px;
@@ -7727,7 +7727,7 @@ async function doPull(cfg) {
 // ─────────────────────────────────────────
 // App build stamp (Italian time), shown at the bottom of the header ⋯ menu so a reload can be
 // checked against the latest deploy. Bump it in every commit that changes the app.
-const APP_BUILD = '2026-12-05 00:05';
+const APP_BUILD = '2026-12-05 00:10';
 document.getElementById('app-build').textContent = 'Build ' + APP_BUILD;
 
 const UG_TYPES = ['ukulele-chords','bass-tabs','drum-tabs','power-tab','chords','tabs','tab','official','pro'];
