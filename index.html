@@ -108,7 +108,9 @@ header {
   font-size: 0.8rem; color: var(--text);
   position: sticky; top: var(--hdr-h); z-index: 190;
 }
-#sync-banner.hidden { display: none; }
+#sync-banner.hidden, #update-banner.hidden { display: none; }
+#update-banner { background: rgba(61,158,140,.18); border-bottom: 1px solid rgba(61,158,140,.35); padding: 9px 18px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 0.8rem; color: var(--text); position: sticky; top: var(--hdr-h); z-index: 191; }
+#update-banner .sync-actions { display: flex; gap: 6px; margin-left: auto; }
 #sync-banner .sync-actions { display: flex; gap: 6px; margin-left: auto; }
 header h1 {
   font-family: var(--fd);
@@ -1153,6 +1155,13 @@ select.fi { cursor: pointer; }
   </div>
 </header>
 
+<div id="update-banner" class="hidden">
+  <span>✨ </span><span id="update-msg"></span>
+  <div class="sync-actions">
+    <button class="btn btn-primary btn-sm"   onclick="hardReloadPage()">Update</button>
+    <button class="btn btn-secondary btn-sm" onclick="updateLater()">Later</button>
+  </div>
+</div>
 <div id="sync-banner" class="hidden">
   <span>⚠ </span><span id="sync-msg"></span>
   <div class="sync-actions">
@@ -2022,6 +2031,7 @@ async function boot() {
   loadLiveRec(); renderLiveRec();     // a live started before the app was closed carries on
   liveInit();                         // Live tab: audience requests (reconnects if a setlist is published)
   syncHeaderHeight();
+  setTimeout(updateCheck, 5000);      // once a day: is there a newer build of the app?
   // Inter/DM Mono load async from Google Fonts (see <head>) and can nudge the header's
   // wrapped height slightly once they swap in — resync once that settles.
   document.fonts?.ready?.then(syncHeaderHeight);
@@ -2253,6 +2263,32 @@ function hardReloadPage() {
   url.searchParams.set('_hr', Date.now());
   location.replace(url.toString());
 }
+
+// Daily update check (Andrea, 2026-12-05): fetch index.html uncached, read its APP_BUILD and, when
+// it's newer than this one, show #update-banner. Update = hardReloadPage(): only the app code is
+// re-fetched; the data (db, the live, settings) is in localStorage and stays as it is, unpushed
+// changes included, so nothing needs pushing first. Checked at most once a day per device
+// (rep_update_check, not per profile), at boot, on return to the app and hourly while open.
+const UPDATE_CHECK_KEY = 'rep_update_check';
+const UPDATE_CHECK_MS = 24 * 3600 * 1000;
+async function updateCheck(force) {
+  if (!/^https?:$/.test(location.protocol)) return;
+  let last = 0; try { last = +localStorage.getItem(UPDATE_CHECK_KEY) || 0; } catch {}
+  if (!force && Date.now() - last < UPDATE_CHECK_MS) return;
+  try {
+    const r = await fetch(location.pathname + '?_uc=' + Date.now(), { cache: 'no-store' });
+    if (!r.ok) return;
+    const m = (await r.text()).match(/^const APP_BUILD = '(\d{4}-[\d-]+ [\d:]+)'/m);
+    try { localStorage.setItem(UPDATE_CHECK_KEY, String(Date.now())); } catch {}
+    if (m && m[1] > APP_BUILD) {
+      document.getElementById('update-msg').textContent = `A new version of the app is out (build ${m[1]}). Update reloads only the app: your songs, setlists and unpushed changes stay.`;
+      document.getElementById('update-banner').classList.remove('hidden');
+    }
+  } catch {}   // offline: try again on the next return to the app
+}
+function updateLater() { document.getElementById('update-banner').classList.add('hidden'); }
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') updateCheck(); });
+setInterval(() => updateCheck(), 3600 * 1000);
 
 function exportJSON() {
   const blob = new Blob([JSON.stringify(db, null, 2)], { type: 'application/json' });
@@ -7760,7 +7796,7 @@ async function doPull(cfg) {
 // ─────────────────────────────────────────
 // App build stamp (Italian time), shown at the bottom of the header ⋯ menu so a reload can be
 // checked against the latest deploy. Bump it in every commit that changes the app.
-const APP_BUILD = '2026-12-05 00:20';
+const APP_BUILD = '2026-12-05 00:25';
 document.getElementById('app-build').textContent = 'Build ' + APP_BUILD;
 
 const UG_TYPES = ['ukulele-chords','bass-tabs','drum-tabs','power-tab','chords','tabs','tab','official','pro'];

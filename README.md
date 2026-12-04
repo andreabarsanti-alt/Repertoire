@@ -85,6 +85,7 @@ A single-page web app for managing a musical repertoire — built to run on an i
 - **Safe against crafted requests** — names, messages, song ids and links coming from the audience page (or, later, from bandmates) are always shown as text and can never run as code in the app; the Firebase rules also refuse requests with malformed ids
 - **Confirmations** — anything that clears, resets, removes or deletes (songs, setlists, setlist rows and sections, alternates, profiles, requests, likes, visits, Now playing, the gig image, GitHub settings) asks first
 - **Build stamp** — the bottom of the ⋯ menu shows "Build <date time>", so you can check after a Refresh that the latest version loaded
+- **Update check** — once a day the app checks for a newer build and shows a banner; **Update** reloads only the app (your data and unpushed changes stay on the device), **Later** hides it until the next day
 - **Export** — downloads current state as `repertoire_<profile>.json`
 - **Import** — loads a previously exported JSON file
 - **Push / Pull** — pushes the band's data (the shared song list, the band file and your user file; only the files that changed) to the repo's `data` branch, or pulls it back, via the GitHub API
