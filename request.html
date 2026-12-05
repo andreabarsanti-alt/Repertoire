@@ -204,9 +204,14 @@ textarea.fi { resize: vertical; min-height: 70px; }
 #past-note-btn { margin: 0 0 4px; }
 #note-btn { margin: 0 0 4px; }
 .num { color: var(--text-dim); font-size: 0.85rem; min-width: 1.4em; text-align: right; flex-shrink: 0; }
+/* Language switch, top right (Andrea, 2026-12-05) */
+.lang-sw { position: absolute; top: 10px; right: 10px; z-index: 5; display: flex; border: 1px solid var(--border); border-radius: 999px; overflow: hidden; background: var(--surface); }
+.lang-sw button { border: 0; background: transparent; color: var(--text-dim); font: inherit; font-size: .7rem; font-weight: 600; padding: 4px 9px; cursor: pointer; }
+.lang-sw button.on { background: var(--accent); color: #fff; }
 </style>
 </head>
 <body>
+<div class="lang-sw" role="group" aria-label="Lingua / Language"><button type="button" data-l="it" onclick="setLang('it')">IT</button><button type="button" data-l="en" onclick="setLang('en')">EN</button></div>
 <div class="wrap">
   <header>
     <h1 id="title">&nbsp;</h1>
@@ -660,7 +665,7 @@ function renderGig() {
   if (info.end) {
     // 🌙 Fine serata (Andrea): "we have played at <place>", no start time.
     const day = !at || new Date(at).toDateString() === new Date().toDateString() ? 'stasera'
-      : new Date(at).toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' });
+      : new Date(at).toLocaleDateString(rqLocale(), { weekday: 'long', day: 'numeric', month: 'long' });
     document.getElementById('gig-when').textContent = place ? `Abbiamo suonato a ${place}` : `Abbiamo suonato ${day}`;
     document.getElementById('gig-place').textContent = '';
     return;
@@ -668,8 +673,8 @@ function renderGig() {
   if (at) {
     const d = new Date(at), now = new Date();
     const day = d.toDateString() === now.toDateString() ? 'stasera'
-      : d.toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' });
-    const time = d.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
+      : d.toLocaleDateString(rqLocale(), { weekday: 'long', day: 'numeric', month: 'long' });
+    const time = d.toLocaleTimeString(rqLocale(), { hour: '2-digit', minute: '2-digit' });
     when = at > Date.now() ? `Si comincia ${day} alle ${time}` : `${day[0].toUpperCase() + day.slice(1)} alle ${time}`;
   }
   document.getElementById('gig-when').textContent = when || (place ? '📍 ' + place : '');
@@ -960,7 +965,7 @@ function pastList() {
 }
 function pastDate(at) {
   const d = new Date(at);
-  const s = d.toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long', ...(d.getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {}) });
+  const s = d.toLocaleDateString(rqLocale(), { weekday: 'long', day: 'numeric', month: 'long', ...(d.getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {}) });
   return s[0].toUpperCase() + s.slice(1);
 }
 async function loadPastPoster(g) {
@@ -1136,6 +1141,189 @@ async function sendPastNote() {
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape') { closeSheet('form-sheet'); closeSheet('list-sheet'); }
 });
+
+// ── Language switch (Andrea, 2026-12-05): the page is written in Italian (the default); the small
+// IT / EN switch top right shows it in English. The choice is kept on the phone (rq_lang). A
+// MutationObserver translates every text node and title/placeholder/aria-label as it appears
+// (RQ_EN: exact strings, plus patterns where {} stands for any text); dates follow via rqLocale().
+// Song titles, tags typed by the band, names and messages aren't in the list, so they stay as typed.
+const LANG_KEY = 'rq_lang';
+let rqLang = (() => { try { return localStorage.getItem(LANG_KEY) === 'en' ? 'en' : 'it'; } catch { return 'it'; } })();
+function rqLocale() { return rqLang === 'en' ? 'en-GB' : 'it-IT'; }
+const RQ_EN = {
+  'Richieste': 'Requests',
+  'Scegli un artista o un genere, oppure cerca una canzone': 'Pick an artist or a genre, or search for a song',
+  'Scegli una canzone, oppure cercala': 'Pick a song, or search for it',
+  'Metti un ❤ alle canzoni che ti piacciono': 'Give a ❤ to the songs you like',
+  'Metti un ❤ alle canzoni che ti sono piaciute': 'Give a ❤ to the songs you liked',
+  'È tutto per stasera, grazie!': "That's all for tonight, thank you!",
+  'Speriamo ti sia piaciuta la serata': 'We hope you enjoyed the night',
+  'Filmaci e taggaci!': 'Film us and tag us!',
+  'Caricamento…': 'Loading…',
+  'Le richieste sono chiuse in questo momento — puoi comunque dare un\'occhiata': 'Requests are closed right now — you can still have a look',
+  'Le richieste sono chiuse in questo momento': 'Requests are closed right now',
+  'Le richieste si aprono quando iniziamo a suonare': 'Requests open when we start playing',
+  '✎ Chiedi un’altra canzone o scrivici qualcosa': '✎ Ask for another song or write to us',
+  '✎ Scrivici qualcosa': '✎ Write to us',
+  'Scrivici qualcosa': 'Write to us',
+  'o scegli tra': 'or pick from',
+  'o metti un ❤ alle canzoni che ti piacciono': 'or give a ❤ to the songs you like',
+  'o metti un ❤ alle canzoni che ti sono piaciute': 'or give a ❤ to the songs you liked',
+  'Mostra tutte le canzoni': 'Show all the songs',
+  'Cerca una canzone…': 'Search for a song…',
+  'Chiudi': 'Close',
+  'Nessuna serata in corso': 'Nothing on right now',
+  'Impossibile raggiungere il servizio': "Can't reach the service",
+  'Controlla la connessione — nuovo tentativo in corso…': 'Check your connection — trying again…',
+  'Mi piace': 'Like',
+  'Non mi piace più': 'Unlike',
+  'Ora suoniamo': 'Now playing',
+  'Prima': 'Before',
+  'Prima ancora': 'Earlier',
+  'Abbiamo appena suonato': 'We just played',
+  'Già suonata': 'Already played',
+  'Suoneremo a breve': "We'll play it soon",
+  'Suoneremo più tardi': "We'll play it later",
+  'Richiesta': 'Requested',
+  'Richiesta ×{}': 'Requested ×{}',
+  'Le tue richieste': 'Your requests',
+  'Altro': 'Other',
+  'L\'hai chiesta tu': 'You asked for it',
+  'stasera': 'tonight',
+  'Stasera': 'Tonight',
+  'Si comincia {} alle {}': 'Starts {} at {}',
+  '{} alle {}': '{} at {}',
+  'Abbiamo suonato a {}': 'We played at {}',
+  'Abbiamo suonato {}': 'We played {}',
+  'Nessuna canzone qui': 'No songs here',
+  '✓ Suonata': '✓ Played',
+  'Nessuna canzone trovata — prova con “Chiedi un’altra canzone o scrivici qualcosa” in alto': 'No song found — try “Ask for another song or write to us” at the top',
+  'Richieste chiuse': 'Requests closed',
+  'La band non accetta richieste in questo momento.': "The band isn't taking requests right now.",
+  'Un’altra canzone o due parole per noi': 'Another song or a few words for us',
+  'Già suonata stasera — puoi comunque richiederla di nuovo.': 'Already played tonight — you can still ask for it again.',
+  'Un commento, un saluto, una dedica…': 'A comment, a hello, a dedication…',
+  'Una canzone che non è in lista, un commento, un saluto…': "A song that isn't on the list, a comment, a hello…",
+  'Il tuo nome (facoltativo)': 'Your name (optional)',
+  'Messaggio per la band (facoltativo)': 'Message for the band (optional)',
+  'Una dedica, un compleanno…': 'A dedication, a birthday…',
+  '📍 Al momento dell’invio il telefono può chiederti la posizione: serve solo a far sapere alla band che sei in sala. Puoi anche rifiutare.': "📍 When you send, the phone may ask for your location: it only tells the band you're in the room. You can say no.",
+  'Invia richiesta': 'Send request',
+  'Invia': 'Send',
+  'Invio…': 'Sending…',
+  'Scrivi una canzone o un messaggio': 'Write a song or a message',
+  'Un attimo — puoi inviarne un\'altra tra {} s': 'Just a moment — you can send another in {} s',
+  'Un attimo — puoi scrivere di nuovo tra {} s': 'Just a moment — you can write again in {} s',
+  'Invio non riuscito — controlla la connessione e riprova': "Couldn't send — check your connection and try again",
+  'Richiesta inviata!': 'Request sent!',
+  'Grazie — la band la vede già. Niente promesse, ma faremo del nostro meglio.': "Thanks — the band can already see it. No promises, but we'll do our best.",
+  'Torna alle canzoni': 'Back to the songs',
+  'Inviato!': 'Sent!',
+  'Grazie — la band lo vede già.': 'Thanks — the band can already see it.',
+  'Le nostre ultime serate': 'Our latest nights',
+  'Le richieste si aprono quando suoniamo.': 'Requests open when we play.',
+  'Le richieste si aprono quando suoniamo. Intanto guarda cosa abbiamo suonato!': 'Requests open when we play. Meanwhile, see what we played!',
+  'Serate passate': 'Past nights',
+  '‹ Serate passate': '‹ Past nights',
+  '{} canzoni suonate': '{} songs played',
+  '{} canzoni': '{} songs',
+  'Com’è andata? Scrivici qualcosa': 'How was it? Write to us',
+  '✎ Com’è andata? Scrivici qualcosa': '✎ How was it? Write to us',
+  'Stasera abbiamo suonato': 'Tonight we played',
+  'Un commento, un saluto, una canzone per la prossima volta…': 'A comment, a hello, a song for next time…',
+  'es. Bellissima serata!': 'e.g. Great night!',
+  'Scrivi qualcosa': 'Write something',
+  'Grazie!': 'Thank you!',
+  'La band lo leggerà presto.': 'The band will read it soon.',
+  'Torna alla serata': 'Back to the night',
+  'Link incompleto': 'Incomplete link',
+  'Scansiona di nuovo il codice QR, o chiedi il link alla band.': 'Scan the QR code again, or ask the band for the link.',
+  'Lingua': 'Language',
+};
+const RQ_EXACT = new Map(), RQ_PAT = [];
+for (const [k, v] of Object.entries(RQ_EN)) {
+  if (!k.includes('{}')) { RQ_EXACT.set(k, v); continue; }
+  const parts = k.split('{}');
+  RQ_PAT.push({ pre: parts[0], v, re: new RegExp('^' + parts.map(x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('([\\s\\S]*?)') + '$') });
+}
+RQ_PAT.sort((a, b) => b.pre.length - a.pre.length);
+function rqTr(text) {
+  const m = /^(\s*)([\s\S]*?)(\s*)$/.exec(text), k = m[2].replace(/\s+/g, ' ');
+  if (!k) return null;
+  let v = RQ_EXACT.get(k);
+  if (v == null) for (const p of RQ_PAT) {
+    if (p.pre && !k.startsWith(p.pre)) continue;
+    const r = p.re.exec(k);
+    if (!r) continue;
+    let i = 0;
+    v = p.v.replace(/\{\}/g, () => { const x = r[++i] || ''; return rqTr(x) ?? x; });
+    break;
+  }
+  return v == null ? null : m[1] + v + m[3];
+}
+const RQ_SKIP = 'script,style,textarea,input,#title,.lang-sw';
+const RQ_ATTRS = ['title', 'placeholder', 'aria-label'];
+const rqOrig = new WeakMap();
+let rqObs = null;
+function rqText(n) {
+  const el = n.parentElement;
+  if (!el || el.closest(RQ_SKIP)) return;
+  const o = rqOrig.get(n);
+  if (o && o.en === n.data) return;
+  const t = rqTr(n.data);
+  if (t == null || t === n.data) { if (o) rqOrig.delete(n); return; }
+  rqOrig.set(n, { it: n.data, en: t });
+  n.data = t;
+}
+function rqAttrs(el) {
+  for (const a of RQ_ATTRS) {
+    if (!el.hasAttribute(a)) continue;
+    const v = el.getAttribute(a), o = rqOrig.get(el) || {};
+    if (o[a] && o[a].en === v) continue;
+    const t = rqTr(v);
+    if (t == null || t === v) continue;
+    o[a] = { it: v, en: t }; rqOrig.set(el, o);
+    el.setAttribute(a, t);
+  }
+}
+function rqTree(root) {
+  if (root.nodeType === 3) return rqText(root);
+  if (root.nodeType !== 1) return;
+  rqAttrs(root);
+  const w = document.createTreeWalker(root, 5);
+  let n;
+  while ((n = w.nextNode())) n.nodeType === 3 ? rqText(n) : rqAttrs(n);
+}
+function setLang(lang, init) {
+  rqLang = lang === 'en' ? 'en' : 'it';
+  try { localStorage.setItem(LANG_KEY, rqLang); } catch {}
+  document.documentElement.lang = rqLang;
+  document.querySelectorAll('.lang-sw button').forEach(b => b.classList.toggle('on', b.dataset.l === rqLang));
+  if (rqLang === 'en') {
+    rqTree(document.body);
+    if (!rqObs) {
+      rqObs = new MutationObserver(ms => { for (const m of ms) {
+        if (m.type === 'characterData') rqText(m.target);
+        else if (m.type === 'attributes') rqAttrs(m.target);
+        else m.addedNodes.forEach(rqTree);
+      } });
+      rqObs.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: RQ_ATTRS });
+    }
+  } else {
+    if (rqObs) { rqObs.disconnect(); rqObs = null; }
+    const w = document.createTreeWalker(document.body, 5);
+    let n;
+    while ((n = w.nextNode())) {
+      const o = rqOrig.get(n);
+      if (!o) continue;
+      if (n.nodeType === 3) { if (n.data === o.en) n.data = o.it; }
+      else for (const a of RQ_ATTRS) if (o[a] && n.getAttribute(a) === o[a].en) n.setAttribute(a, o[a].it);
+      rqOrig.delete(n);
+    }
+  }
+  if (!init) try { if (info) renderGig(); else if (!document.getElementById('past').classList.contains('hidden')) renderPast(); } catch {}   // dates in the new language
+}
+setLang(rqLang, true);
 
 if (!DB_BASE || !GIG) showState('🤔', 'Link incompleto', 'Scansiona di nuovo il codice QR, o chiedi il link alla band.');
 else { poll(); countVisit(); }

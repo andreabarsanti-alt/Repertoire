@@ -1086,6 +1086,25 @@ select.fi { cursor: pointer; }
   .help-sec ul, .help-sec ol { margin: 0; padding-left: 20px; font-size: 0.84rem; line-height: 1.5; }
   .help-sec li { margin-bottom: 4px; }
   .help-sec.hidden { display: none; }
+/* Choice boxes (Andrea, 2026-12-05): every checkbox is a box that shows the current choice as text
+   (.cb-on while ticked, .cb-off otherwise); tapping it switches. The real checkbox stays in the label,
+   invisible, so every .checked read/write and onchange keeps working. */
+.cb {
+  position: relative; display: inline-flex; align-items: center; gap: 4px; cursor: pointer;
+  white-space: nowrap; border: 1px solid var(--border); background: var(--surface2); color: var(--text-dim);
+  border-radius: 6px; padding: 3px 9px; font-size: 0.78rem; font-weight: 500; min-height: 30px;
+  user-select: none; -webkit-user-select: none; box-sizing: border-box;
+}
+.cb > input[type=checkbox] { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; padding: 0; pointer-events: none; }
+.cb:has(> input:checked) { border-color: var(--accent); color: var(--text); background: rgba(61,158,140,.2); }
+.cb > input:checked ~ .cb-off, .cb > input:not(:checked) ~ .cb-on { display: none; }
+.cb:has(> input:disabled) { opacity: .45; cursor: default; }
+.cb:has(> input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 1px; }
+.fg label.cb, .fg .cb { text-transform: none; letter-spacing: normal; font-size: 0.78rem; margin-bottom: 0; }
+.row-tryout.cb { min-height: 28px; padding: 2px 6px; font-size: 0.7rem; }
+.ie-lyr.cb { padding: 2px 7px; margin-bottom: 6px; }
+.song-pick-item .cb { flex-shrink: 0; min-width: 62px; justify-content: center; }
+.lang-select { min-height: 30px; padding: 4px 8px; }
 </style>
 </head>
 <body>
@@ -1106,14 +1125,14 @@ select.fi { cursor: pointer; }
     <button class="tab-btn" data-tab="proposals" id="proposals-tab-btn" style="display:none" title="Your proposals to the band's leads and their answers">Proposals<span class="tab-badge hidden" id="proposals-badge" title="Answered proposals"></span></button>
   </nav>
     <div class="hdr-toggles">
-    <label class="tune-toggle" title="Increases (or restores) every song's Capo by 1 fret — e.g. for an instrument tuned down a half step">
-      <input type="checkbox" id="global-tune-toggle" onchange="toggleGlobalTune()"> <span class="t-long">Half-step down tuning</span><span class="t-short">½ step ↓</span>
+    <label class="tune-toggle cb" title="Increases (or restores) every song's Capo by 1 fret — e.g. for an instrument tuned down a half step">
+      <input type="checkbox" id="global-tune-toggle" onchange="toggleGlobalTune()"><span class="cb-on"><span class="t-long">Half-step down tuning</span><span class="t-short">½ step ↓</span></span><span class="cb-off"><span class="t-long">Standard tuning</span><span class="t-short">Std tuning</span></span>
     </label>
-    <label class="tune-toggle" title="Shows Capo as Transpose instead, for keyboard players — wraps fret counts over 6 down an octave (capo 7 → Transpose -5). Display only, doesn't change any saved data">
-      <input type="checkbox" id="keyboard-mode-toggle" onchange="toggleKeyboardMode()"> <span class="t-long">Keyboard Mode</span><span class="t-short">Keys</span>
+    <label class="tune-toggle cb" title="Shows Capo as Transpose instead, for keyboard players — wraps fret counts over 6 down an octave (capo 7 → Transpose -5). Display only, doesn't change any saved data">
+      <input type="checkbox" id="keyboard-mode-toggle" onchange="toggleKeyboardMode()"><span class="cb-on"><span class="t-long">Keyboard Mode</span><span class="t-short">Keys</span></span><span class="cb-off"><span class="t-long">Guitar Mode</span><span class="t-short">Guitar</span></span>
     </label>
-    <label class="tune-toggle" title="For a foot pedal that sends Up/Down keys. Off: the pedal scrolls the chord sheet. On: the chord reader auto-scrolls; a tap plays/pauses, a double press on Down/Up speeds up/slows down, holding a side scrolls">
-      <input type="checkbox" id="pedal-auto-toggle" onchange="togglePedalAutoMode()"> <span class="t-long">Pedal Auto-scroll</span><span class="t-short">Pedal auto</span>
+    <label class="tune-toggle cb" title="For a foot pedal that sends Up/Down keys. Off: the pedal scrolls the chord sheet. On: the chord reader auto-scrolls; a tap plays/pauses, a double press on Down/Up speeds up/slows down, holding a side scrolls">
+      <input type="checkbox" id="pedal-auto-toggle" onchange="togglePedalAutoMode()"><span class="cb-on"><span class="t-long">Pedal Auto-scroll</span><span class="t-short">Pedal auto</span></span><span class="cb-off"><span class="t-long">Pedal scrolls</span><span class="t-short">Pedal scroll</span></span>
     </label>
     </div>
   <div class="hdr-actions">
@@ -1127,11 +1146,14 @@ select.fi { cursor: pointer; }
         <label class="btn btn-secondary btn-sm" style="cursor:pointer">
           Import <input type="file" accept=".json,application/json" style="display:none" onchange="importJSON(event)">
         </label>
-        <label class="tune-toggle" title="Pedal Auto-scroll: swaps the pedal's tap and double press. Off (default): tap = play/pause, double press = speed (Down faster, Up slower). On: tap = speed, double press = play/pause. A hold always scrolls">
-          <input type="checkbox" id="pedal-tap-toggle" onchange="setPedalTapSpeed(this.checked); this.blur()"> Pedal tap = speed
+        <label class="tune-toggle cb" title="Pedal Auto-scroll: swaps the pedal's tap and double press. Off (default): tap = play/pause, double press = speed (Down faster, Up slower). On: tap = speed, double press = play/pause. A hold always scrolls">
+          <input type="checkbox" id="pedal-tap-toggle" onchange="setPedalTapSpeed(this.checked); this.blur()"><span class="cb-on">Pedal tap = speed</span><span class="cb-off">Pedal tap = play/pause</span>
         </label>
-        <label class="tune-toggle" title="Songs table colours. On (default): not ready rows dark grey. Off: every row the same background">
-          <input type="checkbox" id="ready-swap-toggle" onchange="setReadySwap(this.checked); this.blur()"> Grey = not ready
+        <label class="tune-toggle cb" title="Songs table colours. On (default): not ready rows dark grey. Off: every row the same background">
+          <input type="checkbox" id="ready-swap-toggle" onchange="setReadySwap(this.checked); this.blur()"><span class="cb-on">Grey = not ready</span><span class="cb-off">Rows all the same</span>
+        </label>
+        <label class="tune-toggle cb" title="App language (this device only)">
+          <input type="checkbox" id="lang-toggle" onchange="setAppLang(this.checked ? 'it' : 'en'); this.blur()"><span class="cb-on">Lingua: Italiano</span><span class="cb-off">Language: English</span>
         </label>
         <div id="app-build" style="font-size:0.72rem;color:var(--text-dim);text-align:center;padding:2px 4px;white-space:nowrap"></div>
       </div>
@@ -1381,10 +1403,10 @@ select.fi { cursor: pointer; }
       <div class="fg"><label title="The band key: the key this band plays the song in (the sounding key). The capo and the half-step tuning give the shapes you play">Band key</label><input class="fi" id="f-key" type="text" placeholder="G" oninput="formPlayHint('f-')"></div>
       <div class="fg"><label id="lbl-f-capo">Capo</label><input class="fi" id="f-capo" type="text" placeholder="2" oninput="formPlayHint('f-')"></div>
       <div class="fg f-checks" style="grid-column: span 3">
-        <label title="Harp: its key is the band key, or the relative major for a minor key"><input type="checkbox" id="f-harp"> Harp</label>
-        <label title="Ready to play: the audience can request it in Live on top of the setlist; filter by it in the Songs tab"><input type="checkbox" id="f-tryout"> <span class="tryout-icon">✓</span> Ready</label>
-        <label title="The chord reader hides the chords (the sheet itself is kept)"><input type="checkbox" id="f-lyrics"> <span class="lyrics-icon">🎤</span> Lyrics</label>
-        <label title="In My songs: only you see it; propose it to the band later"><input type="checkbox" id="f-mine"> 👤 Mine</label>
+        <label class="cb" title="Harp: its key is the band key, or the relative major for a minor key"><input type="checkbox" id="f-harp"><span class="cb-on">Harp</span><span class="cb-off">No harp</span></label>
+        <label class="cb" title="Ready to play: the audience can request it in Live on top of the setlist; filter by it in the Songs tab"><input type="checkbox" id="f-tryout"><span class="cb-on">✓ Ready</span><span class="cb-off">Not ready</span></label>
+        <label class="cb" title="The chord reader hides the chords (the sheet itself is kept)"><input type="checkbox" id="f-lyrics"><span class="cb-on">🎤 Lyrics only</span><span class="cb-off">🎸 Chords</span></label>
+        <label class="cb" title="In My songs: only you see it; propose it to the band later"><input type="checkbox" id="f-mine"><span class="cb-on">👤 Mine</span><span class="cb-off">Band</span></label>
       </div>
       <div class="fg form-play-hint" id="f-play" style="grid-column: 1 / -1"></div>
     </div>
@@ -1401,11 +1423,11 @@ select.fi { cursor: pointer; }
     <h2 id="setlist-modal-title">New Setlist</h2>
     <div class="fg"><label>Name *</label><input class="fi" id="f-set-name" type="text" placeholder="Setlist name (live: leave empty to use the place)"></div>
     <div class="fg">
-      <label style="display:flex;align-items:center;gap:6px;cursor:pointer">
-        <input type="checkbox" id="f-set-live" onchange="toggleSetLiveField()"> Live (gig, rehearsal or soundcheck — has a date)
+      <label class="cb">
+        <input type="checkbox" id="f-set-live" onchange="toggleSetLiveField()"><span class="cb-on">Live (gig, rehearsal or soundcheck — has a date)</span><span class="cb-off">Generic (no date)</span>
       </label>
-      <label style="display:flex;align-items:center;gap:6px;cursor:pointer;margin-top:6px">
-        <input type="checkbox" id="f-set-mine"> 👤 My setlist <span style="color:var(--text-dim);font-weight:400">— only you see it; can use My songs</span>
+      <label class="cb" style="margin-top:6px" title="Only you see it; can use My songs">
+        <input type="checkbox" id="f-set-mine"><span class="cb-on">👤 My setlist</span><span class="cb-off">Band setlist</span>
       </label>
     </div>
     <div class="fg" id="f-set-kind-row" style="display:none">
@@ -1488,11 +1510,11 @@ select.fi { cursor: pointer; }
   <div class="modal">
     <h2>Add Songs</h2>
     <input class="fi" type="search" id="pick-search" placeholder="Search…" oninput="renderPickList(this.value)" style="margin-bottom:10px">
-    <label style="display:flex;align-items:center;gap:6px;font-size:0.78rem;color:var(--text-dim);cursor:pointer;margin-bottom:6px">
-      <input type="checkbox" id="pick-hide-existing" checked onchange="renderPickList(document.getElementById('pick-search').value)"> Hide songs already in this setlist
+    <label class="cb" style="margin:0 6px 12px 0">
+      <input type="checkbox" id="pick-hide-existing" checked onchange="renderPickList(document.getElementById('pick-search').value)"><span class="cb-on">Hiding songs already in this setlist</span><span class="cb-off">Showing songs already in this setlist</span>
     </label>
-    <label style="display:flex;align-items:center;gap:6px;font-size:0.78rem;color:var(--text-dim);cursor:pointer;margin-bottom:12px">
-      <input type="checkbox" id="pick-hide-tryout" onchange="renderPickList(document.getElementById('pick-search').value)"> Only ✓ Ready songs
+    <label class="cb" style="margin:0 0 12px">
+      <input type="checkbox" id="pick-hide-tryout" onchange="renderPickList(document.getElementById('pick-search').value)"><span class="cb-on">Only ✓ Ready songs</span><span class="cb-off">Ready and not ready</span>
     </label>
     <div class="pick-bulk">
       <button class="btn btn-secondary btn-sm" onclick="addAllSongs()">+ Add all songs</button>
@@ -1514,11 +1536,11 @@ select.fi { cursor: pointer; }
   <div class="modal">
     <h2>Set Alternate</h2>
     <input class="fi" type="search" id="alt-search" placeholder="Search…" oninput="renderAltPickList(this.value)" style="margin-bottom:10px">
-    <label style="display:flex;align-items:center;gap:6px;font-size:0.78rem;color:var(--text-dim);cursor:pointer;margin-bottom:6px">
-      <input type="checkbox" id="alt-hide-existing" checked onchange="renderAltPickList(document.getElementById('alt-search').value)"> Hide songs already in this setlist
+    <label class="cb" style="margin:0 6px 12px 0">
+      <input type="checkbox" id="alt-hide-existing" checked onchange="renderAltPickList(document.getElementById('alt-search').value)"><span class="cb-on">Hiding songs already in this setlist</span><span class="cb-off">Showing songs already in this setlist</span>
     </label>
-    <label style="display:flex;align-items:center;gap:6px;font-size:0.78rem;color:var(--text-dim);cursor:pointer;margin-bottom:12px">
-      <input type="checkbox" id="alt-hide-tryout" onchange="renderAltPickList(document.getElementById('alt-search').value)"> Only ✓ Ready songs
+    <label class="cb" style="margin:0 0 12px">
+      <input type="checkbox" id="alt-hide-tryout" onchange="renderAltPickList(document.getElementById('alt-search').value)"><span class="cb-on">Only ✓ Ready songs</span><span class="cb-off">Ready and not ready</span>
     </label>
     <div class="song-pick-list" id="alt-pick-list"></div>
     <div class="modal-footer">
@@ -1676,11 +1698,11 @@ select.fi { cursor: pointer; }
       <div class="fg form-play-hint" id="ug-import-play"></div>
     </div>
     <div class="fg">
-      <label style="display:flex;align-items:center;gap:6px;cursor:pointer">
-        <input type="checkbox" id="ug-import-tryout"> <span class="tryout-icon">✓</span> Ready
+      <label class="cb">
+        <input type="checkbox" id="ug-import-tryout"><span class="cb-on">✓ Ready</span><span class="cb-off">Not ready</span>
       </label>
-      <label style="display:flex;align-items:center;gap:6px;cursor:pointer;margin-top:6px">
-        <input type="checkbox" id="ug-import-mine"> 👤 Only for me
+      <label class="cb" style="margin-left:6px">
+        <input type="checkbox" id="ug-import-mine"><span class="cb-on">👤 Only for me</span><span class="cb-off">For the band</span>
       </label>
     </div>
     <div class="fg">
@@ -1698,15 +1720,15 @@ select.fi { cursor: pointer; }
     <div class="fg"><label>Setlist <span style="color:var(--text-dim);font-weight:400">(its songs, name and image)</span></label><select class="fi" id="pge-set" onchange="pgeSetChanged()"></select></div>
     <div class="fg"><label>Name <span style="color:var(--text-dim);font-weight:400">(shown on the audience page)</span></label><input class="fi" id="pge-name" maxlength="80" placeholder="Defaults to the setlist's name" oninput="this.dataset.auto=''"></div>
     <div class="fg"><label>Date</label><input class="fi" type="date" id="pge-date"></div>
-    <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:.9rem;margin-bottom:8px">
-      <input type="checkbox" id="pge-hide"> Hide songs <span style="color:var(--text-dim);font-size:.8rem">(only name, date and image — people can still comment)</span></label>
-    <label id="pge-img-row" style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:.9rem;margin-bottom:8px">
-      <input type="checkbox" id="pge-use-img"> Use the setlist's image</label>
+    <div style="margin-bottom:8px"><label class="cb" title="Only name, date and image — people can still comment">
+      <input type="checkbox" id="pge-hide"><span class="cb-on">Songs hidden</span><span class="cb-off">Songs shown</span></label></div>
+    <div id="pge-img-row" style="margin-bottom:8px"><label class="cb">
+      <input type="checkbox" id="pge-use-img"><span class="cb-on">Use the setlist's image</span><span class="cb-off">Keep the current image</span></label></div>
     <div style="margin-top:12px"><div style="font-size:.7rem;text-transform:uppercase;letter-spacing:.08em;color:var(--text-dim);margin-bottom:6px">Add likes, requests and comments</div>
-      <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:.9rem;margin-bottom:6px">
-        <input type="checkbox" id="pge-add-snap"> From 📸 <select class="fi" id="pge-snap" style="flex:1;min-width:0" onchange="document.getElementById('pge-add-snap').checked=true"></select></label>
-      <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:.9rem">
-        <input type="checkbox" id="pge-add-live"> <span id="pge-live-label"></span></label>
+      <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px"><label class="cb">
+        <input type="checkbox" id="pge-add-snap"><span class="cb-on">Add from 📸</span><span class="cb-off">Not from 📸</span></label><select class="fi" id="pge-snap" style="flex:1;min-width:0" onchange="document.getElementById('pge-add-snap').checked=true"></select></div>
+      <label class="cb" style="white-space:normal">
+        <input type="checkbox" id="pge-add-live"><span class="cb-on">Add: <span id="pge-live-label"></span></span><span class="cb-off">Don't add: <span id="pge-live-label-off"></span></span></label>
       <p style="font-size:.78rem;color:var(--text-dim);margin-top:6px">Added on top of what the gig already has. Likes and comments people left on it are always kept.</p>
     </div>
     <div class="modal-footer">
@@ -1729,11 +1751,11 @@ select.fi { cursor: pointer; }
   <div class="modal" style="max-width:320px">
     <h2>Print options</h2>
     <div style="display:flex;flex-direction:column;gap:12px;margin-bottom:4px">
-      <label style="display:flex;align-items:center;gap:10px;cursor:pointer">
-        <input type="checkbox" id="print-capo" style="width:16px;height:16px"> Include <span id="lbl-print-capo">Capo</span>
+      <label class="cb" style="align-self:flex-start">
+        <input type="checkbox" id="print-capo"><span class="cb-on">Include <span class="lbl-print-capo">Capo</span></span><span class="cb-off">No <span class="lbl-print-capo">Capo</span></span>
       </label>
-      <label style="display:flex;align-items:center;gap:10px;cursor:pointer">
-        <input type="checkbox" id="print-harp" style="width:16px;height:16px"> Include Harp
+      <label class="cb" style="align-self:flex-start">
+        <input type="checkbox" id="print-harp"><span class="cb-on">Include Harp</span><span class="cb-off">No Harp</span>
       </label>
     </div>
     <div class="modal-footer">
@@ -1959,6 +1981,7 @@ async function boot() {
     clean.searchParams.delete('_hr');
     history.replaceState(null, '', clean.pathname + clean.search + clean.hash);
   }
+  setAppLang(appLang);   // Language (⋯ menu): starts the Italian translation when chosen
   // One-time migration: move legacy unnamespaced data into the two_of_us key
   if (!DATA_NS && !localStorage.getItem(STORAGE_KEY) && localStorage.getItem('rep_v2')) {
     localStorage.setItem(STORAGE_KEY, localStorage.getItem('rep_v2'));
@@ -2323,7 +2346,7 @@ function mineChips(s) {
 //   ugOnclick - raw onclick attribute value for the UG link (e.g. to stopPropagation, or flag
 //               playOpenedUG); omit for no onclick at all
 function songTitleLink(s, { cls = '', plainTag = '', wrap = '', crdStop = false, ugOnclick = '' } = {}) {
-  const inner = wrap ? `<${wrap}>${esc(s.title)}</${wrap}>` : esc(s.title);
+  const inner = wrap ? `<${wrap} class="no-tr">${esc(s.title)}</${wrap}>` : `<span class="no-tr">${esc(s.title)}</span>`;
   if (s.crd) {
     const stop = crdStop ? 'event.stopPropagation();' : '';
     return `<a class="${cls ? cls + ' ' : ''}crd-open" href="javascript:void(0)" onclick="${stop}openCrdReader(${jsq(s.id)})">${inner}</a>`;
@@ -2523,10 +2546,10 @@ function songDisplayRow(s, likes, reqs) {
   const mineCol = mineChips(s);
   const titleEl = songTitleLink(s, { cls: 'tbl-title', wrap: 'strong' });
   // Harp / Lyrics only checkboxes: shown with the Songs toolbar's "Harp 🎤" toggle (songsShowChecks)
-  const checks = songsShowChecks ? `<label class="row-tryout" title="Harp (key from the band key)" onclick="event.stopPropagation()">
-        <input type="checkbox" ${s.harp ? 'checked' : ''} onchange="toggleSongHarp(${jsq(s.id)})"> <span class="lyrics-icon">Harp</span></label>
-      <label class="row-tryout" title="🎤 Lyrics only: the chord reader shows the words without chords" onclick="event.stopPropagation()">
-        <input type="checkbox" ${s.lyricsOnly ? 'checked' : ''} onchange="toggleSongLyricsOnly(${jsq(s.id)})"> <span class="lyrics-icon">🎤</span></label>` : '';
+  const checks = songsShowChecks ? `<label class="row-tryout cb" title="Harp (key from the band key)" onclick="event.stopPropagation()">
+        <input type="checkbox" ${s.harp ? 'checked' : ''} onchange="toggleSongHarp(${jsq(s.id)})"><span class="cb-on">Harp</span><span class="cb-off">No harp</span></label>
+      <label class="row-tryout cb" title="🎤 Lyrics only: the chord reader shows the words without chords" onclick="event.stopPropagation()">
+        <input type="checkbox" ${s.lyricsOnly ? 'checked' : ''} onchange="toggleSongLyricsOnly(${jsq(s.id)})"><span class="cb-on">🎤 Lyrics</span><span class="cb-off">🎸 Chords</span></label>` : '';
   const rowCls = readySwap && s.tryOut ? 'song-notready-row' : '';
   return `<tr class="${rowCls}" style="cursor:pointer" onclick="handleRowClick(event,${jsq(s.id)})">
     <td>
@@ -2538,8 +2561,8 @@ function songDisplayRow(s, likes, reqs) {
     <td>${reqs ? `<span class="live-likes">🙋 ${reqs}</span>` : '<span style="color:var(--text-dim)">—</span>'}</td>` : ''}
     <td class="mine-col">${mineCol ? `<div class="kch-wrap">${mineCol}</div>` : ''}</td>
     <td><div class="row-actions">
-      <label class="row-tryout" title="✓ Ready (the audience can request it in Live)" onclick="event.stopPropagation()">
-        <input type="checkbox" ${s.tryOut ? '' : 'checked'} onchange="toggleSongTryOut(${jsq(s.id)})"> <span class="tryout-icon">✓</span>
+      <label class="row-tryout cb" title="✓ Ready (the audience can request it in Live)" onclick="event.stopPropagation()">
+        <input type="checkbox" ${s.tryOut ? '' : 'checked'} onchange="toggleSongTryOut(${jsq(s.id)})"><span class="cb-on">✓ Ready</span><span class="cb-off">Not ready</span>
       </label>
       ${checks}
       ${s.mine ? (iAmLead() ? `<button class="btn btn-secondary btn-sm" onclick="event.stopPropagation();mineToBand(${jsq(s.id)})" title="${mineSource(s) ? 'Put your version into the band\'s song (with your next ⬆ Push)' : 'Add this song of yours to the band (with your next ⬆ Push)'}">➜ Band</button>`
@@ -2561,11 +2584,11 @@ function songEditRow(s) {
         <label class="ie-lbl">Band key<input class="inline-fi inline-sm" id="ie-key" value="${esc(s.key||'')}" placeholder="G" title="The band key: the key this band plays the song in (the sounding key). The capo and the half-step tuning give the shapes you play" oninput="formPlayHint('ie-')" ${k}></label>
         <label class="ie-lbl">${capoWord()}<input class="inline-fi inline-sm" id="ie-capo" value="${esc(s.capo||'')}" placeholder="0" oninput="formPlayHint('ie-')" ${k}></label>
         <span class="form-play-hint" id="ie-play">${esc(playHintText(s.key, s.capo))}</span>
-        <label class="ie-lyr ie-harp" title="Harp: its key is the band key, or the relative major for a minor key"><input type="checkbox" id="ie-harp" ${s.harp ? 'checked' : ''}> Harp</label>
-        <label class="ie-lyr" title="Lyrics only: the chord reader shows the words without chords"><input type="checkbox" id="ie-lyrics" ${s.lyricsOnly ? 'checked' : ''}> 🎤 Lyrics</label>
+        <label class="ie-lyr ie-harp cb" title="Harp: its key is the band key, or the relative major for a minor key"><input type="checkbox" id="ie-harp" ${s.harp ? 'checked' : ''}><span class="cb-on">Harp</span><span class="cb-off">No harp</span></label>
+        <label class="ie-lyr cb" title="Lyrics only: the chord reader shows the words without chords"><input type="checkbox" id="ie-lyrics" ${s.lyricsOnly ? 'checked' : ''}><span class="cb-on">🎤 Lyrics only</span><span class="cb-off">🎸 Chords</span></label>
       </div>
       <div class="ie-checks">
-        <label><input type="checkbox" id="ie-tryout" ${s.tryOut ? '' : 'checked'}> <span class="tryout-icon">✓</span> Ready</label>
+        <label class="cb"><input type="checkbox" id="ie-tryout" ${s.tryOut ? '' : 'checked'}><span class="cb-on">✓ Ready</span><span class="cb-off">Not ready</span></label>
       </div>
     </td>
     <td><input class="inline-fi" id="ie-tags" value="${esc(s.tags||'')}" placeholder="Tags" ${k}></td>
@@ -3276,7 +3299,7 @@ function propLeadRender(el) {
         if (/Setlist$/.test(op.type) && !propCur) return '';
         if (op.type === 'addSong') {
           const have = !!propCur.band.songs?.[op.id], m = op.song || {};
-          return `<div class="prop-op${have ? ' dis' : ''}"><label><input type="checkbox" id="${id}" ${have ? 'disabled' : 'checked'}> ➕ <b>${esc(m.title || '')}</b> <span class="adm-dim">${esc(m.tags || '')}${m.key ? ' · key ' + esc(m.key) : ''}${m.origKey ? ' · original ' + esc(m.origKey) : ''}</span></label>${have ? ' <span class="prop-st same">already in the band</span>' : ''}
+          return `<div class="prop-op${have ? ' dis' : ''}"><label class="cb"><input type="checkbox" id="${id}" ${have ? 'disabled' : 'checked'}><span class="cb-on">✓ Accept</span><span class="cb-off">Skip</span></label> <label>➕ <b>${esc(m.title || '')}</b> <span class="adm-dim">${esc(m.tags || '')}${m.key ? ' · key ' + esc(m.key) : ''}${m.origKey ? ' · original ' + esc(m.origKey) : ''}</span></label>${have ? ' <span class="prop-st same">already in the band</span>' : ''}
             ${m.crd ? `<details><summary class="adm-dim">Chords</summary><div class="prop-diff">${esc(m.crd)}</div></details>` : ''}</div>`;
         }
         if (/Setlist$/.test(op.type)) return propSetlistHtml(op, id);
@@ -3289,7 +3312,7 @@ function propLeadRender(el) {
           if (f === 'crd') return `<tr><td>${PROP_FIELD.crd}</td><td colspan="2"><div class="prop-diff">${propLineDiff(now, mg?.ok ? mg.text : ch.to)}</div>${mg?.ok ? '<div class="adm-dim" style="font-size:.72rem">Shown: current → both combined</div>' : ''}</td><td>${st}</td></tr>`;
           return `<tr><td>${PROP_FIELD[f] || esc(f)}</td><td>${propShow(ch.to)}</td><td>${propShow(now)}</td><td>${st}</td></tr>`;
         }).join('');
-        return `<div class="prop-op${gone ? ' dis' : ''}"><label><input type="checkbox" id="${id}" ${gone ? 'disabled' : 'checked'}> ✎ <b>${esc(op.title || op.id)}</b></label>${op.cat ? ' <span class="adm-dim">· the song itself: every band that plays it sees this</span>' : ''}${gone ? ' <span class="prop-st same">no longer in the band</span>' : ''}
+        return `<div class="prop-op${gone ? ' dis' : ''}"><label class="cb"><input type="checkbox" id="${id}" ${gone ? 'disabled' : 'checked'}><span class="cb-on">✓ Accept</span><span class="cb-off">Skip</span></label> <label>✎ <b>${esc(op.title || op.id)}</b></label>${op.cat ? ' <span class="adm-dim">· the song itself: every band that plays it sees this</span>' : ''}${gone ? ' <span class="prop-st same">no longer in the band</span>' : ''}
           <table class="prop-tbl"><tr><th></th><th>Proposed</th><th>Now</th><th></th></tr>${rows}</table></div>`;
       }).join('')}
       <textarea class="fi" id="pp-${k}-reply" rows="2" placeholder="Reply (optional)" style="margin-top:8px"></textarea>
@@ -3406,11 +3429,11 @@ function propSetlistHtml(op, id) {
   const cur = (propCur.band.setlists || []).find(sl => sl.id === op.id);
   if (op.type === 'addSetlist') {
     const have = !!cur;
-    return `<div class="prop-op${have ? ' dis' : ''}"><label><input type="checkbox" id="${id}" ${have ? 'disabled' : 'checked'}> ➕ New setlist <b>${esc(op.name || '')}</b></label>${have ? ' <span class="prop-st same">already in the band</span>' : ''}
+    return `<div class="prop-op${have ? ' dis' : ''}"><label class="cb"><input type="checkbox" id="${id}" ${have ? 'disabled' : 'checked'}><span class="cb-on">✓ Accept</span><span class="cb-off">Skip</span></label> <label>➕ New setlist <b>${esc(op.name || '')}</b></label>${have ? ' <span class="prop-st same">already in the band</span>' : ''}
       <div class="adm-dim" style="font-size:.78rem">${(op.setlist?.items || []).map(propItemTitle).map(esc).join(' · ')}</div></div>`;
   }
-  if (op.type === 'deleteSetlist') return `<div class="prop-op${cur ? '' : ' dis'}"><label><input type="checkbox" id="${id}" ${cur ? '' : 'disabled'}> 🗑 Delete setlist <b>${esc(op.name || '')}</b></label>${cur ? ' <span class="prop-st cf">not ticked by default</span>' : ' <span class="prop-st same">already gone</span>'}</div>`;
-  if (!cur) return `<div class="prop-op dis"><label><input type="checkbox" id="${id}" disabled> ✎ Setlist <b>${esc(op.name || '')}</b></label> <span class="prop-st same">no longer in the band</span></div>`;
+  if (op.type === 'deleteSetlist') return `<div class="prop-op${cur ? '' : ' dis'}"><label class="cb"><input type="checkbox" id="${id}" ${cur ? '' : 'disabled'}><span class="cb-on">✓ Accept</span><span class="cb-off">Skip</span></label> <label>🗑 Delete setlist <b>${esc(op.name || '')}</b></label>${cur ? ' <span class="prop-st cf">not ticked by default</span>' : ' <span class="prop-st same">already gone</span>'}</div>`;
+  if (!cur) return `<div class="prop-op dis"><label class="cb"><input type="checkbox" id="${id}" disabled><span class="cb-on">✓ Accept</span><span class="cb-off">Skip</span></label> <label>✎ Setlist <b>${esc(op.name || '')}</b></label> <span class="prop-st same">no longer in the band</span></div>`;
   slIids(cur);
   const has = iid => cur.items.some(it => it.iid === iid), curItem = iid => slItem(cur.items.find(it => it.iid === iid) || {});
   const rows = Object.entries(op.fields || {}).map(([f, ch]) => {
@@ -3431,7 +3454,7 @@ function propSetlistHtml(op, id) {
         : `<span class="prop-st cf">⚠ changed meanwhile</span> <select class="fi" id="${id}-i-${x.iid.replace(/[^\w-]/g, '_')}-${f}" style="font-size:.75rem;padding:2px"><option value="to">use proposed</option><option value="now">keep current</option></select>`}</div>`;
     }).join('');
   }).join('');
-  return `<div class="prop-op"><label><input type="checkbox" id="${id}" checked> ✎ Setlist <b>${esc(op.name || '')}</b></label>
+  return `<div class="prop-op"><label class="cb"><input type="checkbox" id="${id}" checked><span class="cb-on">✓ Accept</span><span class="cb-off">Skip</span></label> <label>✎ Setlist <b>${esc(op.name || '')}</b></label>
     ${rows ? `<table class="prop-tbl"><tr><th></th><th>Proposed</th><th>Now</th><th></th></tr>${rows}</table>` : ''}
     <div style="font-size:.8rem;margin-top:6px">${lines}</div></div>`;
 }
@@ -3749,7 +3772,7 @@ function renderAdminTab() {
     <div class="adm-sec"><div class="adm-sec-h">Bands <button class="btn btn-primary btn-sm" onclick="adminCreateBand()">+ New band</button></div>${bandRows}</div>
     <div class="adm-sec"><div class="adm-sec-h">Catalogue <span class="adm-dim">${Object.keys(cat).length} songs</span></div>
       <div class="adm-member"><input class="fi" placeholder="Search title or artist" value="${esc(adminQ)}" oninput="adminSearch(this.value)" style="max-width:280px">
-        <label class="tune-toggle"><input type="checkbox" ${adminOrphans ? 'checked' : ''} onchange="adminOrphans=this.checked;renderAdminTab()"> Only songs no band plays or hidden everywhere</label></div>
+        <label class="tune-toggle cb"><input type="checkbox" ${adminOrphans ? 'checked' : ''} onchange="adminOrphans=this.checked;renderAdminTab()"><span class="cb-on">Only songs no band plays or hidden everywhere</span><span class="cb-off">All songs</span></label></div>
       ${songRows || '<div class="adm-dim">No songs match</div>'}${songs.length > 200 ? `<div class="adm-dim">… ${songs.length - 200} more — search to narrow</div>` : ''}</div>`;
 }
 // 🔍 Review all sheets: a dry run over songs.json (the safe fixes and the flags, per song), then
@@ -4950,8 +4973,7 @@ function syncTuneToggles() {
   if (lblF) lblF.textContent = capoWord();
   const lblU = document.getElementById('lbl-ug-capo');
   if (lblU) lblU.textContent = capoWord();
-  const lblP = document.getElementById('lbl-print-capo');
-  if (lblP) lblP.textContent = capoWord();
+  document.querySelectorAll('.lbl-print-capo').forEach(el => { el.textContent = capoWord(); });
 }
 
 // ─────────────────────────────────────────
@@ -5920,11 +5942,11 @@ function slEditRow(s, i, nested) {
       <label class="ie-lbl">Band key<input class="inline-fi inline-sm" id="sl-ie-key" value="${esc(s.key||'')}" placeholder="G" title="The band key: the key this band plays the song in (the sounding key). The capo and the half-step tuning give the shapes you play" oninput="formPlayHint('sl-ie-')" ${k}></label>
       <label class="ie-lbl">${capoWord()}<input class="inline-fi inline-sm" id="sl-ie-capo" value="${esc(s.capo||'')}" placeholder="0" oninput="formPlayHint('sl-ie-')" ${k}></label>
       <span class="form-play-hint" id="sl-ie-play">${esc(playHintText(s.key, s.capo))}</span>
-      <label class="ie-lyr ie-harp" title="Harp: its key is the band key, or the relative major for a minor key"><input type="checkbox" id="sl-ie-harp" ${s.harp ? 'checked' : ''}> Harp</label>
-        <label class="ie-lyr" title="Lyrics only: the chord reader shows the words without chords"><input type="checkbox" id="sl-ie-lyrics" ${s.lyricsOnly ? 'checked' : ''}> 🎤 Lyrics</label>
+      <label class="ie-lyr ie-harp cb" title="Harp: its key is the band key, or the relative major for a minor key"><input type="checkbox" id="sl-ie-harp" ${s.harp ? 'checked' : ''}><span class="cb-on">Harp</span><span class="cb-off">No harp</span></label>
+        <label class="ie-lyr cb" title="Lyrics only: the chord reader shows the words without chords"><input type="checkbox" id="sl-ie-lyrics" ${s.lyricsOnly ? 'checked' : ''}><span class="cb-on">🎤 Lyrics only</span><span class="cb-off">🎸 Chords</span></label>
     </div>
     <div class="ie-checks">
-      <label><input type="checkbox" id="sl-ie-tryout" ${s.tryOut ? '' : 'checked'}> <span class="tryout-icon">✓</span> Ready</label>
+      <label class="cb"><input type="checkbox" id="sl-ie-tryout" ${s.tryOut ? '' : 'checked'}><span class="cb-on">✓ Ready</span><span class="cb-off">Not ready</span></label>
     </div>
     <input class="inline-fi" id="sl-ie-tags" value="${esc(s.tags||'')}" placeholder="Tags" ${k}>
     <div>
@@ -6663,7 +6685,7 @@ function renderPickList(q) {
     const already = have.has(s.id);
     return `
     <label class="song-pick-item">
-      <input type="checkbox" value="${s.id}">
+      <span class="cb"><input type="checkbox" value="${s.id}"><span class="cb-on">✓ Add</span><span class="cb-off">Skip</span></span>
       <div>
         <div class="pick-title${s.tryOut ? '' : ' song-ready'}">${esc(s.title)}${already ? ' <span class="kch">✓ In setlist</span>' : ''}</div>
         <div class="pick-sub">${esc(s.tags)}${s.key?' · '+esc(s.key):''}</div>
@@ -7163,6 +7185,1023 @@ function uid() {
 }
 
 let _tt;
+// ─────────────────────────────────────────
+// LANGUAGE (Andrea, 2026-12-05): ⋯ menu → Language: English (default) or Italiano, device-local
+// (localStorage[LANG_KEY]). The app is written in English; in Italian a MutationObserver translates
+// every text node and title/placeholder/aria-label as it appears (I18N_IT: exact strings, plus
+// patterns where {} stands for any text — the Italian side uses {} in order, or {1} {2}… to pick
+// or drop them). confirm/prompt/alert go through tr(). Song titles, tags, chord sheets and other
+// data are skipped (I18N_SKIP, .no-tr). Text not in the dictionary stays English.
+// ─────────────────────────────────────────
+const LANG_KEY = 'rep_lang';
+let appLang = (() => { try { return localStorage.getItem(LANG_KEY) === 'it' ? 'it' : 'en'; } catch { return 'en'; } })();
+const I18N_IT = /*I18N-DICT-START*/{
+"✎ Edit profiles…": "✎ Modifica profili…",
+"Songs": "Canzoni",
+"Setlists": "Scalette",
+"Requests": "Richieste",
+"Gigs": "Serate",
+"Proposals": "Proposte",
+"Half-step down tuning": "Accordatura mezzo tono sotto",
+"½ step ↓": "½ tono ↓",
+"Standard tuning": "Accordatura standard",
+"Std tuning": "Std",
+"Keyboard Mode": "Modalità tastiera",
+"Keys": "Tastiera",
+"Guitar Mode": "Modalità chitarra",
+"Guitar": "Chitarra",
+"Pedal Auto-scroll": "Auto-scroll pedale",
+"Pedal auto": "Pedale auto",
+"Pedal scrolls": "Il pedale scorre",
+"Pedal scroll": "Pedale scorre",
+"👤 Account": "👤 Account",
+"❓ Help": "❓ Aiuto",
+"Export": "Esporta",
+"Import": "Importa",
+"Pedal tap = speed": "Tocco pedale = velocità",
+"Pedal tap = play/pause": "Tocco pedale = play/pausa",
+"Grey = not ready": "Grigio = non pronta",
+"Rows all the same": "Righe tutte uguali",
+"↻ Update": "↻ Aggiorna",
+"Update": "Aggiorna",
+"Later": "Più tardi",
+"+ Add Song": "+ Aggiungi canzone",
+"📚 Other songs": "📚 Altre canzoni",
+"⎙ Print": "⎙ Stampa",
+"Any chords": "Accordi: tutte",
+"🎸 Has chords": "🎸 Con accordi",
+"No chords": "Senza accordi",
+"Any song": "Tutte le canzoni",
+"✓ Ready": "✓ Pronta",
+"Not ready": "Non pronta",
+"Band + mine": "Band + mie",
+"Band only": "Solo band",
+"👤 Mine only": "👤 Solo mie",
+"Harp 🎤": "Armonica 🎤",
+"Clear totals": "Azzera totali",
+"Title": "Titolo",
+"Artist · Tags": "Artista · Tag",
+"No songs yet": "Ancora nessuna canzone",
+"+ New Setlist": "+ Nuova scaletta",
+"Generic": "Generiche",
+"None yet": "Ancora nessuna",
+"Showcase": "Showcase",
+"Rehearsal": "Prove",
+"Select or create a setlist": "Scegli o crea una scaletta",
+"Choose a setlist…": "Scegli una scaletta…",
+"No setlist": "Nessuna scaletta",
+"Audience requests": "Richieste del pubblico",
+"Show one setlist to your audience on their phones, as tag bubbles (they scan a QR code — no app or account needed), and get their song requests here, live. It needs a free Firebase project: a one-time setup of about 15 minutes, explained step by step in the": "Mostra una scaletta al pubblico sui loro telefoni, come bolle di tag (inquadrano un QR code — niente app né account), e ricevi qui le loro richieste, in diretta. Serve un progetto Firebase gratuito: una configurazione di circa 15 minuti, spiegata passo passo nella",
+"setup guide": "guida di configurazione",
+". Then paste the two values it gives you here.": ". Poi incolla qui i due valori che ti dà.",
+"Web API key": "Chiave Web API",
+"Database URL": "URL del database",
+"Save": "Salva",
+"Set up and sign in on the": "Configura e accedi nella scheda",
+"tab to take audience requests": "per ricevere le richieste del pubblico",
+"Move to me": "Sposta a me",
+"Copy to me": "Copia a me",
+"Cancel": "Annulla",
+"⧉ Copy to me": "⧉ Copia a me",
+"➜ Move to me": "➜ Sposta a me",
+"Songs in the catalogue that this band doesn't have: other bands' songs and songs no band plays. Adding one reuses it, with its chords — no typing it again.": "Canzoni del catalogo che questa band non ha: canzoni di altre band e canzoni che nessuna band suona. Aggiungerne una la riusa, con i suoi accordi — senza riscriverla.",
+"Close": "Chiudi",
+"Using the app": "Usare l'app",
+"Setup (leads)": "Configurazione (leader)",
+"Getting started (once per device)": "Per iniziare (una volta per dispositivo)",
+"GitHub token": "Token GitHub",
+": on github.com → Settings → Developer settings → Fine-grained tokens → Generate. Resource owner": ": su github.com → Settings → Developer settings → Fine-grained tokens → Generate. Resource owner",
+", repositories": ", repository",
+", permission": ", permesso",
+". Paste it under": ". Incollalo in",
+"Live sign-in": "Accesso Live",
+": Live tab → sign in with the email and password your lead gave you.": ": scheda Live → accedi con l'email e la password che ti ha dato il leader.",
+"Pick your band in the dropdown next to the title.": "Scegli la tua band nel menu accanto al titolo.",
+"⋯ → 👤 Account": "⋯ → 👤 Account",
+"shows who you are and your role.": "mostra chi sei e il tuo ruolo.",
+"Every day": "Ogni giorno",
+"gets the band's latest songs and setlists.": "scarica le ultime canzoni e scalette della band.",
+"saves your own things: capos, speeds, settings, 👤 songs and setlists.": "salva le tue cose: capo, velocità, impostazioni, canzoni 👤 e scalette.",
+"Your capo, tuning and speed are yours": "Capo, accordatura e velocità sono tuoi",
+": changing them never changes the band.": ": cambiarli non cambia mai la band.",
+"👤 My songs": "👤 Le mie canzoni",
+": tick": ": seleziona",
+"Only for me": "Solo per me",
+"when adding a song, tap": "quando aggiungi una canzone, tocca",
+"on a band song's row to": "sulla riga di una canzone della band per",
+"it to you (the same song, out of the band) or": "a te (la stessa canzone, fuori dalla band) o",
+"it (a separate song), or add one from": "(una canzone separata), oppure aggiungine una da",
+"Changing the band's songs or setlists": "Cambiare canzoni o scalette della band",
+": just edit them and ⬆ Push — as a mate your changes go to the leads as a": ": modificale e fai ⬆ Push — da membro le tue modifiche vanno ai leader come",
+"📤 Propose": "📤 Proponi",
+"on a 👤 song sends it too. The": "su una canzone 👤 la invia anche. La",
+"📡 Follow": "📡 Segui",
+": the header's 📡 → Follow, and songs open on your device when the lead opens them.": ": il 📡 nell'intestazione → Segui, e le canzoni si aprono sul tuo dispositivo quando il leader le apre.",
+"Filters:": "Filtri:",
+"Band + mine / Band only / 👤 Mine only": "Band + mie / Solo band / 👤 Solo mie",
+"in the Songs toolbar.": "nella barra delle Canzoni.",
+"GitHub (the songs and setlists)": "GitHub (canzoni e scalette)",
+"Organization": "Organizzazione",
+"(free plan). Repos:": "(piano gratuito). Repository:",
+"(catalogue and band files) and": "(catalogo e file delle band) e",
+"(everyone's own data and proposals, a branch per person).": "(i dati e le proposte di ognuno, un branch a persona).",
+"Teams:": "Team:",
+"write both repos,": "scrivono in entrambi i repository,",
+"write only": "scrivono solo in",
+". So GitHub itself stops mates from changing the band files.": ". Così GitHub stesso impedisce ai membri di cambiare i file della band.",
+"Adding someone": "Aggiungere qualcuno",
+"Everyone uses": "Ognuno usa",
+"their own": "il proprio",
+"GitHub account: their data goes on their own branch and their proposals carry their name.": "account GitHub: i suoi dati vanno sul suo branch e le sue proposte portano il suo nome.",
+"Firebase (Live, Requests, Follow lead)": "Firebase (Live, Richieste, Segui il leader)",
+"Firebase console → Authentication →": "Console Firebase → Authentication →",
+"Add user": "Add user",
+"(email + password) for each person, then they sign in once in the Live tab.": "(email + password) per ogni persona, poi accedono una volta nella scheda Live.",
+"The database rules (in": "Le regole del database (in",
+"The band (Admin tab, admins only)": "La band (scheda Admin, solo admin)",
+"+ New band": "+ Nuova band",
+", rename, and per band": ", rinomina, e per ogni band",
+"+ Add": "+ Aggiungi",
+"a person as": "una persona come",
+"Lead": "Leader",
+"Mate": "Membro",
+": it updates GitHub and Firebase at once, no push.": ": aggiorna GitHub e Firebase insieme, senza push.",
+"The lower role wins: a lead signed in to Live as a mate acts as a mate.": "Vince il ruolo più basso: un leader entrato in Live come membro agisce da membro.",
+"Reviewing proposals": "Rivedere le proposte",
+"📥 Proposals (N)": "📥 Proposte (N)",
+"combine both": "combina entrambe",
+"). Accept the ticked ones or reject, with a reply.": "). Accetta quelle selezionate o rifiuta, con una risposta.",
+"⧉ Copy / move setlist": "⧉ Copia / sposta scaletta",
+"Move": "Sposta",
+"Copy": "Copia",
+"📥 Proposals": "📥 Proposte",
+"🙈 Hidden songs": "🙈 Canzoni nascoste",
+"Songs this band hid with ✕. They're still in the catalogue and other bands.": "Canzoni che questa band ha nascosto con ✕. Sono ancora nel catalogo e nelle altre band.",
+"👫 Friends link": "👫 Link amici",
+"Loading QR code…": "Caricamento QR code…",
+"Audience QR": "QR pubblico",
+"Link (QR, print and Copy link)": "Link (QR, stampa e Copia link)",
+"↺ Default": "↺ Predefinito",
+"Cards per A4 sheet": "Biglietti per foglio A4",
+"Copy link": "Copia link",
+"🖨 Print": "🖨 Stampa",
+"Add Song": "Aggiungi canzone",
+"Title *": "Titolo *",
+"Tags (comma separated)": "Tag (separati da virgole)",
+"Original key": "Tonalità originale",
+"Band key": "Tonalità band",
+"Harp": "Armonica",
+"No harp": "Senza armonica",
+"🎤 Lyrics only": "🎤 Solo testo",
+"🎸 Chords": "🎸 Accordi",
+"👤 Mine": "👤 Mia",
+"Chord Sheet (CRD)": "Spartito (CRD)",
+"📋 Paste": "📋 Incolla",
+"⤢ Full editor": "⤢ Editor completo",
+"New Setlist": "Nuova scaletta",
+"Name *": "Nome *",
+"Live (gig, rehearsal or soundcheck — has a date)": "Live (concerto, prova o soundcheck — ha una data)",
+"Generic (no date)": "Generica (senza data)",
+"👤 My setlist": "👤 Mia scaletta",
+"Band setlist": "Scaletta della band",
+"Type": "Tipo",
+"Gig": "Concerto",
+"Date": "Data",
+"Image": "Immagine",
+"⧉ Copy / move…": "⧉ Copia / sposta…",
+"Start a live": "Inizia un live",
+"Every song you open in the chord reader is noted down, in order, shown in Now playing and marked played when you close it, until you tap Stop — then it's saved as a live setlist and pushed. It keeps recording even if you close the app. While no live is running, opening a song changes nothing.": "Ogni canzone che apri nel lettore accordi viene annotata, in ordine, mostrata in Ora suoniamo e segnata come suonata quando la chiudi, finché non tocchi Stop — poi viene salvata come scaletta live e inviata. Continua a registrare anche se chiudi l'app. Senza un live in corso, aprire una canzone non cambia nulla.",
+"Past live snapshots": "Istantanee dei live passati",
+"Edit Profiles": "Modifica profili",
+"Add a profile": "Aggiungi un profilo",
+"Starts empty on this device — switch to it, add songs, then ⬆ Push to publish its own repertoire file to the repo.": "Parte vuoto su questo dispositivo — passa a quello, aggiungi canzoni, poi ⬆ Push per pubblicare il suo file nel repository.",
+"Add Songs": "Aggiungi canzoni",
+"Hiding songs already in this setlist": "Nascondo le canzoni già in scaletta",
+"Showing songs already in this setlist": "Mostro le canzoni già in scaletta",
+"Only ✓ Ready songs": "Solo canzoni ✓ Pronte",
+"Ready and not ready": "Pronte e non pronte",
+"+ Add all songs": "+ Aggiungi tutte",
+"+ Add artist": "+ Aggiungi artista",
+"Add Selected": "Aggiungi selezionate",
+"Set Alternate": "Imposta alternativa",
+"Set": "Imposta",
+"Add Section": "Aggiungi sezione",
+"Push to GitHub": "Push su GitHub",
+"Data:": "Dati:",
+"(private).": "(privato).",
+"A fine-grained token for that repo with": "Un token fine-grained per quel repository con",
+"(or a classic token with": "(o un token classico con",
+"Stored only in this browser.": "Salvato solo in questo browser.",
+"Clear settings": "Cancella impostazioni",
+"Save & Push": "Salva e Push",
+"← Back": "← Indietro",
+"⌄ More": "⌄ Altro",
+"Playing key": "Tonalità suonata",
+"💾 Save": "💾 Salva",
+"Scroll": "Scorri",
+"← Done": "← Fatto",
+"Chord Sheet Editor": "Editor spartito",
+"Chords inline like [G], or on their own line above the lyrics · [Verse]/[Chorus] for section labels": "Accordi in linea come [G], o su una riga sopra il testo · [Verse]/[Chorus] per le sezioni",
+"🔍 Review": "🔍 Controlla",
+"👁 Preview": "👁 Anteprima",
+"🔍 Review chord sheet": "🔍 Controlla spartito",
+"Fix all": "Correggi tutto",
+"Import from Ultimate Guitar": "Importa da Ultimate Guitar",
+"Paste UG Link": "Incolla link UG",
+"👤 Only for me": "👤 Solo per me",
+"For the band": "Per la band",
+"Chord Sheet (optional)": "Spartito (facoltativo)",
+"📋 Paste chords": "📋 Incolla accordi",
+"New past gig": "Nuova serata passata",
+"Setlist": "Scaletta",
+"(its songs, name and image)": "(canzoni, nome e immagine)",
+"Name": "Nome",
+"(shown on the audience page)": "(mostrato nella pagina del pubblico)",
+"Songs hidden": "Canzoni nascoste",
+"Songs shown": "Canzoni visibili",
+"Use the setlist's image": "Usa l'immagine della scaletta",
+"Keep the current image": "Tieni l'immagine attuale",
+"Add likes, requests and comments": "Aggiungi like, richieste e commenti",
+"Add from 📸": "Aggiungi da 📸",
+"Not from 📸": "Non da 📸",
+"Add:": "Aggiungi:",
+"Don't add:": "Non aggiungere:",
+"Added on top of what the gig already has. Likes and comments people left on it are always kept.": "Aggiunti a quello che la serata ha già. I like e i commenti lasciati dalle persone restano sempre.",
+"⬆ Upload": "⬆ Carica",
+"PDF ready": "PDF pronto",
+"— Print is in the share sheet.": "— Stampa è nel menu Condividi.",
+"Share / Print PDF": "Condividi / Stampa PDF",
+"Print options": "Opzioni di stampa",
+"Include": "Includi",
+"No": "Senza",
+"Include Harp": "Includi armonica",
+"No Harp": "Senza armonica",
+"Print": "Stampa",
+"Set your GitHub token first (⬆ Push settings): the data is in a private repo": "Imposta prima il tuo token GitHub (impostazioni ⬆ Push): i dati sono in un repository privato",
+"Switch profile": "Cambia profilo",
+"Gig, audience page, now playing, likes": "Serata, pagina del pubblico, ora suoniamo, like",
+"Audience song requests": "Richieste di canzoni del pubblico",
+"Past gigs on the audience page: upload, likes, comments": "Serate passate nella pagina del pubblico: caricamento, like, commenti",
+"Proposals, bands, leads and members, deleting songs for good (admins only)": "Proposte, band, leader e membri, eliminare canzoni per sempre (solo admin)",
+"Open proposals": "Proposte aperte",
+"Your proposals to the band's leads and their answers": "Le tue proposte ai leader della band e le loro risposte",
+"Answered proposals": "Proposte con risposta",
+"Increases (or restores) every song's Capo by 1 fret — e.g. for an instrument tuned down a half step": "Aumenta (o ripristina) il capo di ogni canzone di 1 tasto — es. per uno strumento accordato mezzo tono sotto",
+"Shows Capo as Transpose instead, for keyboard players — wraps fret counts over 6 down an octave (capo 7 → Transpose -5). Display only, doesn't change any saved data": "Mostra il Capo come Trasporto, per i tastieristi — oltre il 6° tasto scende di un'ottava (capo 7 → Trasporto -5). Solo visualizzazione, non cambia i dati salvati",
+"Follow lead: tap to switch on or off": "Segui il leader: tocca per attivare o disattivare",
+"New song from Ultimate Guitar: copy the song's link in the UG app (Share → Copy link), then tap this": "Nuova canzone da Ultimate Guitar: copia il link della canzone nell'app UG (Condividi → Copia link), poi tocca qui",
+"Your GitHub and Firebase sign-ins, your bands and roles": "I tuoi accessi GitHub e Firebase, le tue band e i ruoli",
+"Setting up GitHub and Firebase (leads) and using the app (everyone)": "Configurare GitHub e Firebase (leader) e usare l'app (tutti)",
+"Pedal Auto-scroll: swaps the pedal's tap and double press. Off (default): tap = play/pause, double press = speed (Down faster, Up slower). On: tap = speed, double press = play/pause. A hold always scrolls": "Auto-scroll pedale: scambia tocco e doppio tocco. Spento (predefinito): tocco = play/pausa, doppio tocco = velocità (Giù più veloce, Su più lento). Acceso: tocco = velocità, doppio tocco = play/pausa. Tenere premuto scorre sempre",
+"Songs table colours. On (default): not ready rows dark grey. Off: every row the same background": "Colori della tabella Canzoni. Acceso (predefinito): righe non pronte grigio scuro. Spento: tutte le righe con lo stesso sfondo",
+"More options": "Altre opzioni",
+"Update the app: looks for a newer build now and, if there is one, reloads only the app (songs, setlists and unpushed changes stay). It also checks by itself at every open": "Aggiorna l'app: cerca ora una versione più nuova e, se c'è, ricarica solo l'app (canzoni, scalette e modifiche non inviate restano). Controlla anche da sola a ogni apertura",
+"Pull this profile's data file (repertoire_<profile>.json) from GitHub": "Scarica i dati della band da GitHub",
+"Push this profile's data file (repertoire_<profile>.json) to GitHub": "Invia i dati della band su GitHub",
+"Songs other bands play, no band plays, or someone keeps as 👤: add one here or to 👤 My songs": "Canzoni che suonano altre band, che nessuna band suona, o che qualcuno tiene come 👤: aggiungine una qui o a 👤 Le mie canzoni",
+"Print song list": "Stampa elenco canzoni",
+"Filter by chord sheet": "Filtra per spartito",
+"Filter by repertoire status": "Filtra per stato di repertorio",
+"Band songs or 👤 My songs (only you see those)": "Canzoni della band o 👤 Le mie canzoni (solo tu le vedi)",
+"Show or hide the Harp and Lyrics only checkboxes on each song": "Mostra o nascondi i box Armonica e Solo testo su ogni canzone",
+"Show or hide every song's audience likes and requests, added up over all past gigs and tonight": "Mostra o nascondi i like e le richieste del pubblico di ogni canzone, sommati su tutte le serate passate e stasera",
+"Song proposals from bandmates (leads review them here)": "Proposte di canzoni dei compagni (i leader le rivedono qui)",
+"Songs this band hid with ✕ — bring them back": "Canzoni che questa band ha nascosto con ✕ — riportale indietro",
+"Set every song's ❤ and 🙋 totals, and the all-time visits, back to zero": "Riporta a zero i totali ❤ e 🙋 di ogni canzone e le visite di sempre",
+"Search…": "Cerca…",
+"Sort by artist (a song's first tag)": "Ordina per artista (il primo tag della canzone)",
+"Setlist to play and show the audience": "Scaletta da suonare e mostrare al pubblico",
+"Search title or artist": "Cerca titolo o artista",
+"Song title": "Titolo della canzone",
+"The key the song was originally recorded in. The chord sheet is saved in this key": "La tonalità in cui la canzone è stata registrata in origine. Lo spartito è salvato in questa tonalità",
+"The band key: the key this band plays the song in (the sounding key). The capo and the half-step tuning give the shapes you play": "La tonalità della band: quella in cui questa band suona la canzone (la tonalità reale). Il capo e l'accordatura a mezzo tono danno le forme che suoni",
+"Harp: its key is the band key, or the relative major for a minor key": "Armonica: la sua tonalità è quella della band, o la relativa maggiore per una tonalità minore",
+"The chord reader hides the chords (the sheet itself is kept)": "Il lettore accordi nasconde gli accordi (lo spartito resta)",
+"Paste chords copied from the UG app (or anywhere)": "Incolla accordi copiati dall'app UG (o da dove vuoi)",
+"Open full-page editor": "Apri l'editor a pagina intera",
+"Paste or type a chord/lyric sheet — if filled in, the song opens this in-app instead of Ultimate Guitar": "Incolla o scrivi uno spartito accordi/testo — se compilato, la canzone lo apre nell'app invece di Ultimate Guitar",
+"Setlist name (live: leave empty to use the place)": "Nome della scaletta (live: lascia vuoto per usare il luogo)",
+"Copy or move this setlist: this band, My setlists or another band of yours (unsaved changes here aren't copied)": "Copia o sposta questa scaletta: questa band, Le mie scalette o un'altra tua band (le modifiche non salvate qui non vengono copiate)",
+"Stop the live, save it as a setlist and push": "Ferma il live, salvalo come scaletta e fai push",
+"e.g. Duo Name": "es. Nome del duo",
+"Artist": "Artista",
+"e.g. Set 1, Encore…": "es. Set 1, Bis…",
+"Back to setlist / songs": "Torna a scaletta / canzoni",
+"Show / hide the keys and the toolbar": "Mostra / nascondi tonalità e barra strumenti",
+"Edit song": "Modifica canzone",
+"Down a semitone": "Giù di un semitono",
+"Up a semitone": "Su di un semitono",
+"Reset to this song's saved capo": "Ripristina il capo salvato della canzone",
+"Save the root key, playing key and capo": "Salva tonalità, tonalità suonata e capo",
+"Start / stop auto-scroll (Space)": "Avvia / ferma auto-scroll (Spazio)",
+"Slower": "Più lento",
+"Auto-scroll speed (steps of 5) — 15 is about 3½ minutes for a full sheet": "Velocità auto-scroll (passi di 5) — 15 è circa 3 minuti e mezzo per uno spartito intero",
+"Faster": "Più veloce",
+"Less scroll per key press": "Meno scorrimento per tasto",
+"More scroll per key press": "Più scorrimento per tasto",
+"Smaller text": "Testo più piccolo",
+"Larger text": "Testo più grande",
+"Show / hide the toolbar": "Mostra / nascondi la barra strumenti",
+"Check the sheet: labels, UG header lines, spelling, spacing, tab blocks, wide lines, key, scroll speed": "Controlla lo spartito: etichette, intestazioni UG, grafia, spazi, blocchi tab, righe larghe, tonalità, velocità",
+"Preview how this will look in the reader": "Anteprima di come apparirà nel lettore",
+"Paste or type a chord/lyric sheet…": "Incolla o scrivi uno spartito accordi/testo…",
+"Copy the chords in the UG app, then tap this": "Copia gli accordi nell'app UG, poi tocca qui",
+"Paste the chords/lyrics copied from UG — saved as this song's chord sheet": "Incolla accordi/testo copiati da UG — salvati come spartito della canzone",
+"Defaults to the setlist's name": "Predefinito: il nome della scaletta",
+"Only name, date and image — people can still comment": "Solo nome, data e immagine — le persone possono comunque commentare",
+"This device's saved data couldn't be read (a copy was kept) — ⬇ Pull loads the band's data": "I dati salvati su questo dispositivo non si leggono (ne è stata tenuta una copia) — ⬇ Pull carica i dati della band",
+"Name is required": "Il nome è obbligatorio",
+"Added \"{}\" — switch to it from the dropdown to start adding songs": "Aggiunto \"{}\" — sceglilo dal menu per iniziare ad aggiungere canzoni",
+"Can't delete the last profile": "Non puoi eliminare l'ultimo profilo",
+"Delete profile \"{}\"? This removes it from the picker and clears its locally-saved data on this device — anything already pushed to GitHub (repertoire_{}.json) is untouched.": "Eliminare il profilo \"{}\"? Lo toglie dal menu e cancella i suoi dati salvati su questo dispositivo — quello già inviato su GitHub (repertoire_{}.json) resta.",
+"Deleted \"{}\"": "Eliminato \"{}\"",
+"Invalid JSON": "JSON non valido",
+"Error reading file": "Errore nella lettura del file",
+"Sign in to Firebase in the Live tab to see the likes": "Accedi a Firebase nella scheda Live per vedere i like",
+"Sign in to Firebase in the Live tab first, so the totals are complete": "Accedi prima a Firebase nella scheda Live, così i totali sono completi",
+"Clear every song's ❤ Likes and 🙋 Requests totals in the Songs tab, and the all-time audience page visits, back to zero? Past gigs, tonight's likes, requests and visits are not touched — only these totals start again from now.": "Riportare a zero i totali ❤ Like e 🙋 Richieste di ogni canzone nella scheda Canzoni, e le visite di sempre alla pagina del pubblico? Serate passate, like, richieste e visite di stasera non cambiano — solo questi totali ripartono da adesso.",
+"Couldn't read the totals:": "Impossibile leggere i totali:",
+"Clear failed:": "Azzeramento fallito:",
+"Totals cleared": "Totali azzerati",
+"Title is required": "Il titolo è obbligatorio",
+"Song updated": "Canzone aggiornata",
+"\"{}\" is back{}": "\"{}\" è tornata{}",
+"Song added": "Canzone aggiunta",
+"Remove \"{}\" from My songs? The song itself stays in the catalogue (📚 Other songs).": "Togliere \"{}\" da Le mie canzoni? La canzone resta nel catalogo (📚 Altre canzoni).",
+"Removed from My songs": "Tolta da Le mie canzoni",
+"Delete \"{}\" from My songs? Only you have it, so it's gone for good after your next ⬆ Push.": "Eliminare \"{}\" da Le mie canzoni? Ce l'hai solo tu, quindi sparisce per sempre dopo il tuo prossimo ⬆ Push.",
+"Song deleted": "Canzone eliminata",
+"Hide \"{}\" from this band? It stays in the catalogue (and in other bands), setlists that use it show it greyed, and you can bring it back from 🙈 Hidden songs.": "Nascondere \"{}\" in questa band? Resta nel catalogo (e nelle altre band), le scalette che la usano la mostrano in grigio, e puoi riportarla da 🙈 Canzoni nascoste.",
+"Song hidden — 🙈 Hidden songs brings it back": "Canzone nascosta — 🙈 Canzoni nascoste la riporta",
+"\"{}\" is back": "\"{}\" è tornata",
+"Put \"{}\" {}in the band? Everyone in the band sees it after your next ⬆ Push.": "Mettere \"{}\" {}nella band? Tutti nella band la vedono dopo il tuo prossimo ⬆ Push.",
+"In the band now — ⬆ Push to share it": "Ora è nella band — ⬆ Push per condividerla",
+"The band's song has your version now — ⬆ Push to share it": "La canzone della band ora ha la tua versione — ⬆ Push per condividerla",
+"Add \"{}\" to the band? Everyone in the band sees it after your next ⬆ Push.": "Aggiungere \"{}\" alla band? Tutti nella band la vedono dopo il tuo prossimo ⬆ Push.",
+"To propose changes, ⬇ Pull once first (edits not pushed yet are replaced)": "Per proporre modifiche, fai prima un ⬇ Pull (le modifiche non ancora inviate vengono sostituite)",
+"Couldn't read the version this copy came from — ⬇ Pull, then push again": "Impossibile leggere la versione da cui viene questa copia — ⬇ Pull, poi invia di nuovo",
+"Couldn't read proposals:": "Impossibile leggere le proposte:",
+"Clear this proposal from your list? It can't be brought back here.": "Togliere questa proposta dalla tua lista? Non si può riportare qui.",
+"Proposal cleared": "Proposta tolta",
+"Couldn't clear it:": "Impossibile toglierla:",
+"Tick at least one song, or Reject all": "Seleziona almeno una canzone, o Rifiuta tutto",
+"Reject {}'s proposal?": "Rifiutare la proposta di {}?",
+"Couldn't decide:": "Impossibile decidere:",
+"It's already there": "È già lì",
+"Move “{}”? It's removed from {}{}.": "Spostare “{}”? Viene tolta da {}{}.",
+"Couldn't copy:": "Impossibile copiare:",
+"Couldn't read your bands:": "Impossibile leggere le tue band:",
+"Signed in to Firebase": "Accesso a Firebase fatto",
+"Tidy {} chord sheet{} in songs.json? Every band that plays them sees the change (labels, UG header lines, spelling, spacing). Flagged lines aren't touched.\n\nOther devices should ⬇ Pull before their next ⬆ Push.": "Sistemare {1} spartiti in songs.json? Ogni band che li suona vede la modifica (etichette, intestazioni UG, grafia, spazi). Le righe segnalate non vengono toccate.\n\nGli altri dispositivi dovrebbero fare ⬇ Pull prima del loro prossimo ⬆ Push.",
+"{} sheet{} tidied in songs.json": "{1} spartiti sistemati in songs.json",
+"Set the guessed scroll speed on {} song{} of {}? Only your own copy, only songs with no speed of their own. They go out with your next ⬆ Push.": "Impostare la velocità stimata su {1} canzoni di {3}? Solo la tua copia, solo canzoni senza una velocità propria. Partono con il tuo prossimo ⬆ Push.",
+"Scroll speed set on {} song{}": "Velocità impostata su {1} canzoni",
+"New band name:": "Nome della nuova band:",
+"Band \"{}\" created ({})": "Band \"{}\" creata ({})",
+"New name for \"{}\":": "Nuovo nome per \"{}\":",
+"Band renamed": "Band rinominata",
+"{}: the band file is done, Firebase failed ({})": "{}: il file della band è fatto, Firebase non è riuscito ({})",
+"Already in this band": "Già in questa band",
+"Pick a person or type a GitHub login": "Scegli una persona o scrivi un login GitHub",
+"{} is already in this band": "{} è già in questa band",
+"A band needs at least one lead": "Una band ha bisogno di almeno un leader",
+"Remove {} from {}? Their own file in the repo stays (their capo and settings).": "Togliere {} da {}? Il suo file nel repository resta (capo e impostazioni).",
+"Delete \"{}\" for good? It goes from the catalogue, every band and every setlist, and can't be brought back from the app.{}": "Eliminare \"{}\" per sempre? Sparisce dal catalogo, da ogni band e da ogni scaletta, e non si può riportare dall'app.{}",
+"\"{}\" deleted for good": "\"{}\" eliminata per sempre",
+"Enter a valid root key": "Inserisci una tonalità valida",
+"Enter a valid playing key": "Inserisci una tonalità suonata valida",
+"Left the section": "Uscita dalla sezione",
+"Move to position (1–{}, now #{}):": "Sposta alla posizione (1–{}, ora #{}):",
+"Enter a number from 1 to {}": "Inserisci un numero da 1 a {}",
+"Moved to #{}": "Spostata al #{}",
+"Remove {}?": "Togliere {}?",
+"Remove the alternate song from this slot?": "Togliere la canzone alternativa da questo posto?",
+"Pick a song": "Scegli una canzone",
+"Alternate set": "Alternativa impostata",
+"Image failed:": "Immagine non riuscita:",
+"Remove this setlist's image? (It goes once you tap Save.)": "Togliere l'immagine di questa scaletta? (Sparisce quando tocchi Salva.)",
+"Enter a date": "Inserisci una data",
+"Starting a live is for the band's leads": "Iniziare un live è per i leader della band",
+"Live started ({}) — open songs in the chord reader to note them down": "Live iniziato ({}) — apri le canzoni nel lettore accordi per annotarle",
+"Stop the live? No songs were opened, so nothing will be saved.": "Fermare il live? Non è stata aperta nessuna canzone, quindi non si salva nulla.",
+"Live stopped — nothing recorded": "Live fermato — niente registrato",
+"Stop the live and save its {} song{} as a {} setlist, then push?": "Fermare il live e salvare le sue {1} canzoni come scaletta {3}, poi fare push?",
+"Saved \"{}\"": "Salvata \"{}\"",
+"Switch the audience page to 🌙 Fine serata? It says \"È tutto per stasera, grazie!\" and lists tonight's songs for people to heart and comment on. Requests and Now playing are hidden.": "Passare la pagina del pubblico a 🌙 Fine serata? Dice \"È tutto per stasera, grazie!\" ed elenca le canzoni di stasera da cuoricinare e commentare. Richieste e Ora suoniamo sono nascoste.",
+"Make it a past gig any time from the Past gigs tab": "Puoi farne una serata passata quando vuoi dalla scheda Serate",
+"Upload \"{}\" to the audience page as a past gig now?": "Caricare \"{}\" nella pagina del pubblico come serata passata ora?",
+"Setlist duplicated": "Scaletta duplicata",
+"Delete this setlist?": "Eliminare questa scaletta?",
+"Setlist deleted": "Scaletta eliminata",
+"Add {} song{} ({}) to \"{}\"?": "Aggiungere {1} canzoni ({3}) a \"{4}\"?",
+"{} song{} added": "{1} canzoni aggiunte",
+"Pick an artist first": "Scegli prima un artista",
+"Could not make the PDF": "Impossibile creare il PDF",
+"Preparing PDF…": "Preparo il PDF…",
+"Could not load the PDF tool — check the connection": "Impossibile caricare lo strumento PDF — controlla la connessione",
+"Clear the saved GitHub settings (token included) on this device?": "Cancellare le impostazioni GitHub salvate (token compreso) su questo dispositivo?",
+"GitHub settings cleared": "Impostazioni GitHub cancellate",
+"Paste your GitHub token": "Incolla il tuo token GitHub",
+"Not saved:": "Non salvato:",
+"Token saved": "Token salvato",
+"Push failed:": "Push non riuscito:",
+"Live and past gigs backed up to GitHub": "Live e serate passate salvati su GitHub",
+"Firebase backup failed:": "Backup Firebase non riuscito:",
+"Pull {} from the repo? This device's copy will change:\n\n{}\n\nChanges not pushed yet are lost.": "Fare Pull di {} dal repository? La copia di questo dispositivo cambierà:\n\n{}\n\nLe modifiche non ancora inviate si perdono.",
+"Pull failed:": "Pull non riuscito:",
+"Can’t read the clipboard": "Impossibile leggere gli appunti",
+"No Ultimate Guitar link in the clipboard — in the UG app: Share → Copy link": "Nessun link Ultimate Guitar negli appunti — nell'app UG: Condividi → Copia link",
+"This link has no song name — type the title, then copy the chords and tap 📋 Paste chords": "Questo link non ha il nome della canzone — scrivi il titolo, poi copia gli accordi e tocca 📋 Incolla accordi",
+"Now copy the chords in the UG app and tap 📋 Paste chords": "Ora copia gli accordi nell'app UG e tocca 📋 Incolla accordi",
+"Type the song title": "Scrivi il titolo della canzone",
+"Can’t read the clipboard — long-press the box and Paste": "Impossibile leggere gli appunti — tieni premuto nel box e Incolla",
+"Clipboard is empty": "Gli appunti sono vuoti",
+"The clipboard still holds the link — copy the chords in the UG app first": "Negli appunti c'è ancora il link — prima copia gli accordi nell'app UG",
+"UG link pasted — now copy the chords and Paste again": "Link UG incollato — ora copia gli accordi e Incolla di nuovo",
+"That’s a UG link — copy the chords in the UG app, then Paste": "Questo è un link UG — copia gli accordi nell'app UG, poi Incolla",
+"Replace the current chord sheet with the pasted one?": "Sostituire lo spartito attuale con quello incollato?",
+"Chords pasted": "Accordi incollati",
+"Gig place/time updated on the audience page": "Luogo/ora aggiornati nella pagina del pubblico",
+"Update failed:": "Aggiornamento non riuscito:",
+"Image too big to keep on this device": "Immagine troppo grande da tenere su questo dispositivo",
+"Image saved — it goes on the audience page when you publish": "Immagine salvata — va nella pagina del pubblico quando pubblichi",
+"Image updated on the audience page": "Immagine aggiornata nella pagina del pubblico",
+"Image upload failed:": "Caricamento immagine non riuscito:",
+"Remove the gig image?": "Togliere l'immagine della serata?",
+"Image removed from the audience page": "Immagine tolta dalla pagina del pubblico",
+"Location isn't available on this device": "La posizione non è disponibile su questo dispositivo",
+"Venue location set": "Posizione del locale impostata",
+"Live: signed out of Firebase — sign in again": "Live: uscito da Firebase — accedi di nuovo",
+"⚠ Your GitHub and Firebase sign-ins don't match — see ⋯ → 👤 Account": "⚠ I tuoi accessi GitHub e Firebase non corrispondono — vedi ⋯ → 👤 Account",
+"Link this Firebase account ({}) to GitHub user {}?": "Collegare questo account Firebase ({}) all'utente GitHub {}?",
+"Couldn't link:": "Impossibile collegare:",
+"Live requests: permission denied — check the Firebase rules": "Richieste live: permesso negato — controlla le regole Firebase",
+"📡 Follow lead: permission denied — paste the new Firebase rules": "📡 Segui il leader: permesso negato — incolla le nuove regole Firebase",
+"📡 Getting “{}” from {}…": "📡 Ricevo “{}” da {}…",
+"📡 Couldn't ask for the song:": "📡 Impossibile chiedere la canzone:",
+"📡 That song has no chord sheet here": "📡 Questa canzone qui non ha spartito",
+"📡 “{}” came from {} (not pushed yet: ⬇ Pull later replaces it)": "📡 “{}” arriva da {} (non ancora inviata: un ⬇ Pull più avanti la sostituisce)",
+"📡 Couldn't send the song to the band:": "📡 Impossibile inviare la canzone alla band:",
+"📡 Couldn't send the song:": "📡 Impossibile inviare la canzone:",
+"Pick a setlist (or No setlist) first": "Scegli prima una scaletta (o Nessuna scaletta)",
+"No songs to publish": "Nessuna canzone da pubblicare",
+"Publish failed:": "Pubblicazione non riuscita:",
+"Published, but the image failed:": "Pubblicato, ma l'immagine non è riuscita:",
+"Take the setlist off the audience page? It will say nothing is on right now. Requests already sent stay here until you clear them.": "Togliere la scaletta dalla pagina del pubblico? Dirà che non c'è niente in corso. Le richieste già inviate restano qui finché non le cancelli.",
+"Unpublish failed:": "Ritiro non riuscito:",
+"Audience page cleared": "Pagina del pubblico svuotata",
+"Couldn't update the audience page:": "Impossibile aggiornare la pagina del pubblico:",
+"Set up ⬆ Push (GitHub token) to delete a pushed snapshot": "Imposta ⬆ Push (token GitHub) per eliminare un'istantanea inviata",
+"Delete the snapshot {}? Its likes, requests and comments record is removed for good (past gigs already uploaded keep theirs).": "Eliminare l'istantanea {}? Il suo registro di like, richieste e commenti viene tolto per sempre (le serate passate già caricate tengono i loro).",
+"Snapshot not deleted:": "Istantanea non eliminata:",
+"Snapshot deleted": "Istantanea eliminata",
+"No played songs in this snapshot": "Nessuna canzone suonata in questa istantanea",
+"Setlist \"{}\" made ({} songs) — it's in the Setlists tab": "Scaletta \"{}\" creata ({} canzoni) — è nella scheda Scalette",
+"Sign in on the Live tab first": "Accedi prima nella scheda Live",
+"Nothing to load{}": "Niente da caricare{}",
+"Load {} request{} from the {} snapshot into the Requests tab?\n\nThey're added to the requests already there — nothing is replaced or deleted.{}": "Caricare {1} richieste dall'istantanea {3} nella scheda Richieste?\n\nVengono aggiunte a quelle già presenti — nulla viene sostituito o eliminato.{4}",
+"Stopped after {}: {}": "Fermato dopo {}: {}",
+"{} request{} loaded into the Requests tab{}": "{1} richieste caricate nella scheda Richieste{3}",
+"Couldn't read the likes:": "Impossibile leggere i like:",
+"Nothing to load — the live likes are already at the snapshot's counts{}": "Niente da caricare — i like live sono già ai conteggi dell'istantanea{}",
+"Likes not loaded:": "Like non caricati:",
+"{} like{} loaded": "{1} like caricati",
+"Snapshot saved on this iPad — it goes to GitHub with the next ⬆ Push once that is set up": "Istantanea salvata su questo iPad — va su GitHub con il prossimo ⬆ Push quando è configurato",
+"Snapshot not pushed (kept on this iPad, retried later):": "Istantanea non inviata (tenuta su questo iPad, riprovo più tardi):",
+"Snapshot saved to GitHub{}": "Istantanea salvata su GitHub{}",
+"Clear all requests and the played list? Do this before each gig — the audience page's Played and Requested marks are emptied too. Likes stay (❤ Likes → Reset clears them).": "Cancellare tutte le richieste e la lista delle suonate? Fallo prima di ogni serata — anche i segni Suonata e Richiesta della pagina del pubblico si svuotano. I like restano (❤ Like → Azzera li cancella).",
+"Clear cancelled — couldn't read the requests:": "Cancellazione annullata — impossibile leggere le richieste:",
+"Requests cleared": "Richieste cancellate",
+"Delete {}{}{}? This can't be undone.": "Eliminare {}{}{}? Non si può annullare.",
+"Delete failed:": "Eliminazione non riuscita:",
+"Request deleted": "Richiesta eliminata",
+"Delete all {} requests for {}? This can't be undone.": "Eliminare tutte le {} richieste per {}? Non si può annullare.",
+"{} request{} deleted": "{1} richieste eliminate",
+"Couldn't mark it played:": "Impossibile segnarla come suonata:",
+"Audience page not updated:": "Pagina del pubblico non aggiornata:",
+"Publish the audience page first": "Prima pubblica la pagina del pubblico",
+"Now playing not sent: signed out of Firebase (Live tab)": "Ora suoniamo non inviato: uscito da Firebase (scheda Live)",
+"Now playing not sent:": "Ora suoniamo non inviato:",
+"Clear the Now playing list and its full history? The audience page stops showing these songs.": "Cancellare la lista Ora suoniamo e tutta la sua cronologia? La pagina del pubblico smette di mostrare queste canzoni.",
+"Now playing cleared": "Ora suoniamo cancellato",
+"Reset all likes to zero? The hearts on the audience phones are emptied too.": "Azzerare tutti i like? Anche i cuori sui telefoni del pubblico si svuotano.",
+"Reset cancelled — couldn't read the likes:": "Azzeramento annullato — impossibile leggere i like:",
+"Reset failed:": "Azzeramento non riuscito:",
+"Likes reset": "Like azzerati",
+"Sign in to Firebase in the Live tab first": "Accedi prima a Firebase nella scheda Live",
+"Couldn't load past gigs:": "Impossibile caricare le serate passate:",
+"Pick a date": "Scegli una data",
+"Pick its setlist": "Scegli la sua scaletta",
+"That setlist has no songs. Save the past gig anyway (only name, date and image show)?": "Quella scaletta non ha canzoni. Salvare comunque la serata passata (si vedono solo nome, data e immagine)?",
+"That snapshot was already added to this gig. Add its likes, requests and comments again?": "Quell'istantanea è già stata aggiunta a questa serata. Aggiungere di nuovo like, richieste e commenti?",
+"Save failed:": "Salvataggio non riuscito:",
+"Remove the past gig of {}{} from the audience page? Its likes and comments are deleted too.": "Togliere la serata passata del {}{} dalla pagina del pubblico? Vengono eliminati anche i suoi like e commenti.",
+"Remove failed:": "Rimozione non riuscita:",
+"Past gig removed": "Serata passata tolta",
+"Delete this comment for good?": "Eliminare questo commento per sempre?",
+"That isn’t a valid link": "Questo non è un link valido",
+"QR code still loading…": "QR code ancora in caricamento…",
+"QR code needs an internet connection": "Il QR code ha bisogno di internet",
+"A name for this link (e.g. WhatsApp group, December) — optional:": "Un nome per questo link (es. gruppo WhatsApp, dicembre) — facoltativo:",
+"Couldn't add the link:": "Impossibile aggiungere il link:",
+"Friends link added": "Link amici aggiunto",
+"Remove the friends link \"{}\"? People who use it will no longer be marked as friends.": "Togliere il link amici \"{}\"? Chi lo usa non sarà più segnato come amico.",
+"Friends link removed": "Link amici tolto",
+"Link copied": "Link copiato",
+"Friends link:": "Link amici:",
+"Audience link:": "Link del pubblico:",
+"Sign in to Firebase first": "Accedi prima a Firebase",
+"Bring back the likes and audience page visits saved in the Firebase backups (made by ⬆ Push) into the all-time totals? Nothing in Firebase is changed, and nothing already counted is counted twice.": "Riportare nei totali di sempre i like e le visite alla pagina del pubblico salvati nei backup Firebase (fatti da ⬆ Push)? Niente cambia in Firebase, e niente di già contato viene contato due volte.",
+"Couldn't read the backups:": "Impossibile leggere i backup:",
+"No backups found": "Nessun backup trovato",
+"Restore failed:": "Ripristino non riuscito:",
+"From the backups: {} like{}, +{} visits": "Dai backup: {1} like, +{3} visite",
+"Lyrics only": "Solo testo",
+"My songs: only you see it": "Le mie canzoni: solo tu la vedi",
+"Proposed to the band with your next ⬆ Push": "Proposta alla band con il tuo prossimo ⬆ Push",
+"📤 Proposed": "📤 Proposta",
+"The band's song changed since you copied it": "La canzone della band è cambiata da quando l'hai copiata",
+"🔄 Band changed": "🔄 Band cambiata",
+"Harp (key from the band key)": "Armonica (tonalità dalla tonalità della band)",
+"🎤 Lyrics only: the chord reader shows the words without chords": "🎤 Solo testo: il lettore accordi mostra le parole senza accordi",
+"🎤 Lyrics": "🎤 Testo",
+"✓ Ready (the audience can request it in Live)": "✓ Pronta (il pubblico può richiederla in Live)",
+"Lyrics only: the chord reader shows the words without chords": "Solo testo: il lettore accordi mostra le parole senza accordi",
+"Original": "Originale",
+"Chord Sheet (CRD) — if filled in, this song opens in-app instead of Ultimate Guitar": "Spartito (CRD) — se compilato, questa canzone si apre nell'app invece di Ultimate Guitar",
+"Already in the catalogue — use it instead of typing it again:": "Già nel catalogo — usala invece di riscriverla:",
+"Every other song": "Tutte le altre canzoni",
+"No band plays it": "Nessuna band la suona",
+"In {}": "In {}",
+"…and {} more: search to narrow": "…e altre {}: cerca per restringere",
+"Bring back": "Riporta",
+"Check for answers": "Controlla le risposte",
+"📤 My proposals": "📤 Le mie proposte",
+"{} · {} · {} change{}": "{1} · {2} · {3} modifiche",
+"Chords": "Accordi",
+"✓ applies": "✓ si applica",
+"Reply (optional)": "Risposta (facoltativa)",
+"✓ Accept ticked": "✓ Accetta selezionate",
+"✕ Reject all": "✕ Rifiuta tutto",
+"✓ Accept": "✓ Accetta",
+"Skip": "Salta",
+"➕ New setlist": "➕ Nuova scaletta",
+"🗑 Delete setlist": "🗑 Elimina scaletta",
+"✎ Setlist": "✎ Scaletta",
+"no longer in the band": "non è più nella band",
+"⚠ changed meanwhile": "⚠ cambiata nel frattempo",
+"use proposed": "usa la proposta",
+"keep current": "tieni l'attuale",
+"“{}” to": "“{}” in",
+"Other bands are listed where you're a lead. Move removes it from here{}.": "Le altre band sono elencate dove sei leader. Sposta la toglie da qui{}.",
+"These sign-ins look like two different people.": "Questi accessi sembrano due persone diverse.",
+"Until they match, the app uses the lower role.": "Finché non corrispondono, l'app usa il ruolo più basso.",
+"Sign out of Firebase": "Esci da Firebase",
+"Change token": "Cambia token",
+"(songs and setlists, private repo {}/{})": "(canzoni e scalette, repository privato {}/{})",
+"(Live: audience page, requests)": "(Live: pagina del pubblico, richieste)",
+"Your bands": "Le tue band",
+"You aren't in any band yet — ask the admin.": "Non sei ancora in nessuna band — chiedi all'admin.",
+"Check for new proposals": "Controlla nuove proposte",
+"{} · {} open": "{} · {} aperte",
+"{} songs · {} member{}": "{1} canzoni · {3} membri",
+"✎ Rename": "✎ Rinomina",
+"Open": "Apri",
+"Remove from this band": "Togli da questa band",
+"Remove from the catalogue and every band, for good": "Togli dal catalogo e da ogni band, per sempre",
+"🗑 Delete for good": "🗑 Elimina per sempre",
+"Bands": "Band",
+"Catalogue": "Catalogo",
+"{} songs": "{} canzoni",
+"Only songs no band plays or hidden everywhere": "Solo canzoni che nessuna band suona o nascoste ovunque",
+"All songs": "Tutte le canzoni",
+"🔍 Review chord sheets": "🔍 Controlla spartiti",
+"Checks every sheet in songs.json (labels, UG header lines, spelling, spacing, tab blocks, wide lines, key) and guesses scroll speeds. Nothing changes until you fix.": "Controlla ogni spartito in songs.json (etichette, intestazioni UG, grafia, spazi, blocchi tab, righe larghe, tonalità) e stima le velocità. Nulla cambia finché non correggi.",
+"songs with something to fix or check · {} can be tidied": "canzoni con qualcosa da correggere o controllare · {} sistemabili",
+"Fix all only makes the safe fixes. Flagged lines are fixed per song: ✎ → ⤢ Full editor → 🔍 Review.": "Correggi tutto fa solo le correzioni sicure. Le righe segnalate si correggono canzone per canzone: ✎ → ⤢ Editor completo → 🔍 Controlla.",
+"⏩ Scroll speed guesses": "⏩ Velocità stimate",
+"{} · your own speeds · {} s per line{}": "{} · le tue velocità · {} s per riga{}",
+"played as →": "suonata come →",
+"The key the song was originally recorded in. The text here is in this key": "La tonalità in cui la canzone è stata registrata in origine. Il testo qui è in questa tonalità",
+"Filter this view by chord sheet — doesn't change the setlist": "Filtra questa vista per spartito — non cambia la scaletta",
+"Print setlist": "Stampa scaletta",
+"+ Add Section": "+ Aggiungi sezione",
+"+ Add Songs": "+ Aggiungi canzoni",
+"Swap to {}": "Passa a {}",
+"Remove alternate": "Togli alternativa",
+"alt: {}": "alt: {}",
+"+ alternate": "+ alternativa",
+"Click to select — new songs and sections are inserted right after the selected item": "Tocca per selezionare — nuove canzoni e sezioni vengono inserite subito dopo l'elemento selezionato",
+"Go to position #": "Vai alla posizione #",
+"Remove from setlist": "Togli dalla scaletta",
+"Remove section heading (songs stay, and join the section above)": "Togli il titolo della sezione (le canzoni restano e passano alla sezione sopra)",
+"{} song{}": "{1} canzoni",
+"✓ Add": "✓ Aggiungi",
+"Key": "Tonalità",
+"As checked when the snapshot was taken": "Come verificato quando è stata fatta l'istantanea",
+"{} from where you set the venue": "{} da dove hai impostato il locale",
+"📍 In the audience": "📍 Tra il pubblico",
+"⚠ Not in the audience · {}": "⚠ Non tra il pubblico · {}",
+"Checking your role in this band…": "Controllo il tuo ruolo in questa band…",
+"{} is for {}'s leads.": "{} è per i leader di {}.",
+"You're signed in as": "Hai fatto l'accesso come",
+"Sign out": "Esci",
+"Couldn't load: {}": "Impossibile caricare: {}",
+"❤ Likes": "❤ Like",
+"Make a setlist of the songs played, in order": "Crea una scaletta delle canzoni suonate, in ordine",
+"⧉ Save as setlist": "⧉ Salva come scaletta",
+"A PDF of this snapshot to share with the band": "Un PDF di questa istantanea da condividere con la band",
+"Delete this snapshot": "Elimina questa istantanea",
+"🗑 Delete": "🗑 Elimina",
+"No requests": "Nessuna richiesta",
+"Couldn't list the archive: {}": "Impossibile elencare l'archivio: {}",
+"Forget the current and earlier songs": "Dimentica la canzone attuale e le precedenti",
+"Clear": "Cancella",
+"Bring back likes and visits from the Firebase backups into the all-time totals": "Riporta like e visite dai backup Firebase nei totali di sempre",
+"Set every song's likes back to zero": "Riporta a zero i like di ogni canzone",
+"Reset": "Azzera",
+"tab to manage past gigs": "per gestire le serate passate",
+"Make a past gig from a setlist (its songs, name and image), and add likes, requests and comments from a 📸 snapshot or the live": "Crea una serata passata da una scaletta (canzoni, nome e immagine), e aggiungi like, richieste e commenti da un'istantanea 📸 o dal live",
+"+ New past gig": "+ Nuova serata passata",
+"✎ on a gig edits it — setlist, name, date, or add likes, requests and comments from a snapshot or tonight": "✎ su una serata la modifica — scaletta, nome, data, o aggiunge like, richieste e commenti da un'istantanea o da stasera",
+"🗂 On the audience page": "🗂 Nella pagina del pubblico",
+"⚠ setlist changed — ↻ Re-upload": "⚠ scaletta cambiata — ↻ Ricarica",
+"Edit this past gig": "Modifica questa serata passata",
+"Remove from the audience page": "Togli dalla pagina del pubblico",
+"💬 General comments": "💬 Commenti generali",
+"{} · sent while nothing was published": "{} · inviato mentre non c'era niente pubblicato",
+"Make a new link to share with friends": "Crea un nuovo link da condividere con gli amici",
+"+ New link": "+ Nuovo link",
+"Remove this link: it stops marking people as friends": "Togli questo link: smette di segnare le persone come amici",
+"Sign in to Firebase": "Accedi a Firebase",
+"Use the email and password of the user you added in Firebase (Authentication → Users). You stay signed in on this device.": "Usa l'email e la password dell'utente che hai aggiunto in Firebase (Authentication → Users). Resti connesso su questo dispositivo.",
+"Password": "Password",
+"Firebase settings": "Impostazioni Firebase",
+"Sign in": "Accedi",
+"Show or hide these controls": "Mostra o nascondi questi controlli",
+"Play": "Suona",
+"Audience page": "Pagina del pubblico",
+"Save the audience page, requests and likes to the GitHub archive": "Salva pagina del pubblico, richieste e like nell'archivio GitHub",
+"Saved live snapshots": "Istantanee live salvate",
+"Sign out of Firebase on this iPad": "Esci da Firebase su questo iPad",
+"Archive": "Archivio",
+"📸 Snapshot live": "📸 Istantanea live",
+"🗂 Show past": "🗂 Mostra passate",
+"Remove the image": "Togli l'immagine",
+"QR popup: edit the link, print 1–8 cards per A4 (in Italian)": "Popup QR: modifica il link, stampa da 1 a 8 biglietti per A4 (in italiano)",
+"Audience page — scan to request": "Pagina del pubblico — inquadra per richiedere",
+"⤢ Show big": "⤢ Ingrandisci",
+"phone{} ·": "telefoni ·",
+"Group requests by song (most requested first), or list each one by the time it was sent": "Raggruppa le richieste per canzone (le più richieste prima), o elencale una per una per ora di invio",
+"Delete all requests and the played list — do this before each gig": "Elimina tutte le richieste e la lista delle suonate — fallo prima di ogni serata",
+"Clear requests": "Cancella richieste",
+"Back to pending": "Torna in attesa",
+"Delete this request": "Elimina questa richiesta",
+"All back to pending": "Tutte di nuovo in attesa",
+"Dismiss all": "Scarta tutte",
+"👤 Anonymous": "👤 Anonimo",
+"Delete all {} requests": "Elimina tutte le {} richieste",
+"{} done ({})": "{} fatte ({})",
+"Requested, liked or played{}": "Richieste, piaciute o suonate{}",
+"Loading…": "Caricamento…",
+"No songs here": "Nessuna canzone qui",
+"No proposals yet — a ⬆ Push sends your song and setlist changes here": "Ancora nessuna proposta — un ⬆ Push manda qui le tue modifiche a canzoni e scalette",
+"Reading…": "Lettura…",
+"already in the band": "già nella band",
+"Shown: current → both combined": "Mostrato: attuale → entrambe combinate",
+"· the song itself: every band that plays it sees this": "· la canzone stessa: ogni band che la suona vede questo",
+"No open proposals": "Nessuna proposta aperta",
+"not ticked by default": "non selezionata di default",
+"already gone": "già eliminata",
+"already there": "già presente",
+"no longer there": "non c'è più",
+"Signed in, but not on this band's Firebase list yet: change the role (or remove and add) to put them there": "Ha fatto l'accesso, ma non è ancora nella lista Firebase di questa band: cambia il ruolo (o togli e aggiungi) per metterlo lì",
+"not on Firebase yet": "non ancora su Firebase",
+"No GitHub login yet: they enter their token once": "Nessun login GitHub ancora: inserisce il suo token una volta",
+"no GitHub": "niente GitHub",
+"Another Firebase account recorded the same GitHub login: someone signed in to Firebase as one person with another person's GitHub token on the same device": "Un altro account Firebase ha registrato lo stesso login GitHub: qualcuno ha fatto l'accesso a Firebase come una persona con il token GitHub di un'altra sullo stesso dispositivo",
+"same GitHub login as another account": "stesso login GitHub di un altro account",
+"No members yet": "Ancora nessun membro",
+"No songs match": "Nessuna canzone corrisponde",
+"Fix": "Correggi",
+"⤢ Expand all": "⤢ Espandi tutto",
+"⤡ Collapse all": "⤡ Comprimi tutto",
+"No songs": "Nessuna canzone",
+"✓ In setlist": "✓ In scaletta",
+"✕ Remove": "✕ Togli",
+"Artist…": "Artista…",
+"No songs to add": "Nessuna canzone da aggiungere",
+"📍 No location": "📍 Nessuna posizione",
+"Set the venue location to check": "Imposta la posizione del locale per controllare",
+"📍 Venue not set": "📍 Locale non impostato",
+"🙋 Load requests": "🙋 Carica richieste",
+"🎶 Played (Now playing history)": "🎶 Suonate (cronologia Ora suoniamo)",
+"No archived requests yet — tap 📸 Snapshot live in the Live tab to save one": "Ancora nessuna richiesta archiviata — tocca 📸 Istantanea live nella scheda Live per salvarne una",
+"(not started — opening a song changes nothing)": "(non iniziato — aprire una canzone non cambia nulla)",
+"(shown once published)": "(visibile una volta pubblicato)",
+"No likes or comments yet": "Ancora nessun like o commento",
+"💬 General comments need the new Firebase rules — paste them again (setup guide, step 3)": "💬 I commenti generali richiedono le nuove regole Firebase — incollale di nuovo (guida, passo 3)",
+"Set here": "Imposta qui",
+"Mark the song played (settles all its requests)": "Segna la canzone come suonata (chiude tutte le sue richieste)",
+"✓ Played": "✓ Suonata",
+"Mark played (a song you played) or done": "Segna come suonata (una canzone che hai suonato) o fatta",
+"Mark all played or done": "Segna tutte come suonate o fatte",
+"· current": "· attuale",
+"(untitled)": "(senza titolo)",
+"(unnamed)": "(senza nome)",
+"Settings differ (tag colours, tuning or totals)": "Impostazioni diverse (colori dei tag, accordatura o totali)",
+"Update check only works on the published app": "Il controllo aggiornamenti funziona solo sull'app pubblicata",
+"Couldn't check for updates (offline?)": "Impossibile cercare aggiornamenti (offline?)",
+"No songs match your search": "Nessuna canzone corrisponde alla ricerca",
+"No 👤 songs of yours here": "Nessuna tua canzone 👤 qui",
+"Every song is ✓ Ready": "Tutte le canzoni sono ✓ Pronte",
+"No ✓ Ready songs with chords yet": "Ancora nessuna canzone ✓ Pronta con accordi",
+"No ✓ Ready songs without chords": "Nessuna canzone ✓ Pronta senza accordi",
+"No ✓ Ready songs yet": "Ancora nessuna canzone ✓ Pronta",
+"No songs with chords yet": "Ancora nessuna canzone con accordi",
+"No songs without chords": "Nessuna canzone senza accordi",
+"Put your version into the band's song (with your next ⬆ Push)": "Metti la tua versione nella canzone della band (con il prossimo ⬆ Push)",
+"Add this song of yours to the band (with your next ⬆ Push)": "Aggiungi questa tua canzone alla band (con il prossimo ⬆ Push)",
+"Withdraw the proposal": "Ritira la proposta",
+"Propose your changes to the band's song (sent with your next ⬆ Push)": "Proponi le tue modifiche alla canzone della band (inviate con il prossimo ⬆ Push)",
+"Propose this song to the band (sent with your next ⬆ Push)": "Proponi questa canzone alla band (inviata con il prossimo ⬆ Push)",
+"↩ Withdraw": "↩ Ritira",
+"Delete this song of yours": "Elimina questa tua canzone",
+"Hide from this band (🙈 Hidden songs brings it back)": "Nascondi in questa band (🙈 Canzoni nascoste la riporta)",
+"Move to 👤 My songs (the same song), or copy it": "Sposta in 👤 Le mie canzoni (la stessa canzone), o copiala",
+"Edit": "Modifica",
+"Delete": "Elimina",
+"🙈 hidden in this band": "🙈 nascosta in questa band",
+"no band": "nessuna band",
+"📤 Propose bringing back": "📤 Proponi di riportarla",
+"Add it to this band (⬆ Push to share)": "Aggiungila a questa band (⬆ Push per condividerla)",
+"Propose it to this band (sent with your next ⬆ Push)": "Proponila a questa band (inviata con il prossimo ⬆ Push)",
+"+ Band": "+ Band",
+"You already have a 👤 song with this title.": "Hai già una canzone 👤 con questo titolo.",
+"Proposed: it goes to the band's leads with your next ⬆ Push": "Proposta: va ai leader della band con il tuo prossimo ⬆ Push",
+"Proposal withdrawn (with your next ⬆ Push)": "Proposta ritirata (con il tuo prossimo ⬆ Push)",
+"Proposal withdrawn": "Proposta ritirata",
+"Artist · tags": "Artista · tag",
+"➕ Setlist": "➕ Scaletta",
+"🗑 Setlist": "🗑 Scaletta",
+"⏳ Waiting for a lead": "⏳ In attesa di un leader",
+"✓ Accepted": "✓ Accettata",
+"◐ Partly accepted": "◐ Accettata in parte",
+"✕ Not accepted": "✕ Non accettata",
+"— the edits combine": "— le modifiche si combinano",
+"Proposal rejected": "Proposta rifiutata",
+"(end of section)": "(fine sezione)",
+"missing song": "canzone mancante",
+"at the top": "in cima",
+"plays the alternate": "suona l'alternativa",
+"plays the main song": "suona la canzone principale",
+"no alternate": "nessuna alternativa",
+"This band's setlists": "Scalette di questa band",
+"This band (a duplicate)": "Questa band (un duplicato)",
+"👤 My setlists": "👤 Le mie scalette",
+"My setlists": "Le mie scalette",
+"Reading your bands…": "Leggo le tue band…",
+"Add your GitHub token to see your bands.": "Aggiungi il tuo token GitHub per vedere le tue band.",
+"Enter your email and password": "Inserisci email e password",
+"Signing in…": "Accesso in corso…",
+"Changed meanwhile — reloaded, try again": "Cambiato nel frattempo — ricaricato, riprova",
+"Loading the data repo…": "Carico il repository dati…",
+"↻ Scan again": "↻ Controlla di nuovo",
+"Empty sheet": "Spartito vuoto",
+"No chords found": "Nessun accordo trovato",
+"⌃ Less": "⌃ Meno",
+"✎ Edit": "✎ Modifica",
+"Add !": "Aggiungi !",
+"Nothing to tidy": "Niente da sistemare",
+"(save the song first to use it)": "(salva prima la canzone per usarlo)",
+"Rename Section": "Rinomina sezione",
+"Section renamed": "Sezione rinominata",
+"Section added": "Sezione aggiunta",
+"Change image": "Cambia immagine",
+"Add image": "Aggiungi immagine",
+"Edit Setlist": "Modifica scaletta",
+"Setlist updated": "Scaletta aggiornata",
+"Setlist created": "Scaletta creata",
+"all songs": "tutte le canzoni",
+"GitHub unreachable": "GitHub non raggiungibile",
+"Pull from GitHub": "Pull da GitHub",
+"Save & Pull": "Salva e Pull",
+"Pushed to GitHub!": "Inviato su GitHub!",
+"Your own data pushed.": "I tuoi dati sono stati inviati.",
+"Invalid data": "Dati non validi",
+"Pulled from GitHub!": "Ricevuto da GitHub!",
+"Already up to date": "Già aggiornato",
+"Location permission denied — allow it for this site in Settings": "Permesso posizione negato — consentilo per questo sito nelle Impostazioni",
+"Couldn't get your location": "Impossibile ottenere la posizione",
+"Wrong email or password": "Email o password sbagliate",
+"Too many attempts — try again in a few minutes": "Troppi tentativi — riprova tra qualche minuto",
+"Sign-in failed": "Accesso non riuscito",
+"Not signed in": "Non connesso",
+"a lead": "un leader",
+"a mate": "un membro",
+"not a member": "non membro",
+"Unknown song": "Canzone sconosciuta",
+"🙋 Request": "🙋 Richiesta",
+"💬 Message": "💬 Messaggio",
+"Both fields are needed": "Servono entrambi i campi",
+"Sign out of Firebase on this device? The audience page stays as it is; you will not get requests here until you sign in again.": "Uscire da Firebase su questo dispositivo? La pagina del pubblico resta com'è; non riceverai richieste qui finché non accedi di nuovo.",
+"📡 Lead": "📡 Leader",
+"📡 Following": "📡 Seguo",
+"👂 Follow": "👂 Segui",
+"📡 Lead on: songs you open open on the followers' devices": "📡 Leader attivo: le canzoni che apri si aprono sui dispositivi di chi ti segue",
+"📡 Following the lead": "📡 Segui il leader",
+"Follow lead off": "Segui il leader spento",
+"Audience page updated": "Pagina del pubblico aggiornata",
+"Requests open": "Richieste aperte",
+"Requests closed": "Richieste chiuse",
+"Nothing recorded in this snapshot.": "Niente registrato in questa istantanea.",
+"Fine serata off — the normal audience page is back": "Fine serata spenta — torna la pagina del pubblico normale",
+"End the live: save the songs as a live setlist and push; Now playing disappears from the audience page": "Termina il live: salva le canzoni come scaletta live e fai push; Ora suoniamo sparisce dalla pagina del pubblico",
+"Start a live: songs you open in the chord reader are shown in Now playing, marked played on close, and saved as a setlist on Stop": "Inizia un live: le canzoni che apri nel lettore accordi appaiono in Ora suoniamo, sono segnate suonate alla chiusura e salvate come scaletta allo Stop",
+"● Start": "● Inizia",
+"Couldn't load": "Impossibile caricare",
+"No likes yet": "Ancora nessun like",
+"↻ Re-upload": "↻ Ricarica",
+"Past gig updated": "Serata passata aggiornata",
+"Past gig created": "Serata passata creata",
+"Past gigs": "Serate passate",
+"None yet — upload a setlist or a snapshot above": "Ancora nessuna — carica una scaletta o un'istantanea qui sopra",
+"Empty: using the real link.": "Vuoto: uso il link vero.",
+"Link saved": "Link salvato",
+"Using the real link": "Uso il link vero",
+"Couldn't load the friends links": "Impossibile caricare i link amici",
+"Requests from people who opened one of these links show 👫": "Le richieste di chi ha aperto uno di questi link mostrano 👫",
+"No friends links yet": "Ancora nessun link amici",
+"Friends link": "Link amici",
+"QR code unavailable — use Copy": "QR code non disponibile — usa Copia",
+"● Connecting…": "● Connessione…",
+"● Offline — retrying": "● Offline — riprovo",
+"● Not connected": "● Non connesso",
+"○ Not published": "○ Non pubblicato",
+"▸ Controls": "▸ Controlli",
+"📣 Publish": "📣 Pubblica",
+"🎤 Gig & venue": "🎤 Serata e locale",
+"📍 Venue location not set — requests can't be checked": "📍 Posizione del locale non impostata — le richieste non si possono controllare",
+"📱 Audience page": "📱 Pagina del pubblico",
+"👀 Visits: couldn't load": "👀 Visite: impossibile caricare",
+"👀 Visits: loading…": "👀 Visite: caricamento…",
+"This live": "Questo live",
+"Last live": "Ultimo live",
+"This live: no visits yet": "Questo live: ancora nessuna visita",
+"Visits are counted per live from ● Start": "Le visite si contano per live da ● Inizia",
+"End the live: save the songs as a live setlist and push; requests and Now playing close on the audience page": "Termina il live: salva le canzoni come scaletta live e fai push; richieste e Ora suoniamo si chiudono nella pagina del pubblico",
+"Start the live: requests open and Now playing shows the songs you open": "Inizia il live: le richieste si aprono e Ora suoniamo mostra le canzoni che apri",
+"Most requested": "Più richieste",
+"By person": "Per persona",
+"Most relevant": "Più rilevanti",
+"Oldest first": "Prima le più vecchie",
+"Newest first": "Prima le più nuove",
+"No requests waiting": "Nessuna richiesta in attesa",
+"Publish a setlist to start taking requests": "Pubblica una scaletta per iniziare a ricevere richieste",
+"Mark played": "Segna suonata",
+"This setlist has no songs": "Questa scaletta non ha canzoni",
+"No setlist — the audience sees every ready song": "Nessuna scaletta — il pubblico vede tutte le canzoni pronte",
+"Unpublish": "Ritira",
+"Fine serata is on: the audience page thanks people and lists tonight's songs. Tap to show the normal page again": "Fine serata è attiva: la pagina del pubblico ringrazia ed elenca le canzoni di stasera. Tocca per tornare alla pagina normale",
+"Requests open by themselves on ● Start and close on ■ Stop and 🌙 Fine serata; this switch overrides that, e.g. for a break": "Le richieste si aprono da sole con ● Inizia e si chiudono con ■ Stop e 🌙 Fine serata; questo box le forza, es. per una pausa",
+"App language (this device only)": "Lingua dell'app (solo questo dispositivo)",
+"For a foot pedal that sends Up/Down keys. Off: the pedal scrolls the chord sheet. On: the chord reader auto-scrolls; a tap plays/pauses, a double press on Down/Up speeds up/slows down, holding a side scrolls": "Per un pedale che invia i tasti Su/Giù. Spento: il pedale scorre lo spartito. Acceso: il lettore scorre da solo; un tocco fa play/pausa, un doppio tocco su Giù/Su accelera/rallenta, tenere premuto un lato scorre",
+"Ready to play: the audience can request it in Live on top of the setlist; filter by it in the Songs tab": "Pronta da suonare: il pubblico può richiederla in Live oltre alla scaletta; filtrabile nella scheda Canzoni",
+"In My songs: only you see it; propose it to the band later": "In Le mie canzoni: solo tu la vedi; proponila alla band più avanti",
+"Only you see it; can use My songs": "Solo tu la vedi; può usare Le mie canzoni",
+"Collapse": "Comprimi",
+"Expand": "Espandi",
+"Rename": "Rinomina",
+"Up": "Su",
+"Down": "Giù",
+"Leave section (already last)": "Esci dalla sezione (già ultima)",
+"plays as {}": "suonata in {}",
+"Tags": "Tag",
+"No token yet.": "Ancora nessun token.",
+"Add your token": "Aggiungi il tuo token",
+"Not set up on this device — the": "Non configurato su questo dispositivo — la scheda",
+"tab sets it up.": "lo configura.",
+"⏸ Paused {}": "⏸ In pausa {}",
+"▶ Auto {}": "▶ Auto {}",
+"· {}, {}": "· {}, {}",
+"📥 Proposals ({})": "📥 Proposte ({})",
+"🙈 Hidden ({})": "🙈 Nascoste ({})",
+"move": "spostarla",
+"copy": "copiarla",
+"proposal": "proposta",
+"tab shows what the leads decided (its badge counts new answers; 🗑 Clear takes an answered one off the list).": "mostra cosa hanno deciso i leader (il badge conta le nuove risposte; 🗑 Togli toglie una proposta con risposta dalla lista).",
+"; everyone reads": "; tutti leggono",
+": they make a free GitHub account; invite them on the org's People page into": ": si fa un account GitHub gratuito; invitalo nella pagina People dell'organizzazione in",
+"or": "o",
+"and": "e",
+"; they make the token (see Using the app). If the org asks to approve tokens: org Settings → Personal access tokens.": "; si crea il token (vedi Usare l'app). Se l'organizzazione chiede di approvare i token: Settings dell'organizzazione → Personal access tokens.",
+") let leads run the gig and mates read it; you paste them in the console when they change.": ") fanno gestire la serata ai leader e la fanno leggere ai membri; le incolli nella console quando cambiano.",
+"in the Songs toolbar (for the admin: the first section of the Admin tab, with the count on the tab button). Each change shows proposed vs now; where the band changed it meanwhile you pick (chords can": "nella barra delle Canzoni (per l'admin: la prima sezione della scheda Admin, con il conteggio sul pulsante). Ogni modifica mostra proposta e attuale; dove la band l'ha cambiata nel frattempo scegli tu (gli accordi possono fare",
+"leads": "leader",
+"mates": "membri"
+}/*I18N-DICT-END*/;
+const I18N_EXACT = new Map(), I18N_PAT = [];
+(function i18nInit() {
+  const reEsc = x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const addPat = (k, v) => { const parts = k.split('{}'); I18N_PAT.push({ pre: parts[0], re: new RegExp('^' + parts.map(reEsc).join('([\\s\\S]*?)') + '$'), v }); };
+  for (const [k0, v] of Object.entries(I18N_IT)) {
+    const k = k0.replace(/\s+/g, ' ').trim();
+    if (k.includes('{}')) addPat(k, v); else I18N_EXACT.set(k, v);
+    if (/:$/.test(k) && !k.includes('{}')) addPat(k + ' {}', v + ' {}');   // "Push failed: <error>"
+  }
+  I18N_PAT.sort((a, b) => b.pre.length - a.pre.length);
+})();
+function trIt(text) {
+  const m = /^(\s*)([\s\S]*?)(\s*)$/.exec(text), k = m[2].replace(/\s+/g, ' ');
+  if (!k || !/[A-Za-z]/.test(k)) return null;
+  let v = I18N_EXACT.get(k);
+  if (v == null) for (const p of I18N_PAT) {
+    if (p.pre && !k.startsWith(p.pre)) continue;
+    const r = p.re.exec(k);
+    if (!r) continue;
+    let i = 0;
+    v = p.v.replace(/\{(\d*)\}/g, (_, n) => { const val = r[n ? +n : ++i]; return val == null ? '' : (trIt(val) ?? val); });
+    break;
+  }
+  return v == null ? null : m[1] + v + m[3];
+}
+function tr(text) { return appLang === 'it' && typeof text === 'string' ? (trIt(text) ?? text) : text; }
+const I18N_SKIP = 'script,style,textarea,input,.no-tr,.tag-chip,.pick-title,.pick-sub,.crd-body,#crd-scroll,#crd-editor-preview,.prop-diff,#print-area,.adm-song-t';
+const I18N_ATTRS = ['title', 'placeholder', 'aria-label'];
+const i18nOrig = new WeakMap();   // text node → {en, it}; element → {attr: {en, it}}
+let i18nObs = null;
+function i18nText(n) {
+  const el = n.parentElement;
+  if (!el || el.closest(I18N_SKIP)) return;
+  const cur = n.data, o = i18nOrig.get(n);
+  if (o && o.it === cur) return;
+  const t = trIt(cur);
+  if (t == null || t === cur) { if (o) i18nOrig.delete(n); return; }
+  i18nOrig.set(n, { en: cur, it: t });
+  n.data = t;
+}
+function i18nAttrs(el) {
+  if (el.closest(I18N_SKIP) && !/^(INPUT|TEXTAREA)$/.test(el.tagName)) return;
+  for (const a of I18N_ATTRS) {
+    if (!el.hasAttribute(a)) continue;
+    const v = el.getAttribute(a), o = i18nOrig.get(el) || {};
+    if (o[a] && o[a].it === v) continue;
+    const t = trIt(v);
+    if (t == null || t === v) continue;
+    o[a] = { en: v, it: t }; i18nOrig.set(el, o);
+    el.setAttribute(a, t);
+  }
+}
+function i18nTree(root) {
+  if (root.nodeType === 3) return i18nText(root);
+  if (root.nodeType !== 1) return;
+  i18nAttrs(root);
+  const w = document.createTreeWalker(root, 5 /* elements + text */);
+  let n;
+  while ((n = w.nextNode())) n.nodeType === 3 ? i18nText(n) : i18nAttrs(n);
+}
+function i18nStart() {
+  if (typeof MutationObserver === 'undefined' || !document.body) return;
+  i18nTree(document.body);
+  if (i18nObs) return;
+  i18nObs = new MutationObserver(ms => {
+    for (const m of ms) {
+      if (m.type === 'characterData') i18nText(m.target);
+      else if (m.type === 'attributes') i18nAttrs(m.target);
+      else m.addedNodes.forEach(i18nTree);
+    }
+  });
+  i18nObs.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: I18N_ATTRS });
+}
+function i18nStop() {
+  if (i18nObs) { i18nObs.disconnect(); i18nObs = null; }
+  if (!document.body) return;
+  const w = document.createTreeWalker(document.body, 5);
+  let n;
+  while ((n = w.nextNode())) {
+    const o = i18nOrig.get(n);
+    if (!o) continue;
+    if (n.nodeType === 3) { if (n.data === o.it) n.data = o.en; }
+    else for (const a of I18N_ATTRS) if (o[a] && n.getAttribute(a) === o[a].it) n.setAttribute(a, o[a].en);
+    i18nOrig.delete(n);
+  }
+}
+// A language switch is a pure display choice: nothing is saved to the data, nothing cleared.
+function setAppLang(lang) {
+  appLang = lang === 'it' ? 'it' : 'en';
+  try { localStorage.setItem(LANG_KEY, appLang); } catch {}
+  document.documentElement.lang = appLang;
+  const cb = document.getElementById('lang-toggle');
+  if (cb) cb.checked = appLang === 'it';
+  if (appLang === 'it') i18nStart(); else i18nStop();
+}
+if (typeof window !== 'undefined' && typeof window.confirm === 'function') {
+  const c = window.confirm.bind(window), p = window.prompt?.bind(window), a = window.alert?.bind(window);
+  window.confirm = msg => c(tr(msg));
+  if (p) window.prompt = (msg, def) => p(tr(msg), def);
+  if (a) window.alert = msg => a(tr(msg));
+}
+
 function toast(msg, ms=2600) {
   const el = document.getElementById('toast');
   el.textContent = msg; el.classList.add('show');
@@ -7744,7 +8783,7 @@ async function doPull(cfg) {
 // ─────────────────────────────────────────
 // App build stamp (Italian time), shown at the bottom of the header ⋯ menu so a reload can be
 // checked against the latest deploy. Bump it in every commit that changes the app.
-const APP_BUILD = '2026-12-05 01:35';
+const APP_BUILD = '2026-12-05 12:34';
 document.getElementById('app-build').textContent = 'Build ' + APP_BUILD;
 
 const UG_TYPES = ['ukulele-chords','bass-tabs','drum-tabs','power-tab','chords','tabs','tab','official','pro'];
@@ -9673,7 +10712,7 @@ async function livePgEditOpen(id, prefill = {}) {
   const lk = Object.values(liveLikeCounts()).reduce((a, n) => a + n, 0), rq = Object.values(liveReqCounts()).reduce((a, n) => a + n, 0);
   const liveKey = `live:${liveLikeRound()}:${liveReqRound()}`;
   const cm = liveReqList().filter(r => r.songId ? r.msg : r.text).length;
-  $('pge-live-label').textContent = used.has(liveKey) ? `Live likes, requests and comments now (already added)` : `Live likes, requests and comments now (❤ ${lk} · 🙋 ${rq}${cm ? ' · 💬 ' + cm : ''})`;
+  $('pge-live-label').textContent = $('pge-live-label-off').textContent = used.has(liveKey) ? `Live likes, requests and comments now (already added)` : `Live likes, requests and comments now (❤ ${lk} · 🙋 ${rq}${cm ? ' · 💬 ' + cm : ''})`;
   $('pge-add-live').checked = false; $('pge-add-live').disabled = (!lk && !rq && !cm) || used.has(liveKey);
   $('pge-use-img').checked = true;
   pgeSetChanged(true);
@@ -10284,7 +11323,7 @@ function renderLive() {
       <span class="live-grp"><span class="live-grp-l">Audience page</span>
         <button class="btn btn-primary btn-sm" onclick="livePublish()" ${setId || liveNoSet() ? '' : 'disabled'}>${pub ? '↻ Update' : '📣 Publish'}</button>
         ${pub ? `<button class="btn btn-${liveInfo?.end ? 'primary' : 'secondary'} btn-sm" onclick="liveSetEnd(${!liveInfo?.end})" title="${liveInfo?.end ? 'Fine serata is on: the audience page thanks people and lists tonight\'s songs. Tap to show the normal page again' : 'End of the night: the audience page says È tutto per stasera, grazie! and lists tonight\'s played songs to heart and comment on (requests and Now playing hidden). Nothing is cleared'}">🌙 Fine serata${liveInfo?.end ? ': on' : ''}</button>` : ''}
-        ${pub ? `<label class="tune-toggle" title="Requests open by themselves on ● Start and close on ■ Stop and 🌙 Fine serata; this switch overrides that, e.g. for a break"><input type="checkbox" ${open ? 'checked' : ''} onchange="liveSetOpen(this.checked)"> Requests open</label>` : ''}
+        ${pub ? `<label class="tune-toggle cb" title="Requests open by themselves on ● Start and close on ■ Stop and 🌙 Fine serata; this switch overrides that, e.g. for a break"><input type="checkbox" ${open ? 'checked' : ''} onchange="liveSetOpen(this.checked)"><span class="cb-on">Requests open</span><span class="cb-off">Requests closed</span></label>` : ''}
         ${pub ? `<button class="btn btn-secondary btn-sm" onclick="liveUnpublish()">Unpublish</button>` : ''}
         <span class="live-status" id="live-status"></span></span>
       <span class="live-grp"><span class="live-grp-l">Archive</span>
