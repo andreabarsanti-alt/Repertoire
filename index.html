@@ -857,6 +857,7 @@ select.fi { cursor: pointer; }
 .live-status.live { color: var(--success); }
 .live-status.connecting { color: #e0c060; }
 .live-status.error { color: var(--danger); }
+.cb.cb-disabled { opacity: .45; pointer-events: none; }
 .live-slim { max-width: 1000px; }
 .live-slim .live-box { max-width: 560px; }
 .gig-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; align-items: start; }
@@ -7185,6 +7186,8 @@ let _tt;
 const LANG_KEY = 'rep_lang';
 let appLang = (() => { try { return localStorage.getItem(LANG_KEY) === 'it' ? 'it' : 'en'; } catch { return 'en'; } })();
 const I18N_IT = /*I18N-DICT-START*/{
+"Requests: publish first": "Richieste: prima pubblica",
+"Publish the audience page first (Gigs tab)": "Prima pubblica la pagina del pubblico (scheda Serate)",
 "🧹 Remove copies ({})": "🧹 Togli i doppioni ({})",
 "Delete exact copies made by loading the same snapshot more than once": "Elimina le copie identiche create caricando più volte la stessa istantanea",
 "No copies found": "Nessun doppione trovato",
@@ -8811,7 +8814,7 @@ async function doPull(cfg) {
 // ─────────────────────────────────────────
 // App build stamp (Italian time), shown at the bottom of the header ⋯ menu so a reload can be
 // checked against the latest deploy. Bump it in every commit that changes the app.
-const APP_BUILD = '2026-12-06 13:10';
+const APP_BUILD = '2026-12-06 13:20';
 document.getElementById('app-build').textContent = 'Build ' + APP_BUILD;
 
 const UG_TYPES = ['ukulele-chords','bass-tabs','drum-tabs','power-tab','chords','tabs','tab','official','pro'];
@@ -11484,7 +11487,7 @@ function renderLive() {
     <div class="live-bar">
       <span class="live-grp"><span class="live-grp-l">Setlist</span>${livePlayBar()}</span>
       ${liveExtraBar()}
-      ${pub ? `<span class="live-grp"><span class="live-grp-l">Requests</span><label class="tune-toggle cb" title="Requests open by themselves on ● Start and close on ■ Stop and 🌙 Fine serata; this switch overrides that, e.g. for a break"><input type="checkbox" ${open ? 'checked' : ''} onchange="liveSetOpen(this.checked)"><span class="cb-on">Requests open</span><span class="cb-off">Requests closed</span></label></span>` : ''}
+      <span class="live-grp"><span class="live-grp-l">Requests</span><label class="tune-toggle cb${pub ? '' : ' cb-disabled'}" title="${pub ? 'Requests open by themselves on ● Start and close on ■ Stop and 🌙 Fine serata; this switch overrides that, e.g. for a break' : 'Publish the audience page first (Gigs tab)'}"><input type="checkbox" ${pub && open ? 'checked' : ''} ${pub ? '' : 'disabled'} onchange="liveSetOpen(this.checked)"><span class="cb-on">Requests open</span><span class="cb-off">${pub ? 'Requests closed' : 'Requests: publish first'}</span></label></span>
       <span class="live-status" id="live-status"></span>
     </div>
     <div class="live-slim">
