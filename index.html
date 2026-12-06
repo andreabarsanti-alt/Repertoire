@@ -919,7 +919,7 @@ select.fi { cursor: pointer; }
   font-size: 0.68rem; font-weight: 700; line-height: 1.4; text-align: center;
 }
 .tab-badge.hidden { display: none; }
-#tab-live, #tab-requests { padding: 18px; min-height: calc(100dvh - var(--hdr-h)); }
+#tab-live, #tab-requests, #tab-pastgigs { padding: 18px; min-height: calc(100dvh - var(--hdr-h)); }
 #requests-root { max-width: 760px; margin: 0 auto; }
 .live-card {
   max-width: 560px; margin: 10px auto; background: var(--surface);
@@ -944,6 +944,13 @@ select.fi { cursor: pointer; }
 .live-status.live { color: var(--success); }
 .live-status.connecting { color: #e0c060; }
 .live-status.error { color: var(--danger); }
+.live-slim { max-width: 1000px; }
+.live-slim .live-box { max-width: 560px; }
+.live-gig-boxes { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 0 12px; align-items: start; margin-bottom: 4px; }
+.live-song-whos { display: inline-flex; flex-wrap: wrap; gap: 4px; align-items: center; font-size: 0.8rem; color: var(--text2, #aab); min-width: 0; }
+.live-song-who { padding: 1px 7px; border-radius: 10px; background: var(--surface2, rgba(255,255,255,0.06)); white-space: nowrap; }
+.live-song-who.friend { color: var(--accent); border: 1px solid var(--accent); }
+.live-song-who.anon { font-style: italic; }
 .live-cols { display: grid; grid-template-columns: minmax(0, 0.75fr) minmax(0, 1.25fr); gap: 18px; align-items: start; }
 .live-col h3 {
   font-size: 0.7rem; text-transform: uppercase; letter-spacing: .09em;
@@ -8105,6 +8112,14 @@ const I18N_IT = /*I18N-DICT-START*/{
 "+ New past gig": "+ Nuova serata passata",
 "✎ on a gig edits it — setlist, name, date, or add likes, requests and comments from a snapshot or tonight": "✎ su una serata la modifica — scaletta, nome, data, o aggiunge like, richieste e commenti da un'istantanea o da stasera",
 "🗂 On the audience page": "🗂 Nella pagina del pubblico",
+"🗂 Past gigs on the audience page": "🗂 Serate passate nella pagina del pubblico",
+"Chosen in the Live tab": "Scelta nella scheda Live",
+"🎵 No setlist": "🎵 Nessuna scaletta",
+"🎵 Choose a setlist in the Live tab": "🎵 Scegli una scaletta nella scheda Live",
+"Requested by": "Richiesta da",
+"Opened a friends link": "Ha aperto un link amici",
+"Anonymous": "Anonimo",
+"Anonymous ×{}": "Anonimo ×{}",
 "⚠ setlist changed — ↻ Re-upload": "⚠ scaletta cambiata — ↻ Ricarica",
 "Edit this past gig": "Modifica questa serata passata",
 "Remove from the audience page": "Togli dalla pagina del pubblico",
@@ -9063,7 +9078,7 @@ async function doPull(cfg) {
 // ─────────────────────────────────────────
 // App build stamp (Italian time), shown at the bottom of the header ⋯ menu so a reload can be
 // checked against the latest deploy. Bump it in every commit that changes the app.
-const APP_BUILD = '2026-12-06 11:55';
+const APP_BUILD = '2026-12-06 12:00';
 document.getElementById('app-build').textContent = 'Build ' + APP_BUILD;
 
 const UG_TYPES = ['ukulele-chords','bass-tabs','drum-tabs','power-tab','chords','tabs','tab','official','pro'];
@@ -11129,12 +11144,15 @@ function renderPgTab() {
     return;
   }
   if (!liveCanRun()) { root.innerHTML = liveRoleNote('Past gigs'); return; }
-  root.innerHTML = `<div class="live-bar pg-bar">
+  // Gigs tab (2026-12-06): the gig controls from the Live tab on top, then the past gigs in one
+  // box, closed by default (Andrea: expanded only while working on them).
+  root.innerHTML = liveGigControlsHtml() + liveBox('pg', '🗂 Past gigs on the audience page <span class="live-box-sum" id="live-pg-sum"></span>', `<div class="live-bar pg-bar">
       <button class="btn btn-primary btn-sm" onclick="livePgEditOpen(null)" title="Make a past gig from a setlist (its songs, name and image), and add likes, requests and comments from a 📸 snapshot or the live">+ New past gig</button>
       <span class="live-status">✎ on a gig edits it — setlist, name, date, or add likes, requests and comments from a snapshot or tonight</span>
     </div>
     <div class="live-venue live-visits" id="pg-visits"></div>
-    <div class="pg-list"><div style="margin:4px 0 8px;font-weight:600">🗂 On the audience page <span class="live-box-sum" id="live-pg-sum"></span></div><div id="live-pg"></div></div>`;
+    <div class="pg-list"><div id="live-pg"></div></div>`, false);
+  liveGigControlsRender();
   renderLivePg(); renderPgVisits();
   if (Date.now() - liveVisitsAt > LIVE_VISITS_MS) liveLoadVisits();
   if (Date.now() - livePgAt > LIVE_PAST_MS) livePgLoad();
@@ -11522,11 +11540,14 @@ function renderLiveBadge() {
   b.textContent = n; b.classList.toggle('hidden', !n);
 }
 function renderLiveStatus() {
-  const el = document.getElementById('live-status');
-  if (!el) return;
   const map = { live: '● Live', connecting: '● Connecting…', error: '● Offline — retrying', off: livePublished() ? '● Not connected' : '○ Not published' };
-  el.className = 'live-status ' + liveESState;
-  el.textContent = map[liveESState] || '';
+  // One in the Live tab's bar and one in the Gigs tab's Audience page group.
+  ['live-status', 'live-status-gig'].forEach(id => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.className = 'live-status ' + liveESState;
+    el.textContent = map[liveESState] || '';
+  });
 }
 // Setlist picker + ▶ Play: works whether or not Firebase is set up (Play mode moved here from
 // the Setlists tab).
@@ -11594,18 +11615,45 @@ function renderLive() {
   }
   if (!liveCanRun()) { el.innerHTML = liveRoleNote('Live'); return; }
   const pub = livePublished();
-  const setId = liveSetId();
   const open = liveInfo ? liveInfo.open === true : true;
+  // Slim Live tab (Andrea, 2026-12-06): only the setlist (with ▶ Play), ● Start / Clear of Now
+  // playing, and the setlist rows with tonight's likes and requesters. Publishing, gig & venue,
+  // QR, friends links, likes and the archive moved to the Gigs tab (liveGigControlsHtml).
   el.innerHTML = `
+    <div class="live-bar">
+      <span class="live-grp"><span class="live-grp-l">Play</span>${livePlayBar()}</span>
+      ${pub ? `<span class="live-grp"><span class="live-grp-l">Requests</span><label class="tune-toggle cb" title="Requests open by themselves on ● Start and close on ■ Stop and 🌙 Fine serata; this switch overrides that, e.g. for a break"><input type="checkbox" ${open ? 'checked' : ''} onchange="liveSetOpen(this.checked)"><span class="cb-on">Requests open</span><span class="cb-off">Requests closed</span></label></span>` : ''}
+      <span class="live-status" id="live-status"></span>
+    </div>
+    <div class="live-slim">
+      ${liveBox('now', '● Start live <span class="live-box-sum" id="live-now-sum"></span>', '<div class="live-venue live-visits" id="live-now"></div>')}
+      <section class="live-col">
+        <h3>Setlist${pub ? ' — tap ✓ when played' : ''}</h3>
+        <div id="live-songs"></div>
+      </section>
+    </div>`;
+  renderLiveStatus();
+  renderLiveLists();
+  renderLiveNow();
+  if (Date.now() - liveVisitsAt > LIVE_VISITS_MS) liveLoadVisits();   // likes load on the same schedule
+  if (document.getElementById('tab-pastgigs')?.classList.contains('active')) renderPgTab();
+}
+// The gig controls, in the Gigs tab since 2026-12-06 (they were the Live tab's bar and boxes):
+// Audience page (Publish / Fine serata / Unpublish; the Requests open switch stayed in Live),
+// Archive, Sign out, and the
+// Gig & venue, Audience page (QR, visits), Friends links and Likes boxes.
+function liveGigControlsHtml() {
+  const pub = livePublished();
+  const setId = liveSetId();
+  return `
     <div class="live-bar${liveBarCollapsed() ? ' collapsed' : ''}">
       <button class="btn btn-secondary btn-sm live-bar-toggle" onclick="liveToggleBar()" title="Show or hide these controls">${liveBarCollapsed() ? '▸ Controls' : '▾'}</button>
-      <span class="live-grp"><span class="live-grp-l">Play</span>${livePlayBar()}</span>
       <span class="live-grp"><span class="live-grp-l">Audience page</span>
+        <span class="live-status" title="Chosen in the Live tab">${setId ? '🎵 ' + esc(db.setlists.find(x => x.id === setId)?.name || '') : liveNoSet() ? '🎵 No setlist' : '🎵 Choose a setlist in the Live tab'}</span>
         <button class="btn btn-primary btn-sm" onclick="livePublish()" ${setId || liveNoSet() ? '' : 'disabled'}>${pub ? '↻ Update' : '📣 Publish'}</button>
         ${pub ? `<button class="btn btn-${liveInfo?.end ? 'primary' : 'secondary'} btn-sm" onclick="liveSetEnd(${!liveInfo?.end})" title="${liveInfo?.end ? 'Fine serata is on: the audience page thanks people and lists tonight\'s songs. Tap to show the normal page again' : 'End of the night: the audience page says È tutto per stasera, grazie! and lists tonight\'s played songs to heart and comment on (requests and Now playing hidden). Nothing is cleared'}">🌙 Fine serata${liveInfo?.end ? ': on' : ''}</button>` : ''}
-        ${pub ? `<label class="tune-toggle cb" title="Requests open by themselves on ● Start and close on ■ Stop and 🌙 Fine serata; this switch overrides that, e.g. for a break"><input type="checkbox" ${open ? 'checked' : ''} onchange="liveSetOpen(this.checked)"><span class="cb-on">Requests open</span><span class="cb-off">Requests closed</span></label>` : ''}
         ${pub ? `<button class="btn btn-secondary btn-sm" onclick="liveUnpublish()">Unpublish</button>` : ''}
-        <span class="live-status" id="live-status"></span></span>
+        <span class="live-status" id="live-status-gig"></span></span>
       <span class="live-grp"><span class="live-grp-l">Archive</span>
         <button class="btn btn-secondary btn-sm" onclick="liveSnapshot()" title="Save the audience page, requests and likes to the GitHub archive">📸 Snapshot live</button>
         <button class="btn btn-secondary btn-sm" onclick="livePastOpen()" title="Saved live snapshots">🗂 Show past</button></span>
@@ -11613,9 +11661,7 @@ function renderLive() {
         <button class="btn btn-secondary btn-sm" onclick="liveSignOut()" title="Sign out of Firebase on this iPad">Sign out</button>
       </span>
     </div>
-    <div class="live-cols">
-      <section class="live-col">
-        ${liveBox('now', '● Start live <span class="live-box-sum" id="live-now-sum"></span>', '<div class="live-venue live-visits" id="live-now"></div>')}
+    <div class="live-gig-boxes">
         ${liveBox('gig', '🎤 Gig &amp; venue', `
         <div class="live-gig" title="Shown at the top of the audience page">
           <input class="fi" id="live-gig-place" placeholder="Place (e.g. Bar Centrale, Lucca)" maxlength="120" value="${esc(getLiveGig().place || '')}" oninput="liveSetGig()">
@@ -11643,19 +11689,14 @@ function renderLive() {
         <div class="live-venue live-visits" id="live-visits"></div>`)}
         ${liveBox('friends', '👫 Friends links <span class="live-box-sum" id="live-friends-sum"></span>', '<div id="live-friends"></div>', false)}
         ${liveBox('likes', '❤ Likes <span class="live-box-sum" id="live-likes-sum"></span>', '<div id="live-likes"></div>', false)}
-      </section>
-      <section class="live-col">
-        <h3>Setlist${pub ? ' — tap ✓ when played' : ''}</h3>
-        <div id="live-songs"></div>
-      </section>
     </div>`;
+}
+function liveGigControlsRender() {
   renderLiveStatus();
-  renderLiveLists();
   renderLiveVisits();
-  renderLiveNow();
   renderLiveLikes();
-  if (Date.now() - liveVisitsAt > LIVE_VISITS_MS) liveLoadVisits();
-  if (pub) liveFillQr('live-qr-svg');
+  renderLiveFriends();
+  if (livePublished()) liveFillQr('live-qr-svg');
 }
 
 // ── Audience page visits: gigs/<profile>/visits/<phone id> = { first, last, n } (written by request.html) ──
@@ -11802,9 +11843,9 @@ async function liveVisitsFromBackup() {
   renderLiveVisits(); renderLiveLikes(); if (songsShowLikes) renderSongs();
   toast(`From the backups: ${hearts} like${hearts === 1 ? '' : 's'}, +${addedV} visits`, 4500);
 }
-// Keep the numbers fresh while the Live tab is on screen.
+// Keep the numbers fresh while the Live or Gigs tab is on screen.
 setInterval(() => {
-  if (!document.hidden && document.getElementById('tab-live')?.classList.contains('active') && document.getElementById('live-visits')) liveLoadVisits();
+  if (!document.hidden && liveSignedIn() && (document.getElementById('tab-live')?.classList.contains('active') || document.getElementById('tab-pastgigs')?.classList.contains('active'))) liveLoadVisits();
 }, LIVE_VISITS_MS);
 // Requests tab (split out of the Live tab, Andrea): the request list with its own bar —
 // Requests open switch, Clear requests. Needs the Live tab's Firebase setup/sign-in first.
@@ -12006,10 +12047,29 @@ function renderLiveLists() {
   const setSongs = liveSetSongs(sl), inSet = new Set(setSongs.map(x => x.id));
   // Played songs outside the setlist too (Andrea) — info.played is keyed by fbKey.
   const playedIds = db.songs.filter(x => played[fbKey(x.id)]).map(x => x.id);
-  const extra = [...new Set([...Object.keys(counts), ...Object.keys(likes), ...playedIds])].filter(id => !inSet.has(id))
+  const reqIds = list.filter(r => r.songId && r.status !== 'dismissed').map(r => r.songId);
+  const extra = [...new Set([...Object.keys(counts), ...reqIds, ...Object.keys(likes), ...playedIds])].filter(id => !inSet.has(id))
     .map(id => db.songs.find(x => x.id === id)).filter(Boolean)
     .sort((a, b) => (counts[b.id] || 0) - (counts[a.id] || 0) || (likes[b.id] || 0) - (likes[a.id] || 0)
       || (played[fbKey(a.id)] || 0) - (played[fbKey(b.id)] || 0) || (a.title || '').localeCompare(b.title || ''));
+  // Requesters per song (Andrea, 2026-12-06): every name that asked for it tonight (pending or
+  // played, not dismissed), once each (case ignored), 👫 when one of their requests came through a
+  // friends link; requests without a name count as Anonymous (×N).
+  const whoBy = {};
+  list.filter(r => r.songId && r.status !== 'dismissed').sort((a, b) => (a.at || 0) - (b.at || 0)).forEach(r => {
+    const m = whoBy[r.songId] || (whoBy[r.songId] = new Map());
+    const name = r.name && String(r.name).trim(), k = name ? name.toLowerCase().replace(/\s+/g, ' ') : '';
+    const e = m.get(k) || { name, n: 0, friend: false };
+    e.n++; if (liveIsFriend(r)) e.friend = true; m.set(k, e);
+  });
+  const whoHtml = id => {
+    const m = whoBy[id]; if (!m) return '';
+    const anon = m.get('');
+    const named = [...m.entries()].filter(([k]) => k).map(([, e]) =>
+      `<span class="live-song-who${e.friend ? ' friend' : ''}">${esc(e.name)}${e.friend ? ' <span class="live-friend-tag" title="Opened a friends link">👫</span>' : ''}</span>`);
+    if (anon) named.push(`<span class="live-song-who anon">Anonymous${anon.n > 1 ? ' ×' + anon.n : ''}${anon.friend ? ' <span class="live-friend-tag" title="Opened a friends link">👫</span>' : ''}</span>`);
+    return `<span class="live-song-whos" title="Requested by">🙋 ${named.join('')}</span>`;
+  };
   const row = (s, num) => {
     const isPlayed = !!played[fbKey(s.id)];
     return `<div class="live-song${isPlayed ? ' played' : ''}">
@@ -12017,6 +12077,7 @@ function renderLiveLists() {
       <span class="live-song-title">${songTitleLink(s)}<span class="live-song-kch">${kchBadges(s)}</span></span>
       ${likes[s.id] ? `<span class="live-likes" title="Likes from the audience">❤ ${likes[s.id]}</span>` : ''}
       ${counts[s.id] ? `<span class="live-count" title="Pending requests">×${counts[s.id]}</span>` : ''}
+      ${whoHtml(s.id)}
       ${pub ? `<button class="btn btn-secondary btn-sm btn-icon live-played-btn${isPlayed ? ' on' : ''}" onclick="liveToggleSongPlayed(${jsq(s.id)})" title="${isPlayed ? 'Played — tap to undo' : 'Mark played'}">✓</button>` : ''}
     </div>`;
   };
