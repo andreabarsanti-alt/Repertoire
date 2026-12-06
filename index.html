@@ -103,6 +103,18 @@ header {
 #update-banner.hidden { display: none; }
 #update-banner { background: rgba(61,158,140,.18); border-bottom: 1px solid rgba(61,158,140,.35); padding: 9px 18px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 0.8rem; color: var(--text); position: sticky; top: var(--hdr-h); z-index: 191; }
 #update-banner .sync-actions { display: flex; gap: 6px; margin-left: auto; }
+/* Guest mode (no token, no songs): only 📡 Follow — no tabs, no data buttons */
+body.guest nav, body.guest .tab, body.guest #btn-paste-ug, body.guest #btn-pull, body.guest #btn-push,
+body.guest #profile-select, body.guest .guest-hide { display: none !important; }
+#guest-panel.hidden { display: none; }
+.crd-tmp .crd-no-tmp { display: none !important; }
+#guest-panel { padding: 28px 16px; display: flex; justify-content: center; }
+.guest-box { max-width: 460px; width: 100%; text-align: center; display: flex; flex-direction: column; gap: 12px; align-items: center; }
+.guest-box h2 { font-size: 1.3rem; margin: 0; }
+.guest-dim { color: var(--text-dim); font-size: 0.85rem; margin: 0; }
+.guest-box .guest-follow { font-size: 1.1rem; padding: 12px 22px; }
+.guest-st { font-size: 0.85rem; }
+.guest-cur { display: flex; gap: 10px; align-items: center; justify-content: center; flex-wrap: wrap; }
 header h1 {
   font-family: var(--fd);
   font-size: 1.45rem; font-weight: 700;
@@ -1092,7 +1104,7 @@ label.cb.cb, span.cb.cb { display: inline-grid; }   /* over .fg label, .f-checks
     <button class="tab-btn" data-tab="proposals" id="proposals-tab-btn" style="display:none" title="Your proposals to the band's leads and their answers">Proposals<span class="tab-badge hidden" id="proposals-badge" title="Answered proposals"></span></button>
   </nav>
     <div class="hdr-toggles">
-    <label class="tune-toggle cb" title="Increases (or restores) every song's Capo by 1 fret — e.g. for an instrument tuned down a half step">
+    <label class="tune-toggle cb guest-hide" title="Increases (or restores) every song's Capo by 1 fret — e.g. for an instrument tuned down a half step">
       <input type="checkbox" id="global-tune-toggle" onchange="toggleGlobalTune()"><span class="cb-on"><span class="t-long">Half-step down tuning</span><span class="t-short">½ step ↓</span></span><span class="cb-off"><span class="t-long">Standard tuning</span><span class="t-short">Std tuning</span></span>
     </label>
     <label class="tune-toggle cb" title="Shows Capo as Transpose instead, for keyboard players — wraps fret counts over 6 down an octave (capo 7 → Transpose -5). Display only, doesn't change any saved data">
@@ -1109,15 +1121,18 @@ label.cb.cb, span.cb.cb { display: inline-grid; }   /* over .fg label, .f-checks
       <div class="hdr-more-file">
         <button class="btn btn-secondary btn-sm" onclick="openAccountModal()" title="Your GitHub and Firebase sign-ins, your bands and roles">👤 Account</button>
         <button class="btn btn-secondary btn-sm" onclick="openModal('help-modal')" title="Setting up GitHub and Firebase (leads) and using the app (everyone)">❓ Help</button>
-        <button class="btn btn-secondary btn-sm" onclick="exportJSON()">Export</button>
-        <label class="btn btn-secondary btn-sm" style="cursor:pointer">
+        <button class="btn btn-secondary btn-sm guest-hide" onclick="exportJSON()">Export</button>
+        <label class="btn btn-secondary btn-sm guest-hide" style="cursor:pointer">
           Import <input type="file" accept=".json,application/json" style="display:none" onchange="importJSON(event)">
         </label>
         <label class="tune-toggle cb" title="Pedal Auto-scroll: swaps the pedal's tap and double press. Off (default): tap = play/pause, double press = speed (Down faster, Up slower). On: tap = speed, double press = play/pause. A hold always scrolls">
           <input type="checkbox" id="pedal-tap-toggle" onchange="setPedalTapSpeed(this.checked); this.blur()"><span class="cb-on">Pedal tap = speed</span><span class="cb-off">Pedal tap = play/pause</span>
         </label>
-        <label class="tune-toggle cb" title="Songs table colours. On (default): not ready rows dark grey. Off: every row the same background">
+        <label class="tune-toggle cb guest-hide" title="Songs table colours. On (default): not ready rows dark grey. Off: every row the same background">
           <input type="checkbox" id="ready-swap-toggle" onchange="setReadySwap(this.checked); this.blur()"><span class="cb-on">Grey = not ready</span><span class="cb-off">Rows all the same</span>
+        </label>
+        <label class="tune-toggle cb" id="glead-wrap" style="display:none" title="Admins: while on, every song you open in the chord reader opens on every app in 📡 Follow mode, guests included (needs your Firebase sign-in)">
+          <input type="checkbox" id="glead-toggle" onchange="setGlobalLead(this.checked); this.blur()"><span class="cb-on">📡 Global lead: on</span><span class="cb-off">📡 Global lead: off</span>
         </label>
         <label class="tune-toggle cb" title="App language (this device only)">
           <input type="checkbox" id="lang-toggle" onchange="setAppLang(this.checked ? 'it' : 'en'); this.blur()"><span class="cb-on">Lingua: Italiano</span><span class="cb-off">Language: English</span>
@@ -1131,6 +1146,8 @@ label.cb.cb, span.cb.cb { display: inline-grid; }   /* over .fg label, .f-checks
     <button class="btn btn-secondary btn-sm" onclick="pushToGithub()" id="btn-push" title="Push this profile's data file (repertoire_&lt;profile&gt;.json) to GitHub">⬆ Push</button>
   </div>
 </header>
+
+<div id="guest-panel" class="hidden"></div>
 
 <div id="update-banner" class="hidden">
   <span>✨ </span><span id="update-msg"></span>
@@ -1253,7 +1270,7 @@ label.cb.cb, span.cb.cb { display: inline-grid; }   /* over .fg label, .f-checks
         <li><b>Your capo, tuning and speed are yours</b>: changing them never changes the band.</li>
         <li><b>👤 My songs</b>: tick <i>Only for me</i> when adding a song, tap <b>⋯</b> on a band song's row to <b>move</b> it to you (the same song, out of the band) or <b>copy</b> it (a separate song), or add one from <b>📚 Other songs</b>, which also lists everyone's 👤 songs. A 👤 song is yours until someone else uses one; then it moves to the shared song list and everyone who has it keeps a pointer to the same song. A change to a band or catalogue song reaches every band that plays it once a lead accepts it.</li>
         <li><b>Changing the band's songs or setlists</b>: just edit them and ⬆ Push — as a mate your changes go to the leads as a <b>proposal</b>. <b>📤 Propose</b> on a 👤 song sends it too. The <b>Proposals</b> tab shows what the leads decided (its badge counts new answers; 🗑 Clear takes an answered one off the list).</li>
-        <li><b>📡 Follow</b>: the header's 📡 → Follow, and songs open on your device when the lead opens them.</li>
+        <li><b>📡 Follow</b>: the header's 📡 → Follow, and songs open on your device when the lead opens them (your band's lead, and the admin while ⋯ → Global lead is on). An app with no token and no songs is a guest: it can only Follow.</li>
         <li>Filters: <i>Band + mine / Band only / 👤 Mine only</i> in the Songs toolbar.</li>
       </ul>
     </div>
@@ -1558,11 +1575,11 @@ label.cb.cb, span.cb.cb { display: inline-grid; }   /* over .fg label, .f-checks
         <div class="crd-reader-title">
           <div class="crd-title-row"><h2 id="crd-title"></h2><span class="kch" id="crd-mini-capo"></span>
             <button class="btn btn-secondary btn-sm" id="crd-expand-btn" onclick="crdToggleChromeOnly()" title="Show / hide the keys and the toolbar">⌄ More</button>
-            <button class="btn btn-secondary btn-sm" id="crd-hl-btn" onclick="hlOpen()" title="Highlight lyrics (yours only, saved in your own file)" aria-label="Highlight lyrics">🖍</button></div>
+            <button class="btn btn-secondary btn-sm crd-no-tmp" id="crd-hl-btn" onclick="hlOpen()" title="Highlight lyrics (yours only, saved in your own file)" aria-label="Highlight lyrics">🖍</button></div>
           <div id="crd-meta"></div>
         </div>
         <div class="crd-reader-actions">
-          <button class="btn btn-secondary btn-sm btn-icon" onclick="crdEditSong()" title="Edit song">✎</button>
+          <button class="btn btn-secondary btn-sm btn-icon crd-no-tmp" onclick="crdEditSong()" title="Edit song">✎</button>
         </div>
       </div>
       <div class="crd-toolbar">
@@ -1571,7 +1588,7 @@ label.cb.cb, span.cb.cb { display: inline-grid; }   /* over .fg label, .f-checks
           <button class="btn btn-secondary btn-sm btn-icon" onclick="crdTKeyStep(-1)" title="Down a semitone">−</button>
           <button class="btn btn-secondary btn-sm btn-icon" onclick="crdTKeyStep(1)" title="Up a semitone">+</button>
           <button class="btn btn-secondary btn-sm btn-icon" onclick="crdTKeyReset()" title="Reset to this song's saved capo">↺</button>
-          <button class="btn btn-secondary btn-sm" id="crd-store-btn" onclick="crdCommit()" title="Save the root key, playing key and capo" disabled>💾 Save</button>
+          <button class="btn btn-secondary btn-sm crd-no-tmp" id="crd-store-btn" onclick="crdCommit()" title="Save the root key, playing key and capo" disabled>💾 Save</button>
         </div>
         <div class="crd-toolbar-right" id="crd-auto-group" style="display:none">
           <span class="crd-toolbar-label">Auto</span>
@@ -1962,6 +1979,11 @@ async function boot() {
   if (!DATA_NS && !localStorage.getItem(STORAGE_KEY) && localStorage.getItem('rep_v2')) {
     localStorage.setItem(STORAGE_KEY, localStorage.getItem('rep_v2'));
   }
+  // Guest mode (Andrea, 2026-12-06): an empty app (no GitHub token for this band and no songs saved
+  // for it on this device) has no data at all, only 📡 Follow of the global lead. A device with
+  // saved songs but no token keeps working as before.
+  IS_GUEST = !getGithubConfig()?.token && !localHasSongs();
+  if (IS_GUEST) { guestBoot(); return; }
   const saved = localStorage.getItem(STORAGE_KEY);
   if (saved) {
     try {
@@ -2010,6 +2032,8 @@ async function boot() {
   // (LIVE_GIG = <profile>_next, every rep_live_* key + DATA_NS), so it never touches the real one.
   loadLiveRec(); renderLiveRec();     // a live started before the app was closed carries on
   liveInit();                         // Live tab: audience requests (reconnects if a setlist is published)
+  renderFollowBtn(); renderGleadToggle();
+  followStart();                      // 📡 Follow of the global lead needs no sign-in (the band's node waits for liveWhoAmI)
   syncHeaderHeight();
   setTimeout(() => updateCheck(true), 3000);   // on every open, then once a day: is there a newer build?
   // Inter/DM Mono load async from Google Fonts (see <head>) and can nudge the header's
@@ -2114,7 +2138,11 @@ document.addEventListener('click', e => {
   syncHeaderHeight();
 });
 
-function save() { localStorage.setItem(STORAGE_KEY, JSON.stringify(db)); }
+// Guests (no token) keep nothing; a temporary song from the global lead is never saved.
+function save() {
+  if (IS_GUEST) return;
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(db.songs.some(s => s.tmp) ? { ...db, songs: db.songs.filter(s => !s.tmp) } : db));
+}
 
 // ─────────────────────────────────────────
 // REPO SYNC CHECK
@@ -2505,7 +2533,7 @@ function setSlCrdFilter(f) {
 function renderSongs() {
   const q  = (document.getElementById('songs-search').value || '').toLowerCase();
   renderHiddenBtn();
-  let rows = db.songs.filter(s => !s.hidden &&
+  let rows = db.songs.filter(s => !s.hidden && !s.tmp &&
     (!q ||
       (s.title || '').toLowerCase().includes(q) ||
       (s.tags  || '').toLowerCase().includes(q) ||
@@ -2888,7 +2916,7 @@ function deleteSong(id) {
   save(); renderAll(); toast('Song hidden — 🙈 Hidden songs brings it back');
   liveSongDeleted(id);
 }
-function visibleSongs() { return db.songs.filter(s => !s.hidden); }
+function visibleSongs() { return db.songs.filter(s => !s.hidden && !s.tmp); }
 function renderHiddenBtn() {
   const b = document.getElementById('songs-hidden-btn'); if (!b) return;
   const n = db.songs.filter(s => s.hidden).length;
@@ -3669,7 +3697,7 @@ function isAdmin() {
   if (liveSignedIn()) return fbIsAdmin === true;
   const l = getGithubConfig()?.login; return !!l && ADMIN_LOGINS.includes(l);
 }
-function renderAdminTabBtn() { const b = document.getElementById('admin-tab-btn'); if (b) b.style.display = isAdmin() ? '' : 'none'; renderAdminBadge(); renderMateProposalsBtn(); }
+function renderAdminTabBtn() { const b = document.getElementById('admin-tab-btn'); if (b) b.style.display = isAdmin() ? '' : 'none'; renderAdminBadge(); renderMateProposalsBtn(); renderGleadToggle(); }
 // The open band's open proposals, as a count on the Admin tab button (notification style).
 function renderAdminBadge() {
   const b = document.getElementById('admin-badge'); if (!b) return;
@@ -3791,6 +3819,7 @@ function renderAdminTab() {
       <span class="live-status">${esc(DATA_OWNER)}/${esc(DATA_REPO)} · ${esc(DATA_BRANCH)}</span>
       <span class="live-bar-right"><button class="btn btn-secondary btn-sm btn-icon" onclick="adminData=null;adminLoad()" title="Reload">↻</button></span>
     </div>
+    ${adminFollowHtml()}
     ${adminPropsHtml()}
     ${adminReviewHtml()}
     <div class="adm-sec"><div class="adm-sec-h">Bands <button class="btn btn-primary btn-sm" onclick="adminCreateBand()">+ New band</button></div>${bandRows}</div>
@@ -4941,7 +4970,9 @@ function openCrdReader(id) {
   if (crdSongId === id && !document.getElementById('crd-reader').classList.contains('hidden')) return;
   document.activeElement?.blur?.();                // so pedal/keyboard keys can't re-trigger that link
   crdSongId = id;
+  document.getElementById('crd-reader').classList.toggle('crd-tmp', !!s.tmp);   // a song shown from the global lead: no edit, highlight or save
   followLeadSend(s);                               // 📡 Lead: bandmates following open it too
+  gleadSend(s);                                    // ⋯ Global lead: any following app opens it too
   if (liveRec) {                                   // only while a live is running (Now playing ● Start)
     liveRecNote(id);                               // noted down for the live setlist
     liveNowOpen(id);                               // "Now playing" on the audience page
@@ -5033,6 +5064,7 @@ function closeCrdReader() {
     liveNowClose(crdSongId);                       // and moves it to "previous" in Now playing
   }
   crdSongId = null;
+  if (db.songs.some(s => s.tmp)) db.songs = db.songs.filter(s => !s.tmp);   // a song shown from the global lead
 }
 
 // The capo shown beside the title while the toolbar is collapsed — same text as the Capo badge.
@@ -7391,7 +7423,7 @@ const I18N_IT = /*I18N-DICT-START*/{
 "📤 Propose": "📤 Proponi",
 "on a 👤 song sends it too. The": "su una canzone 👤 la invia anche. La",
 "📡 Follow": "📡 Segui",
-": the header's 📡 → Follow, and songs open on your device when the lead opens them.": ": il 📡 nell'intestazione → Segui, e le canzoni si aprono sul tuo dispositivo quando il leader le apre.",
+": the header's 📡 → Follow, and songs open on your device when the lead opens them (your band's lead, and the admin while ⋯ → Global lead is on). An app with no token and no songs is a guest: it can only Follow.": ": il 📡 nell'intestazione → Segui, e le canzoni si aprono sul tuo dispositivo quando il leader le apre (il leader della tua band, e l'admin quando ⋯ → Leader globale è attivo). Un'app senza token e senza canzoni è un ospite: può solo seguire.",
 "Filters:": "Filtri:",
 "Band + mine / Band only / 👤 Mine only": "Band + mie / Solo band / 👤 Solo mie",
 "in the Songs toolbar.": "nella barra delle Canzoni.",
@@ -8123,6 +8155,37 @@ const I18N_IT = /*I18N-DICT-START*/{
 "📡 Lead on: songs you open open on the followers' devices": "📡 Leader attivo: le canzoni che apri si aprono sui dispositivi di chi ti segue",
 "📡 Following the lead": "📡 Segui il leader",
 "Follow lead off": "Segui il leader spento",
+"📡 Follow the lead": "📡 Segui il leader",
+"Guest mode: this device has no GitHub token, so it has no songs of its own. Follow shows the songs the lead opens.": "Modalità ospite: questo dispositivo non ha un token GitHub, quindi non ha canzoni sue. Segui mostra le canzoni che apre il leader.",
+"📡 Follow: off": "📡 Segui: spento",
+"Follow is off": "Segui è spento",
+"Connected": "Connesso",
+"Not connected, retrying…": "Non connesso, riprovo…",
+"Connecting…": "Connessione…",
+"Now:": "Ora:",
+"Nobody is leading right now": "Nessuno sta guidando in questo momento",
+"In a band? Add your GitHub token in ⋯ → 👤 Account.": "Sei in una band? Aggiungi il tuo token GitHub in ⋯ → 👤 Account.",
+"📡 Global lead: on": "📡 Leader globale: attivo",
+"📡 Global lead: off": "📡 Leader globale: spento",
+"Admins: while on, every song you open in the chord reader opens on every app in 📡 Follow mode, guests included (needs your Firebase sign-in)": "Admin: quando è attivo, ogni canzone che apri nel lettore accordi si apre su ogni app in modalità 📡 Segui, ospiti compresi (serve il tuo accesso Firebase)",
+"Global lead needs the admin's Firebase sign-in (👤 Account)": "Il leader globale richiede l'accesso Firebase dell'admin (👤 Account)",
+"📡 Global lead on: any app in Follow mode opens the songs you open": "📡 Leader globale attivo: ogni app in modalità Segui apre le canzoni che apri tu",
+"Global lead off": "Leader globale spento",
+"📡 Global lead: couldn't send the song:": "📡 Leader globale: impossibile inviare la canzone:",
+"📡 Global lead: permission denied — paste the new Firebase rules": "📡 Leader globale: permesso negato — incolla le nuove regole Firebase",
+"📡 “{}” from {}": "📡 «{}» da {}",
+"📡 “{}” has no chord sheet": "📡 «{}» non ha accordi",
+"Token saved: loading your band…": "Token salvato: carico la tua band…",
+"📡 Following apps": "📡 App che seguono",
+"{} now · Global lead on": "{} ora · Leader globale attivo",
+"{} now · Global lead off": "{} ora · Leader globale spento",
+"● following now": "● sta seguendo",
+"last seen just now": "vista adesso",
+"last seen {} min ago": "vista {} min fa",
+"last seen {} h ago": "vista {} h fa",
+"No app has followed in the last 24 hours": "Nessuna app ha seguito nelle ultime 24 ore",
+"Sign in to Firebase (👤 Account) to see them": "Accedi a Firebase (👤 Account) per vederle",
+"Guest": "Ospite",
 "Audience page updated": "Pagina del pubblico aggiornata",
 "Requests open": "Richieste aperte",
 "Requests closed": "Richieste chiuse",
@@ -8510,6 +8573,7 @@ function applyUserSettings(st) {
 // catalogue keeps every song this band doesn't have (other bands' songs), a sheet whose text
 // didn't change is kept byte for byte with its crdKey, and members/user settings come from the repo.
 function decomposeDb(d, cat, band, user, login, minePrev, bandId = PROFILE) {
+  if (d.songs.some(s => s.tmp)) d = { ...d, songs: d.songs.filter(s => !s.tmp) };   // a song shown from the global lead
   const catOut = { rev: (cat?.rev || 0) + 1, songs: { ...(cat?.songs || {}) } };
   for (const [id, c] of Object.entries(catOut.songs)) if (c && 'ugLink' in c) { const { ugLink, ...rest } = c; catOut.songs[id] = rest; }   // UG links aren't kept
   const bandOut = { tuneUp: !!d.tuneUp, songs: {}, members: band?.members || { [login]: 'lead' }, rev: (band?.rev || 0) + 1 };
@@ -8674,6 +8738,7 @@ async function saveGithubConfig() {
   localStorage.setItem(GH_CFG_KEY, JSON.stringify(cfg));
   closeModal('github-modal');
   myBandsRefresh(true); renderAdminTabBtn();
+  if (IS_GUEST) { toast('Token saved: loading your band…'); setTimeout(hardReloadPage, 600); return; }   // out of guest mode
   if (ghConfigIntent === 'pull') doPull(cfg); else if (ghConfigIntent === 'none') toast('Token saved'); else doPush(cfg);
 }
 
@@ -8896,7 +8961,7 @@ async function doPull(cfg) {
 // ─────────────────────────────────────────
 // App build stamp (Italian time), shown at the bottom of the header ⋯ menu so a reload can be
 // checked against the latest deploy. Bump it in every commit that changes the app.
-const APP_BUILD = '2026-12-06 15:55';
+const APP_BUILD = '2026-12-06 16:00';
 document.getElementById('app-build').textContent = 'Build ' + APP_BUILD;
 
 const UG_TYPES = ['ukulele-chords','bass-tabs','drum-tabs','power-tab','chords','tabs','tab','official','pro'];
@@ -9910,9 +9975,15 @@ const FOLLOW_KEY = 'rep_follow_' + PROFILE + DATA_NS;
 let followES = null, followState = 'off', followData = {}, followTimer = null, followRetry = null;
 let followSeenAt = 0, followWant = null, followServed = new Set(), followLast = '';
 function followMode() { try { return localStorage.getItem(FOLLOW_KEY) || ''; } catch { return ''; } }
-function followCanLead() { return liveSignedIn() && liveCanRun() === true; }
-function followCanFollow() { return liveSignedIn() && (liveCanRun() === true || liveIsMate()); }
-function followModeOk(m = followMode()) { return m === 'lead' ? followCanLead() : m === 'follow' ? followCanFollow() : false; }
+function followCanLead() { return !IS_GUEST && liveSignedIn() && liveCanRun() === true; }
+// The band's own follow node needs a Firebase sign-in as a member; the global lead (gfollow) is
+// public, so any app can follow (guests too).
+function followCanFollowBand() { return !IS_GUEST && liveSignedIn() && (liveCanRun() === true || liveIsMate()); }
+function followCanFollow() { return true; }
+function followModeOk(m = followMode()) { return m === 'lead' ? followCanLead() : m === 'follow'; }
+// Whether this device listens to the band's node (Lead, or Follow as a member).
+function followBandOk() { const m = followMode(); return m === 'lead' ? followCanLead() : m === 'follow' && followCanFollowBand(); }
+function followStateNow() { return followMode() === 'follow' && !followBandOk() ? gfState : followState; }
 function followPath(sub) { return `follow/${encodeURIComponent(LIVE_GIG)}${sub ? '/' + sub : ''}`; }
 // The sheet's spacing is left out: moving a chord line from one playing key to another and back
 // can widen or narrow the gaps (Ab→G and back gives "G  C" for "G C"), so the same pushed song
@@ -9930,38 +10001,43 @@ function renderFollowBtn() {
   b.style.display = show ? '' : 'none';
   const m = followModeOk() ? followMode() : '';
   b.textContent = m === 'lead' ? '📡 Lead' : m === 'follow' ? '📡 Following' : '📡';
-  b.classList.toggle('on', !!m && followState === 'live');
-  b.classList.toggle('err', !!m && followState === 'error');
-  const st = !m ? 'off' : followState === 'live' ? 'connected' : followState === 'error' ? 'not connected, retrying' : 'connecting';
-  const cur = followData.cur;
+  const fs = followStateNow();
+  b.classList.toggle('on', !!m && fs === 'live');
+  b.classList.toggle('err', !!m && fs === 'error');
+  const st = !m ? 'off' : fs === 'live' ? 'connected' : fs === 'error' ? 'not connected, retrying' : 'connecting';
+  const cur = [followData.cur, gfCur].filter(c => c?.at).sort((a, b) => b.at - a.at)[0];
   b.title = (followCanLead() ? '📡 Lead' : '👂 Follow') + ': tap to switch ' + (m ? 'off' : 'on') + ' · ' + st
     + (m && cur?.title ? ' · last: ' + cur.title + (cur.by ? ' (' + cur.by + ')' : '') : '');
+  if (IS_GUEST) renderGuest();
 }
 // One tap toggles: a lead (or the admin) between Off and Lead, a mate between Off and Follow.
 function followToggle() {
   const on = followModeOk() ? followMode() : '';
-  const m = on ? '' : followCanLead() ? 'lead' : followCanFollow() ? 'follow' : '';
+  const m = on ? '' : followCanLead() ? 'lead' : 'follow';
   setFollowMode(m);
   toast(m === 'lead' ? '📡 Lead on: songs you open open on the followers\' devices' : m === 'follow' ? '📡 Following the lead' : 'Follow lead off');
 }
 function setFollowMode(m) {
   try { m ? localStorage.setItem(FOLLOW_KEY, m) : localStorage.removeItem(FOLLOW_KEY); } catch {}
   followDisconnect(); followStart();
-  if (m === 'follow') followSeenAt = 0;   // opens the lead's current song if it's recent
+  if (m === 'follow') { followSeenAt = 0; gfSeenAt = 0; }   // opens the lead's current song if it's recent
+  else gfAppGone();                       // off the Admin tab's list of following apps
   renderFollowBtn();
 }
 function followDisconnect() {
   clearTimeout(followTimer); clearTimeout(followRetry);
   if (followES) { const es = followES; followES = null; es.close(); }
   followState = 'off'; followData = {}; followWant = null;
+  gfStop();
   renderFollowBtn();
 }
 async function followStart() {
-  if (followES || !followModeOk()) { renderFollowBtn(); return; }
+  if (followMode() === 'follow') gfStart();   // the global lead: every follower listens to it
+  if (followES || !followBandOk()) { renderFollowBtn(); return; }
   const cfg = getFbConfig(); let token;
   followState = 'connecting'; renderFollowBtn();
   try { token = await fbToken(); } catch { followState = 'error'; renderFollowBtn(); followRetry = setTimeout(followStart, 10000); return; }
-  if (followES || !followModeOk()) return;
+  if (followES || !followBandOk()) return;
   const es = new EventSource(`${cfg.dbUrl}/${followPath()}.json?auth=${encodeURIComponent(token)}`);
   followES = es; let first = true;
   const onData = kind => e => {
@@ -9986,7 +10062,7 @@ async function followStart() {
   };
   followTimer = setTimeout(() => { fbIdExp = 0; followDisconnect(); followStart(); }, 45 * 60 * 1000);
 }
-window.addEventListener('online', () => { if (followModeOk() && followState !== 'live') { followDisconnect(); followStart(); } });
+window.addEventListener('online', () => { if (followModeOk() && followStateNow() !== 'live') { followDisconnect(); followStart(); } });
 
 function followOnChange(first) {
   const m = followMode();
@@ -10003,7 +10079,7 @@ function followOnChange(first) {
   followSeenAt = cur.at;
   followWant = null;                     // a new song: forget an older one still on its way
   if (stale) return;
-  const mine = db.songs.find(x => x.id === cur.id);
+  const mine = db.songs.find(x => x.id === cur.id && !x.tmp);
   if (mine?.crd && (!cur.sig || followSig(mine) === cur.sig)) { followOpen(cur.id); return; }
   const got = followData.songs?.[fbKey(cur.id)];
   if (got && got.id === cur.id && got.sig === cur.sig) { followStore(got); followOpen(cur.id, true); return; }
@@ -10012,18 +10088,21 @@ function followOnChange(first) {
   fbRoot('PUT', followPath('want/' + fbMyUid()), { id: cur.id, at: { '.sv': 'timestamp' } })
     .catch(e => { followWant = null; toast('📡 Couldn\'t ask for the song: ' + e.message, 4000); });
 }
-function followOpen(id, fresh) {
+function followOpen(id, fresh, by) {
+  if (db.songs.some(x => x.tmp && x.id !== id)) db.songs = db.songs.filter(x => !x.tmp || x.id === id);   // an earlier followed song
   const s = db.songs.find(x => x.id === id);
   if (!s?.crd) { toast('📡 That song has no chord sheet here', 3000); return; }
   const rd = document.getElementById('crd-reader');
   if (crdSongId === id && !rd.classList.contains('hidden')) return;
   openCrdReader(id);
-  if (fresh) toast(`📡 “${s.title}” came from ${followData.cur?.by || 'the lead'} (not pushed yet: ⬇ Pull later replaces it)`, 3500);
+  if (fresh === 'tmp') toast(`📡 “${s.title}” from ${by || 'the lead'}`, 3000);
+  else if (fresh) toast(`📡 “${s.title}” came from ${followData.cur?.by || 'the lead'} (not pushed yet: ⬇ Pull later replaces it)`, 3500);
 }
 // The lead's song (catalogue + band entry, sheet in crdKey) into this device's db, under its id.
 // An existing song keeps this device's own capo, speed and Lyrics only.
 function followStore(p) {
   let s = db.songs.find(x => x.id === p.id), isNew = !s;
+  if (s?.tmp) { delete s.tmp; isNew = true; }    // a copy shown from the global lead becomes the band's
   if (!s) { s = { id: p.id }; if (p.mine) s.mine = true; db.songs.push(s); }
   V2_CAT_FIELDS.forEach(f => { s[f] = p[f] || ''; });
   s.origKey = p.origKey || '';
@@ -10057,6 +10136,210 @@ function followServe() {
     if (!s || followData.songs?.[fbKey(s.id)]) continue;
     fbRoot('PUT', followPath('songs/' + fbKey(s.id)), followPayload(s)).catch(e => toast('📡 Couldn\'t send the song: ' + e.message, 4000));
   }
+}
+
+// ─────────────────────────────────────────
+// GLOBAL LEAD + GUEST MODE (Andrea, 2026-12-06). Firebase `gfollow/<live|next>` (next = the dev
+// copy): `cur` = {id, title, at, by, song} is public to read and written only by an admin's app
+// while ⋯ → Global lead is on (every song opened in the chord reader, `song` = followPayload, the
+// whole song with its sheet in its original key). Every app in 📡 Follow mode listens to it with a
+// plain unauthenticated EventSource (band members also listen to their band's node, as before), so
+// a guest (no GitHub token) can follow too. A followed song the app doesn't have is shown as a
+// temporary song (`s.tmp`): never saved, pushed or listed, dropped when the reader closes or the
+// next song comes. `apps/<app id>` = {at, who, dev, band?}: each following app writes its own entry
+// (on connecting and every 2 minutes; removed when Follow goes off), and the Admin tab lists them.
+// ─────────────────────────────────────────
+let IS_GUEST = false;   // set by boot(): no GitHub token and no saved songs for this band on this device
+function localHasSongs() { try { return (JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null')?.songs || []).length > 0; } catch { return true; } }
+const GF_DB_DEFAULT = 'https://two-of-us-live-default-rtdb.europe-west1.firebasedatabase.app';
+const GF_PATH = 'gfollow/' + (DATA_NS ? 'next' : 'live');
+const GLEAD_KEY = 'rep_glead' + DATA_NS;
+const GF_APP_KEY = 'rep_app_id';
+const GF_BEAT_MS = 2 * 60 * 1000;
+let gfES = null, gfState = 'off', gfCur = null, gfSeenAt = 0, gfRetry = null, gfTimer = null, gfBeatT = null;
+function gfDb() { return getFbConfig()?.dbUrl || GF_DB_DEFAULT; }
+function gfAppId() {
+  let id = ''; try { id = localStorage.getItem(GF_APP_KEY) || ''; } catch {}
+  if (!/^[A-Za-z0-9_-]{16,40}$/.test(id)) {
+    const a = crypto.getRandomValues(new Uint8Array(16));
+    id = Array.from(a, b => 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_'[b & 63]).join('');
+    try { localStorage.setItem(GF_APP_KEY, id); } catch {}
+  }
+  return id;
+}
+async function gfReq(method, sub, body) {   // anonymous: the rules let anyone read cur and write their own apps entry
+  const opts = { method, cache: 'no-store' };
+  if (body !== undefined) { opts.headers = { 'Content-Type': 'application/json' }; opts.body = JSON.stringify(body); }
+  const r = await fetch(`${gfDb()}/${GF_PATH}/${sub}.json`, opts);
+  if (!r.ok) throw new Error(`${method} ${r.status}`);
+  return r.json().catch(() => null);
+}
+function gfDevice() {
+  const ua = navigator.userAgent || '';
+  const os = /iPad/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1) ? 'iPad' : /iPhone/.test(ua) ? 'iPhone'
+    : /Android/.test(ua) ? 'Android' : /Mac OS X/.test(ua) ? 'Mac' : /Windows/.test(ua) ? 'Windows' : /Linux/.test(ua) ? 'Linux' : 'Device';
+  const app = PRINT_STANDALONE ? 'home-screen app' : /CriOS|Chrome\//.test(ua) ? 'Chrome' : /FxiOS|Firefox\//.test(ua) ? 'Firefox' : /Safari\//.test(ua) ? 'Safari' : 'browser';
+  return os + ' · ' + app;
+}
+function gfWho() {
+  if (IS_GUEST) return 'Guest';
+  return (getGithubConfig()?.login || String(getFbConfig()?.email || '').split('@')[0] || 'No sign-in').slice(0, 60);
+}
+function gfBeat() {
+  if (followMode() !== 'follow' || !gfES) return;
+  const e = { at: { '.sv': 'timestamp' }, who: gfWho(), dev: gfDevice().slice(0, 60) };
+  if (!IS_GUEST) e.band = PROFILE.slice(0, 64);
+  gfReq('PUT', 'apps/' + gfAppId(), e).catch(() => {});
+}
+function gfAppGone() { gfReq('DELETE', 'apps/' + gfAppId()).catch(() => {}); }
+function gfStart() {
+  if (gfES || followMode() !== 'follow') return;
+  clearTimeout(gfRetry);
+  gfState = 'connecting';
+  const es = new EventSource(`${gfDb()}/${GF_PATH}/cur.json`);
+  gfES = es; let first = true;
+  const onData = kind => e => {
+    if (gfES !== es) return;
+    let msg; try { msg = JSON.parse(e.data); } catch { return; }
+    if (!msg || typeof msg.path !== 'string') return;
+    const parts = msg.path.split('/').filter(Boolean);
+    if (!parts.length && kind === 'put') gfCur = msg.data || null;
+    else { const box = { cur: gfCur || {} }; if (kind === 'put') fbSetPath(box, ['cur', ...parts], msg.data); else for (const [k, v] of Object.entries(msg.data || {})) fbSetPath(box, ['cur', ...parts, ...k.split('/').filter(Boolean)], v); gfCur = box.cur; }
+    if (gfState !== 'live') { gfState = 'live'; gfBeat(); }
+    gfOnChange(first); first = false;
+    renderFollowBtn();
+  };
+  es.addEventListener('put', onData('put'));
+  es.addEventListener('patch', onData('patch'));
+  es.addEventListener('cancel', () => { gfStop(); gfState = 'error'; renderFollowBtn(); toast('📡 Global lead: permission denied — paste the new Firebase rules', 5000); });
+  es.onerror = () => {
+    if (gfES !== es) return;
+    if (es.readyState === 2) { gfStop(); gfState = 'error'; renderFollowBtn(); gfRetry = setTimeout(() => { if (followMode() === 'follow') { gfStart(); renderFollowBtn(); } }, 10000); }
+    else { gfState = 'connecting'; renderFollowBtn(); }
+  };
+  gfBeatT = setInterval(gfBeat, GF_BEAT_MS);
+  gfTimer = setTimeout(() => { gfStop(); gfStart(); renderFollowBtn(); }, 45 * 60 * 1000);
+}
+function gfStop() {
+  clearTimeout(gfRetry); clearTimeout(gfTimer); clearInterval(gfBeatT);
+  if (gfES) { const es = gfES; gfES = null; es.close(); }
+  gfState = 'off';
+}
+// A temporary song from the global lead's payload (like followStore, but never saved).
+function gfTmpSong(p) {
+  db.songs = db.songs.filter(x => !x.tmp);
+  const s = { id: p.id, tmp: true };
+  V2_CAT_FIELDS.forEach(f => { s[f] = p[f] || ''; });
+  s.origKey = p.origKey || '';
+  V2_BAND_SONG_FIELDS.forEach(f => { if (p[f] !== undefined && p[f] !== null) s[f] = p[f]; });
+  if (s.key === undefined) s.key = '';
+  s.capo = p.capo ?? '';
+  const play = playKeyFor(s, db.tuneUp);
+  s.crd = (p.crdKey && play) ? crdInKey(p.crd || '', p.crdKey, play) : (p.crd || '');
+  db.songs.push(s);
+  return s;
+}
+function gfOnChange(first) {
+  if (followMode() !== 'follow') return;
+  const cur = gfCur;
+  if (!cur?.id || !cur.at || cur.at === gfSeenAt) return;
+  const stale = first && Date.now() - cur.at > 10 * 60 * 1000;   // on connecting, only a song opened in the last 10 minutes
+  gfSeenAt = cur.at;
+  if (stale) return;
+  gfOpenCur();
+}
+// Opens the global lead's current song: this app's own copy when it has the song, else a temporary one.
+function gfOpenCur() {
+  const cur = gfCur; if (!cur?.id) return;
+  const mine = db.songs.find(x => x.id === cur.id && !x.tmp);
+  if (mine?.crd) { followOpen(cur.id); return; }
+  if (!cur.song?.crd || cur.song.id !== cur.id) { toast(`📡 “${cur.title || 'The song'}” has no chord sheet`, 3000); return; }
+  if (crdSongId === cur.id && !document.getElementById('crd-reader').classList.contains('hidden')) return;
+  gfTmpSong(cur.song);
+  followOpen(cur.id, 'tmp', cur.by);
+}
+// ── Global lead (⋯ menu, admins): on/off per device ──
+function gleadOn() { try { return localStorage.getItem(GLEAD_KEY) === '1'; } catch { return false; } }
+function gleadSend(s) {
+  if (!gleadOn() || !s || s.tmp || !isAdmin()) return;
+  fbRoot('PUT', GF_PATH + '/cur', { id: s.id, title: String(s.title || '').slice(0, 120), at: { '.sv': 'timestamp' }, by: followWho(), song: followPayload(s) })
+    .catch(e => toast('📡 Global lead: couldn\'t send the song: ' + e.message, 4000));
+}
+async function setGlobalLead(on) {
+  if (on && !(liveSignedIn() && fbIsAdmin === true)) {
+    toast('Global lead needs the admin\'s Firebase sign-in (👤 Account)', 4000);
+    renderGleadToggle(); return;
+  }
+  try { on ? localStorage.setItem(GLEAD_KEY, '1') : localStorage.removeItem(GLEAD_KEY); } catch {}
+  renderGleadToggle();
+  if (on) {
+    const s = crdSongId && !document.getElementById('crd-reader').classList.contains('hidden') ? db.songs.find(x => x.id === crdSongId) : null;
+    if (s) gleadSend(s);
+    toast('📡 Global lead on: any app in Follow mode opens the songs you open', 3500);
+  } else {
+    fbRoot('PUT', GF_PATH + '/cur', null).catch(() => {});   // followers stop getting songs
+    toast('Global lead off');
+  }
+  if (adminFollow) renderAdminTab();
+}
+function renderGleadToggle() {
+  const w = document.getElementById('glead-wrap'), c = document.getElementById('glead-toggle');
+  if (w) w.style.display = isAdmin() ? '' : 'none';
+  if (c) c.checked = gleadOn();
+}
+// ── Guest mode: no token, no songs; only 📡 Follow (the global lead) ──
+function renderGuest() {
+  const el = document.getElementById('guest-panel'); if (!el) return;
+  el.classList.toggle('hidden', !IS_GUEST);
+  if (!IS_GUEST) return;
+  const on = followMode() === 'follow', st = gfState, cur = gfCur;
+  const stTxt = !on ? 'Follow is off' : st === 'live' ? 'Connected' : st === 'error' ? 'Not connected, retrying…' : 'Connecting…';
+  el.innerHTML = `<div class="guest-box">
+      <h2>📡 Follow the lead</h2>
+      <p class="guest-dim">Guest mode: this device has no GitHub token, so it has no songs of its own. Follow shows the songs the lead opens.</p>
+      <label class="tune-toggle cb guest-follow"><input type="checkbox" ${on ? 'checked' : ''} onchange="followToggle(); this.blur()"><span class="cb-on">📡 Following</span><span class="cb-off">📡 Follow: off</span></label>
+      <div class="guest-st">${esc(stTxt)}</div>
+      ${on && st === 'live' ? (cur?.id ? `<div class="guest-cur"><span>Now: <b class="no-tr">${esc(cur.title || '')}</b>${cur.by ? ` <span class="guest-dim">(${esc(cur.by)})</span>` : ''}</span> <button class="btn btn-primary btn-sm" onclick="gfOpenCur()">Open</button></div>`
+        : '<div class="guest-dim">Nobody is leading right now</div>') : ''}
+      <p class="guest-dim">In a band? Add your GitHub token in ⋯ → 👤 Account.</p>
+    </div>`;
+}
+function guestBoot() {
+  document.body.classList.add('guest');
+  db = { songs: [], setlists: [], tagMeta: {}, tuneUp: false, chordsAsPlayed: true };
+  syncTuneToggles();
+  renderFollowBtn(); renderGleadToggle();
+  followStart();
+  renderGuest();
+  syncHeaderHeight();
+  setTimeout(() => updateCheck(true), 3000);
+  document.fonts?.ready?.then(syncHeaderHeight);
+}
+// ── Admin tab: the apps following the global lead ──
+let adminFollow = null, adminFollowBusy = false;
+async function adminFollowLoad() {
+  if (adminFollowBusy) return;
+  adminFollowBusy = true;
+  try { adminFollow = { apps: (await fbRoot('GET', GF_PATH + '/apps')) || {} }; }
+  catch (e) { adminFollow = { err: liveSignedIn() ? e.message : 'Sign in to Firebase (👤 Account) to see them' }; }
+  adminFollowBusy = false;
+  renderAdminTab();
+}
+function gfAgo(at) {
+  const m = Math.round((Date.now() - at) / 60000);
+  return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : Math.round(m / 60) + ' h ago';
+}
+function adminFollowHtml() {
+  if (!adminFollow) { if (!adminFollowBusy) setTimeout(adminFollowLoad, 0); return `<div class="adm-sec"><div class="adm-sec-h">📡 Following apps</div><div class="adm-dim">Loading…</div></div>`; }
+  const now = Date.now();
+  const apps = Object.entries(adminFollow.apps || {}).filter(([, a]) => a && typeof a.at === 'number' && now - a.at < 24 * 3600000)
+    .sort((a, b) => b[1].at - a[1].at);
+  const live = apps.filter(([, a]) => now - a.at < GF_BEAT_MS * 2 + 30000).length;
+  const rows = apps.map(([id, a]) => `<div class="adm-member"><span>${id === gfAppId() ? '📱 ' : ''}<b>${esc(a.who || 'Guest')}</b> <span class="adm-dim">${esc(a.dev || '')}${a.band ? ' · ' + esc(adminBandName(a.band)) : ''}</span></span>
+      <span class="adm-dim">${now - a.at < GF_BEAT_MS * 2 + 30000 ? '● following now' : 'last seen ' + esc(gfAgo(a.at))}</span></div>`).join('');
+  return `<div class="adm-sec"><div class="adm-sec-h">📡 Following apps <span class="adm-dim">${live} now · Global lead ${gleadOn() ? 'on' : 'off'}</span>
+      <button class="btn btn-secondary btn-sm btn-icon" onclick="adminFollow=null;renderAdminTab()" title="Reload">↻</button></div>
+    ${adminFollow.err ? `<div class="adm-warn">${esc(adminFollow.err)}</div>` : rows || '<div class="adm-dim">No app has followed in the last 24 hours</div>'}</div>`;
 }
 
 async function livePublish() {
