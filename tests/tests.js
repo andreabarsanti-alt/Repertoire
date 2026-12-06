@@ -349,44 +349,17 @@ const TESTS = {
     eq(Math.round(app.crdSpeedCalib(songs)), 6, 'learned seconds per line');
     eq(app.crdSpeedCalib(songs.slice(0, 3)), 4, 'default until 5 songs');
   },
-  'totals stamp: each item once, snapshot-loaded ones left out'(app, eq) {
-    if (!app.liveStampPaths) return;   // older build under test
-    app.db = { songs: [{ id: 'a' }, { id: 'b' }], setlists: [] };
-    const reqs = { r1: { songId: 'a', at: 5 }, r2: { songId: 'a', at: 6, locNote: '📍 In the audience' }, r3: { text: 'hi' }, r4: { songId: 'gone' } };
-    const likes = { a: { phone1234567890ab: true, snp202612012130_000: true }, b: { phone1234567890ab: true } };
-    const u = app.liveStampPaths(reqs, likes, 7, 9);
-    eq(Object.keys(u).sort(), ['state/stamp/likes/r9/a/phone1234567890ab', 'state/stamp/likes/r9/b/phone1234567890ab', 'state/stamp/reqs/r7/r1'], 'only real items');
-    eq(app.liveStampPaths(reqs, likes, 7, 9), u, 'same keys again: stamping twice adds nothing');
-  },
-  'Admin likes & requests list: every entry, with what removing it deletes'(app, eq) {
+  'Admin likes & requests list: the current entries, with what removing it deletes'(app, eq) {
     if (!app.adminTotEntries) return;   // older build under test
     app.db = { songs: [{ id: 'a', title: 'A' }, { id: 'b', title: 'B' }], setlists: [] };
     const ph = 'phone1234567890ab';
-    const d = {
-      state: { reqRound: 100, likeRound: 100,
-        stamp: { reqs: { r100: { q1: 'a', gone1: 'b' } }, likes: { r100: { a: { [ph]: true }, b: { oldphone123456789: true } } } },
-        tally: { likes: { r50: { a: 3 } }, reqs: { r50: { b: 2 } }, base: { likes: { a: 1 } } } },
-      reqs: { q1: { songId: 'a', at: 150, name: 'Mo' }, q2: { text: 'hello', at: 160 } },
-      likes: { a: { [ph]: true } },
-      past: { g1: { name: 'Pub', at: 60, likesRound: 50 } },
-      pastLikes: { g1: { _night: { a: 4 }, _req: { b: 1 }, b: { gigphone123456789: true } } },
-    };
-    const es = app.adminTotEntries(d);
-    const by = f => es.filter(f);
-    const q1 = by(e => e.src === 'now' && e.id === 'q1')[0];
-    eq(Object.keys(q1.del).sort(), ['requests/q1', 'state/stamp/reqs/r100/q1'], 'a stamped request goes with its stamp');
-    eq(q1.key, 'a', 'grouped under its song');
-    eq(by(e => e.kind === 'text').length, 1, 'free text listed apart');
-    const st = by(e => e.src === 'stamp' && e.kind === 'reqs');
-    eq(st.map(e => e.id), ['gone1'], 'only stamps whose request is gone are rows of their own');
-    const lk = by(e => e.src === 'now' && e.kind === 'likes')[0];
-    eq(Object.keys(lk.del).sort(), ['likes/a/' + ph, 'state/stamp/likes/r100/a/' + ph], 'a stamped like goes with its stamp');
-    eq(by(e => e.src === 'stamp' && e.kind === 'likes').map(e => e.key), ['b'], 'stamped like no longer live');
-    const tl = by(e => e.src === 'tally' && e.kind === 'likes')[0];
-    eq([tl.path, tl.n, /carries/.test(tl.note)], ['state/tally/likes/r50/a', 3, true], 'kept count, carried by the gig');
-    eq(by(e => e.src === 'gig').map(e => e.path || Object.keys(e.del)[0]).sort(), ['pastLikes/g1/_night/a', 'pastLikes/g1/_req/b', 'pastLikes/g1/b/gigphone123456789'], 'past gig counts and hearts');
-    const b = by(e => e.src === 'base')[0];
-    eq([b.path, b.n], ['state/tally/base/likes/a', -1], 'correction shown as subtracted');
+    const es = app.adminTotEntries({ reqs: { q1: { songId: 'a', at: 150, name: 'Mo' }, q2: { text: 'hello', at: 160 }, q3: null },
+      likes: { a: { [ph]: true }, b: { snp202612012130_000: true } } });
+    const q1 = es.find(e => e.id === 'q1');
+    eq([q1.kind, q1.key, q1.move, Object.keys(q1.del)], ['reqs', 'a', true, ['requests/q1']], 'request under its song, movable');
+    eq(es.filter(e => e.kind === 'text').map(e => e.key), ['_text'], 'free text listed apart');
+    eq(es.filter(e => e.kind === 'likes').map(e => Object.keys(e.del)[0]).sort(), ['likes/a/' + ph, 'likes/b/snp202612012130_000'], 'one per heart');
+    eq(es.length, 4, 'nothing else');
   },
 };
 if (typeof module !== 'undefined') module.exports = { TESTS };
