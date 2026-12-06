@@ -2385,6 +2385,33 @@ function songReqTotals() {
   // Tonight's requests count only once stamped (⬆ Push, Clear requests): see liveStamp.
   return songTallyApply(out, 'reqs', 'reqRound');
 }
+// Tap on a ❤/🙋 total in the Songs tab: lists what it is made of (read only), so a wrong total
+// can be traced to a past gig, a kept round or a stamped round (Andrea, 2026-12-06).
+function songTotalsWhy(id, kind) {
+  const s = db.songs.find(x => x.id === id); if (!s) return;
+  const k = fbKey(id), lines = [], rf = kind === 'likes' ? 'likesRound' : 'reqRound';
+  const when = r => { const d = new Date(+r); return isNaN(d) || !+r ? String(r) : d.toLocaleString(appLang === 'it' ? 'it-IT' : 'en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }); };
+  Object.entries(livePg || {}).forEach(([gid, g]) => {
+    const L = livePgLikes?.[gid] || {};
+    const n = kind === 'likes' ? livePgLikeCount(L, k) : +(L._req?.[k]) || 0;
+    if (n > 0) lines.push(`Past gig "${g?.name || gid}" (${g?.at ? when(g.at) : gid}): ${n}`);
+  });
+  const st = liveState || {}, skip = r => Object.values(livePg || {}).some(g => g && String(g[rf]) === String(r));
+  const rounds = new Set([...Object.keys(fbObj(st.tally?.[kind])), ...Object.keys(fbObj(st.stamp?.[kind]))]);
+  [...rounds].sort().forEach(rk => {
+    const r = rk[0] === 'r' ? rk.slice(1) : rk;
+    const kept = +fbObj(fbObj(st.tally?.[kind])[rk])[k] || 0;
+    const sm = fbObj(fbObj(st.stamp?.[kind])[rk]);
+    const stamped = kind === 'likes' ? Object.keys(fbObj(sm[k])).length : Object.values(sm).filter(v => v === k).length;
+    if (!kept && !stamped) return;
+    const lbl = r === 'backup' ? 'Restored from backup' : `Round from ${when(r)}`;
+    lines.push(`${lbl}: ${Math.max(kept, stamped)}` + (kept && stamped ? ` (kept ${kept}, stamped ${stamped})` : stamped ? ' (stamped)' : ' (kept)') + (skip(r) ? ' — not counted, a past gig carries it' : ''));
+  });
+  const base = +fbObj(st.tally?.base?.[kind])[k] || 0;
+  if (base) lines.push(`Minus Clear totals: −${base}`);
+  const tot = (kind === 'likes' ? songLikeTotals() : songReqTotals())[id] || 0;
+  alert(`${kind === 'likes' ? '❤ Likes' : '🙋 Requests'} for "${s.title}": ${tot}\n\n` + (lines.join('\n') || 'Nothing found'));
+}
 // ── Kept totals (Andrea, 2026-11-29; moved to Firebase in Phase 2 step 7, review R#3/R#9): Reset
 // likes / Clear requests would otherwise lose the counts of a night never uploaded as a past gig.
 // The retired round's counts go into gigs/<band>/state/tally (see liveState) in the same write that
@@ -2512,8 +2539,8 @@ function songDisplayRow(s, likes, reqs) {
       ${badges ? `<div class="kch-wrap">${badges}</div>` : ''}
     </td>
     <td>${tagChips}</td>
-    ${songsShowLikes ? `<td>${likes ? `<span class="live-likes">❤ ${likes}</span>` : '<span style="color:var(--text-dim)">—</span>'}</td>
-    <td>${reqs ? `<span class="live-likes">🙋 ${reqs}</span>` : '<span style="color:var(--text-dim)">—</span>'}</td>` : ''}
+    ${songsShowLikes ? `<td>${likes ? `<span class="live-likes" style="cursor:pointer" title="Where this number comes from" onclick="event.stopPropagation(); songTotalsWhy(${jsq(s.id)}, 'likes')">❤ ${likes}</span>` : '<span style="color:var(--text-dim)">—</span>'}</td>
+    <td>${reqs ? `<span class="live-likes" style="cursor:pointer" title="Where this number comes from" onclick="event.stopPropagation(); songTotalsWhy(${jsq(s.id)}, 'reqs')">🙋 ${reqs}</span>` : '<span style="color:var(--text-dim)">—</span>'}</td>` : ''}
     <td class="mine-col">${mineCol ? `<div class="kch-wrap">${mineCol}</div>` : ''}</td>
     <td><div class="row-actions">
       <label class="row-tryout cb" title="✓ Ready (the audience can request it in Live)" onclick="event.stopPropagation()">
@@ -7195,6 +7222,7 @@ const I18N_IT = /*I18N-DICT-START*/{
 "{} copy deleted": "{} doppione eliminato",
 "Stamped into the totals: {}": "Aggiunti ai totali: {}",
 "Totals already stamped": "Totali già aggiornati",
+"Where this number comes from": "Da dove viene questo numero",
 "Totals not stamped:": "Totali non aggiornati:",
 "🖍 Highlight": "🖍 Evidenzia",
 "Highlight lyrics (yours only, saved in your own file)": "Evidenzia il testo (solo per te, salvato nel tuo file)",
@@ -8814,7 +8842,7 @@ async function doPull(cfg) {
 // ─────────────────────────────────────────
 // App build stamp (Italian time), shown at the bottom of the header ⋯ menu so a reload can be
 // checked against the latest deploy. Bump it in every commit that changes the app.
-const APP_BUILD = '2026-12-06 13:20';
+const APP_BUILD = '2026-12-06 13:35';
 document.getElementById('app-build').textContent = 'Build ' + APP_BUILD;
 
 const UG_TYPES = ['ukulele-chords','bass-tabs','drum-tabs','power-tab','chords','tabs','tab','official','pro'];
