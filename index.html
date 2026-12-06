@@ -8118,6 +8118,13 @@ const I18N_IT = /*I18N-DICT-START*/{
 "🎵 Choose a setlist in the Live tab": "🎵 Scegli una scaletta nella scheda Live",
 "Requested by": "Richiesta da",
 "Opened a friends link": "Ha aperto un link amici",
+"Also offer": "Offri anche",
+"✓ Ready songs": "✓ Canzoni pronte",
+"Not by Ready": "Non per Pronte",
+"Songs tagged": "Canzoni col tag",
+"Not by tag": "Non per tag",
+"Tag…": "Tag…",
+"What the audience page offers on top of the setlist (the setlist is always on it). Both on = Ready songs with that tag": "Cosa offre la pagina del pubblico oltre alla scaletta (la scaletta c'è sempre). Entrambi = canzoni pronte con quel tag",
 "Anonymous": "Anonimo",
 "Anonymous ×{}": "Anonimo ×{}",
 "⚠ setlist changed — ↻ Re-upload": "⚠ scaletta cambiata — ↻ Ricarica",
@@ -9078,7 +9085,7 @@ async function doPull(cfg) {
 // ─────────────────────────────────────────
 // App build stamp (Italian time), shown at the bottom of the header ⋯ menu so a reload can be
 // checked against the latest deploy. Bump it in every commit that changes the app.
-const APP_BUILD = '2026-12-06 12:00';
+const APP_BUILD = '2026-12-06 12:10';
 document.getElementById('app-build').textContent = 'Build ' + APP_BUILD;
 
 const UG_TYPES = ['ukulele-chords','bass-tabs','drum-tabs','power-tab','chords','tabs','tab','official','pro'];
@@ -9914,9 +9921,43 @@ function liveNoSet() { return localStorage.getItem(LIVE_SET_KEY) === LIVE_NO_SET
 function liveChooseSet(id) { localStorage.setItem(LIVE_SET_KEY, id); renderLive(); }
 // What the audience page offers: the chosen setlist, plus every other song in the library that
 // is ✓ Ready (!s.tryOut). Setlist songs go in even if not Ready, since they're planned.
+// Since 2026-12-06 (Andrea) what's added on top of the setlist is a choice (liveExtra): ✓ Ready
+// songs and/or songs with one tag — both on = songs that are Ready AND have the tag, one on = just
+// that, none = the setlist alone. The setlist always goes in.
+const LIVE_EXTRA_KEY = 'rep_live_extra_' + PROFILE + DATA_NS;
+function liveExtra() {
+  let v = null; try { v = JSON.parse(localStorage.getItem(LIVE_EXTRA_KEY) || 'null'); } catch {}
+  return { ready: v ? !!v.ready : true, useTag: !!v?.useTag, tag: v?.tag || '' };
+}
+let liveExtraTimer = null;
+function liveSetExtra(ch) {
+  const v = { ...liveExtra(), ...ch };
+  try { localStorage.setItem(LIVE_EXTRA_KEY, JSON.stringify(v)); } catch {}
+  renderLive();
+  // Published: the audience page follows the new choice (one update once the taps settle).
+  if (livePublished() && liveSignedIn()) { clearTimeout(liveExtraTimer); liveExtraTimer = setTimeout(() => livePublish(), 800); }
+}
+function liveExtraMatch(s, ex = liveExtra()) {
+  const tagOn = ex.useTag && ex.tag;
+  if (!ex.ready && !tagOn) return false;
+  if (ex.ready && s.tryOut) return false;
+  if (tagOn && !(s.tags || '').split(',').some(t => t.trim().toLowerCase() === ex.tag.toLowerCase())) return false;
+  return true;
+}
+function liveExtraBar() {
+  const ex = liveExtra(), tags = allTags();
+  return `<span class="live-grp" title="What the audience page offers on top of the setlist (the setlist is always on it). Both on = Ready songs with that tag"><span class="live-grp-l">Also offer</span>
+      <label class="tune-toggle cb"><input type="checkbox" ${ex.ready ? 'checked' : ''} onchange="liveSetExtra({ ready: this.checked })"><span class="cb-on">✓ Ready songs</span><span class="cb-off">Not by Ready</span></label>
+      <label class="tune-toggle cb"><input type="checkbox" ${ex.useTag ? 'checked' : ''} onchange="liveSetExtra({ useTag: this.checked })"><span class="cb-on">Songs tagged</span><span class="cb-off">Not by tag</span></label>
+      <select class="profile-select" onchange="liveSetExtra({ tag: this.value, useTag: !!this.value })" title="Tag">
+        <option value="">Tag…</option>
+        ${tags.map(t => `<option value="${esc(t)}" ${t === ex.tag ? 'selected' : ''}>${esc(t)}</option>`).join('')}
+      </select></span>`;
+}
 function liveAudienceSongs(sl) {
   const out = liveSetSongs(sl).filter(s => !s.hidden), seen = new Set(out.map(s => s.id));
-  db.songs.forEach(s => { if (!s.tryOut && !s.hidden && !s.mine && !seen.has(s.id)) { seen.add(s.id); out.push(s); } });
+  const ex = liveExtra();
+  db.songs.forEach(s => { if (!s.hidden && !s.mine && !seen.has(s.id) && liveExtraMatch(s, ex)) { seen.add(s.id); out.push(s); } });
   return out;
 }
 // The Live tab's setlist column as rows (Phase 2 step 9): section headers — empty ones too — and
@@ -10172,7 +10213,7 @@ async function livePublish() {
   liveEtaLast = null; liveSyncEta();   // the request summary for this setlist
   liveNowLast = JSON.stringify(patch.now ?? null);
   if (!getVenueLoc()) liveCaptureVenue(false);
-  toast(wasPub ? 'Audience page updated' : `Published "${sl.name}" — ${liveRec ? 'requests are open' : 'requests open when you ● Start the live'}`);
+  toast(wasPub ? 'Audience page updated' : `Published "${sl?.name || 'No setlist'}" — ${liveRec ? 'requests are open' : 'requests open when you ● Start the live'}`);
   if (!wasPub || liveESState !== 'live') liveConnect(); else liveFetchInfo();
 }
 // Audience page layout, picked next to Publish: tag bubbles, or every song title in random order.
@@ -11622,6 +11663,7 @@ function renderLive() {
   el.innerHTML = `
     <div class="live-bar">
       <span class="live-grp"><span class="live-grp-l">Play</span>${livePlayBar()}</span>
+      ${liveExtraBar()}
       ${pub ? `<span class="live-grp"><span class="live-grp-l">Requests</span><label class="tune-toggle cb" title="Requests open by themselves on ● Start and close on ■ Stop and 🌙 Fine serata; this switch overrides that, e.g. for a break"><input type="checkbox" ${open ? 'checked' : ''} onchange="liveSetOpen(this.checked)"><span class="cb-on">Requests open</span><span class="cb-off">Requests closed</span></label></span>` : ''}
       <span class="live-status" id="live-status"></span>
     </div>
