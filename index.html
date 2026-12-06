@@ -7185,6 +7185,14 @@ let _tt;
 const LANG_KEY = 'rep_lang';
 let appLang = (() => { try { return localStorage.getItem(LANG_KEY) === 'it' ? 'it' : 'en'; } catch { return 'en'; } })();
 const I18N_IT = /*I18N-DICT-START*/{
+"🧹 Remove copies ({})": "🧹 Togli i doppioni ({})",
+"Delete exact copies made by loading the same snapshot more than once": "Elimina le copie identiche create caricando più volte la stessa istantanea",
+"No copies found": "Nessun doppione trovato",
+"{} copies deleted": "{} doppioni eliminati",
+"{} copy deleted": "{} doppione eliminato",
+"Stamped into the totals: {}": "Aggiunti ai totali: {}",
+"Totals already stamped": "Totali già aggiornati",
+"Totals not stamped:": "Totali non aggiornati:",
 "🖍 Highlight": "🖍 Evidenzia",
 "Highlight lyrics (yours only, saved in your own file)": "Evidenzia il testo (solo per te, salvato nel tuo file)",
 "🖍 Highlights": "🖍 Evidenziazioni",
@@ -8803,7 +8811,7 @@ async function doPull(cfg) {
 // ─────────────────────────────────────────
 // App build stamp (Italian time), shown at the bottom of the header ⋯ menu so a reload can be
 // checked against the latest deploy. Bump it in every commit that changes the app.
-const APP_BUILD = '2026-12-06 13:00';
+const APP_BUILD = '2026-12-06 13:10';
 document.getElementById('app-build').textContent = 'Build ' + APP_BUILD;
 
 const UG_TYPES = ['ukulele-chords','bass-tabs','drum-tabs','power-tab','chords','tabs','tab','official','pro'];
@@ -10193,11 +10201,42 @@ function livePastToSetlist(path) {
 // requests already there (same time, song/text and name) are skipped. Each keeps its time, name,
 // message, status and location verdict (`locNote`) — that needs the rules from 2026-11-29 (owner
 // may set `at` and `locNote`); older rules refuse it and it falls back to the load time, no verdict.
+// Exact copies: same time, song or text, name and message (only a repeated 🙋 Load requests makes
+// them; people's requests never share a time to the millisecond). The first one (oldest push id) stays.
+function liveReqDupIds(reqs) {
+  const seen = new Set(), dup = [];
+  Object.keys(reqs).sort().forEach(id => {
+    const r = reqs[id];
+    if (!r || typeof r !== 'object') return;
+    const k = [r.at, r.songId || '', (r.text || '').trim(), (r.name || '').trim(), (r.msg || '').trim()].join('|');
+    if (seen.has(k)) dup.push(id); else seen.add(k);
+  });
+  return dup;
+}
+async function liveDedupeReqs() {
+  let read;
+  try { read = fbObj(await fbReq('GET', 'requests')); } catch (e) { toast('Couldn\'t read the requests: ' + e.message, 4000); return; }
+  const dup = liveReqDupIds(read);
+  if (!dup.length) { toast('No copies found'); renderRequestsTab(); return; }
+  const by = {};
+  dup.forEach(id => { const r = read[id]; const t = r.songId ? (db.songs.find(s => s.id === r.songId)?.title || 'Song') : '💬 ' + (r.text || '').slice(0, 30); by[t] = (by[t] || 0) + 1; });
+  const lines = Object.entries(by).sort((a, b) => b[1] - a[1]).slice(0, 12).map(([t, n]) => `${t}: ${n}`).join('\n');
+  if (!confirm(`Delete ${dup.length} exact cop${dup.length === 1 ? 'y' : 'ies'} of requests (same time, song, name and message as one that stays)?\n\n${lines}`)) return;
+  try { await fbReq('PATCH', 'requests', Object.fromEntries(dup.map(id => [id, null]))); }
+  catch (e) { toast('Not deleted: ' + e.message, 4500); return; }
+  dup.forEach(id => { delete liveReqs[id]; liveSeen?.delete(id); liveFresh.delete(id); });
+  liveOnReqsChanged(); renderRequestsTab(); renderLive();
+  toast(`${dup.length} cop${dup.length === 1 ? 'y' : 'ies'} deleted`);
+}
 async function livePastLoadReqs(path) {
   const d = livePastGet(path);
   if (!d) return;
   if (!liveSignedIn()) { toast('Sign in on the Live tab first'); return; }
   const key = (at, r) => `${at}|${r.songId || ''}|${r.songId ? '' : (r.text || '').trim().toLowerCase()}|${(r.name || '').trim().toLowerCase()}`;
+  // Compare with Firebase as it is now: while unpublished the app holds no live copy of the
+  // requests, so comparing with it re-added the same snapshot on every press (2026-12-06).
+  try { Object.assign(liveReqs, fbObj(await fbReq('GET', 'requests'))); }
+  catch (e) { toast('Couldn\'t read the requests: ' + e.message, 4000); return; }
   const have = new Set(liveReqList().map(r => key(r.at || 0, r)));
   const items = [], skipped = { dup: 0, gone: 0 };
   (d.requests || []).forEach(r => {
@@ -11704,6 +11743,7 @@ function renderRequestsTab() {
           .map(([v, l]) => `<option value="${v}" ${liveReqSortMode() === v ? 'selected' : ''}>${l}</option>`).join('')}
       </select>
       <span class="live-bar-right">
+        ${!ro && liveReqDupIds(liveReqs).length ? `<button class="btn btn-secondary btn-sm" onclick="liveDedupeReqs()" title="Delete exact copies made by loading the same snapshot more than once">🧹 Remove copies (${liveReqDupIds(liveReqs).length})</button>` : ''}
         <button class="btn btn-secondary btn-sm" onclick="liveClearRequests()" title="Delete all requests and the played list — do this before each gig">Clear requests</button>
       </span>
     </div>
