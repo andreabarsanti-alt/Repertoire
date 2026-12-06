@@ -597,7 +597,9 @@ textarea.fi { resize: vertical; font-family: var(--fm); line-height: 1.5; }
 .crd-title-row #crd-expand-btn, .crd-title-row #crd-hl-btn { align-self: center; }
 .crd-chrome.crd-hidden .crd-reader-title h2 { margin-bottom: 0; }
 .crd-chrome.crd-hidden #crd-mini-capo { display: inline-block; }
-/* ⌄ More: Key → Playing key stay on one line, Capo + Harp on one line (Andrea, 2026-12-06) */
+/* ⌄ More: Key → Playing key with its −/+/↺/Save on one line, Capo + Harp together, and the
+   toolbar (Auto + Scroll) on one line (Andrea, 2026-12-06) */
+#crd-chrome .crd-toolbar { flex-wrap: nowrap; }
 #crd-meta .crd-meta-grp { display: inline-flex; flex-wrap: nowrap; align-items: center; gap: 4px; }
 #crd-meta .kch-wrap { row-gap: 6px; column-gap: 8px; }
 .crd-reader-header {
@@ -1590,13 +1592,6 @@ label.cb.cb, span.cb.cb { display: inline-grid; }   /* over .fg label, .f-checks
         </div>
       </div>
       <div class="crd-toolbar">
-        <div class="crd-transpose">
-          <span class="crd-toolbar-label">Playing key</span>
-          <button class="btn btn-secondary btn-sm btn-icon" onclick="crdTKeyStep(-1)" title="Down a semitone">−</button>
-          <button class="btn btn-secondary btn-sm btn-icon" onclick="crdTKeyStep(1)" title="Up a semitone">+</button>
-          <button class="btn btn-secondary btn-sm btn-icon" onclick="crdTKeyReset()" title="Reset to this song's saved capo">↺</button>
-          <button class="btn btn-secondary btn-sm crd-no-tmp" id="crd-store-btn" onclick="crdCommit()" title="Save the root key, playing key and capo" disabled>💾 Save</button>
-        </div>
         <div class="crd-toolbar-right" id="crd-auto-group" style="display:none">
           <span class="crd-toolbar-label">Auto</span>
           <button class="btn btn-secondary btn-sm" id="crd-auto-btn" onclick="crdAutoToggle()" title="Start / stop auto-scroll (Space)">▶ / ⏸</button>
@@ -5045,7 +5040,11 @@ function renderCrdBody() {
       value="${esc(crdEditKey)}" oninput="crdMetaEdited('key', this.value)">
     <span class="kch-arrow">played as →</span>
     <input class="kch kch-edit kch-key" id="crd-tkey-input" type="text" placeholder="Playing key" autocomplete="off"
-      value="${esc(crdEditTKey)}" oninput="crdMetaEdited('tkey', this.value)"></span><span class="crd-meta-grp">
+      value="${esc(crdEditTKey)}" oninput="crdMetaEdited('tkey', this.value)">
+    <button class="btn btn-secondary btn-sm btn-icon" onclick="crdTKeyStep(-1)" title="Down a semitone">−</button>
+    <button class="btn btn-secondary btn-sm btn-icon" onclick="crdTKeyStep(1)" title="Up a semitone">+</button>
+    <button class="btn btn-secondary btn-sm btn-icon" onclick="crdTKeyReset()" title="Reset to this song's saved capo">↺</button>
+    <button class="btn btn-secondary btn-sm crd-no-tmp" id="crd-store-btn" onclick="crdCommit()" title="Save the root key, playing key and capo" disabled>💾 Save</button></span><span class="crd-meta-grp">
     <span class="kch" id="crd-capo-badge">${esc(capoBadgeText(computeCapo(crdEditKey, crdEditTKey)))}</span>
     ${s.harp ? `<span class="kch harp">${esc(harpLabel(s))}</span>` : ''}</span>
   </div>`;
@@ -9025,7 +9024,7 @@ async function doPull(cfg) {
 // ─────────────────────────────────────────
 // App build stamp (Italian time), shown at the bottom of the header ⋯ menu so a reload can be
 // checked against the latest deploy. Bump it in every commit that changes the app.
-const APP_BUILD = '2026-12-06 17:02';
+const APP_BUILD = '2026-12-06 17:06';
 document.getElementById('app-build').textContent = 'Build ' + APP_BUILD;
 
 const UG_TYPES = ['ukulele-chords','bass-tabs','drum-tabs','power-tab','chords','tabs','tab','official','pro'];
