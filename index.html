@@ -291,11 +291,11 @@ input:checked + .lyrics-icon { opacity: 1; }
   font-size: 0.8rem; min-height: 32px;
 }
 .inline-fi:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 2px rgba(61,158,140,.12); }
-.inline-kch-row { display: flex; gap: 10px; margin-top: 5px; flex-wrap: nowrap; align-items: flex-end; }
+.inline-kch-row { display: flex; gap: 10px; margin-top: 5px; flex-wrap: wrap; row-gap: 6px; align-items: flex-end; }
 .inline-kch-row .inline-sm { width: 46px; max-width: 52px; }
 .ie-lbl.ie-harp { margin-left: 18px; }
 .ie-checks { display: flex; gap: 16px; margin-top: 6px; font-size: 0.72rem; color: var(--text-dim); }
-.ie-checks label { display: flex; align-items: center; gap: 4px; cursor: pointer; white-space: nowrap; }
+.ie-checks label:not(.cb) { display: flex; align-items: center; gap: 4px; cursor: pointer; white-space: nowrap; }
 .crd-editor-keys { gap: 14px; align-items: flex-end; }
 .inline-sm { max-width: 62px; }
 .ie-lbl { display: flex; flex-direction: column; gap: 2px; font-size: 0.62rem; color: var(--text-dim); flex-shrink: 0; white-space: nowrap; }
@@ -335,11 +335,11 @@ input:checked + .lyrics-icon { opacity: 1; }
   .hdr-more.open .btn, .hdr-more.open .tune-toggle {
     width: 100%; justify-content: flex-start;
   }
-  .hdr-more.open .tune-toggle { padding: 6px 2px; font-size: 0.85rem; }
+  .hdr-more.open .tune-toggle { padding: 6px 2px; font-size: 0.85rem; justify-items: start; }
   .hdr-more.open .hdr-more-file { display: contents; }
   .hdr-toggles { display: none; }
   header:has(.hdr-more.open) .hdr-toggles { display: flex; flex-direction: column; align-items: stretch; gap: 10px; width: 100%; order: 10; }
-  header:has(.hdr-more.open) .hdr-toggles .tune-toggle { width: 100%; justify-content: flex-start; padding: 6px 2px; font-size: 0.85rem; }
+  header:has(.hdr-more.open) .hdr-toggles .tune-toggle { width: 100%; justify-content: flex-start; justify-items: start; padding: 6px 2px; font-size: 0.85rem; }
   .t-long { display: inline; } .t-short { display: none; }
   nav { order: 8; width: 100%; justify-content: center; }
   .profile-select { flex: 1; min-width: 0; }
@@ -641,7 +641,7 @@ textarea.fi { resize: vertical; font-family: var(--fm); line-height: 1.5; }
   letter-spacing: .06em; margin: 14px 0 2px; font-size: 0.85em;
 }
 .crd-edit-label {
-  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 10px;
   font-size: 0.68rem; color: var(--text-dim);
   text-transform: uppercase; letter-spacing: .09em; margin: 2px 0 5px;
 }
@@ -858,8 +858,19 @@ select.fi { cursor: pointer; }
 .live-status.connecting { color: #e0c060; }
 .live-status.error { color: var(--danger); }
 .cb.cb-disabled { opacity: .45; pointer-events: none; }
+/* The Live tab's bar on one row on an iPad (Andrea, 2026-12-06): tighter groups, a narrower
+   setlist/tag select, and the connection state as a dot (the words are in its tooltip and in the
+   Gigs tab). */
+.live-bar-slim { gap: 6px; padding-bottom: 10px; margin-bottom: 10px; }
+.live-bar-slim .live-grp { gap: 4px; padding: 3px 5px; }
+.live-bar-slim .live-grp-l { letter-spacing: .04em; margin-right: 0; }
+.live-bar-slim .cb { padding: 3px 7px; }
+.live-bar-slim .profile-select { max-width: 140px; padding: 6px 8px; min-height: 32px; }
+.live-bar-slim .live-extra-tag { max-width: 90px; }
+.live-status.dot { font-size: 0.95rem; }
 .live-slim { max-width: 1000px; }
 .live-slim .live-box { max-width: 560px; }
+.pg-bar .live-status { white-space: normal; }   /* long hint: wrap, don't widen the page */
 .gig-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; align-items: start; }
 @media (max-width: 800px) { .gig-cols { grid-template-columns: 1fr; } }
 .live-gig-boxes { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 0 12px; align-items: start; margin-bottom: 4px; }
@@ -1040,16 +1051,20 @@ select.fi { cursor: pointer; }
   .help-sec.hidden { display: none; }
 /* Choice boxes (Andrea, 2026-12-05): every checkbox is a box that shows the current choice as text
    (.cb-on while ticked, .cb-off otherwise); tapping it switches. The real checkbox stays in the label,
-   invisible, so every .checked read/write and onchange keeps working. */
+   invisible, so every .checked read/write and onchange keeps working. Both states look the same
+   (Andrea, 2026-12-06: no grey vs coloured box, only the text changes). */
 .cb {
-  position: relative; display: inline-flex; align-items: center; gap: 4px; cursor: pointer;
-  white-space: nowrap; border: 1px solid var(--border); background: var(--surface2); color: var(--text-dim);
+  position: relative; display: inline-grid; align-items: center; justify-items: center; cursor: pointer;
+  white-space: nowrap; border: 1px solid var(--border); background: var(--surface2); color: var(--text);
   border-radius: 6px; padding: 3px 9px; font-size: 0.78rem; font-weight: 500; min-height: 30px;
   user-select: none; -webkit-user-select: none; box-sizing: border-box;
 }
 .cb > input[type=checkbox] { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; padding: 0; pointer-events: none; }
-.cb:has(> input:checked) { border-color: var(--accent); color: var(--text); background: rgba(61,158,140,.2); }
-.cb > input:checked ~ .cb-off, .cb > input:not(:checked) ~ .cb-on { display: none; }
+/* Both texts share one grid cell, so the box is as wide as the longer one and never changes
+   size (or pushes the row onto another line) when tapped. */
+label.cb.cb, span.cb.cb { display: inline-grid; }   /* over .fg label, .f-checks label… */
+.cb > .cb-on, .cb > .cb-off { grid-area: 1 / 1; }
+.cb > input:checked ~ .cb-off, .cb > input:not(:checked) ~ .cb-on { visibility: hidden; }
 .cb:has(> input:disabled) { opacity: .45; cursor: default; }
 .cb:has(> input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 1px; }
 .fg label.cb, .fg .cb { text-transform: none; letter-spacing: normal; font-size: 0.78rem; margin-bottom: 0; }
@@ -7915,9 +7930,9 @@ const I18N_IT = /*I18N-DICT-START*/{
 "In the audience": "Tra il pubblico",
 "Opened a friends link": "Ha aperto un link amici",
 "Also offer": "Offri anche",
-"✓ Ready songs": "✓ Canzoni pronte",
+"Ready": "Pronte",
 "Not by Ready": "Non per Pronte",
-"Songs tagged": "Canzoni col tag",
+"Tagged": "Col tag",
 "Not by tag": "Non per tag",
 "Tag…": "Tag…",
 "What the audience page offers on top of the setlist (the setlist is always on it). Both on = Ready songs with that tag": "Cosa offre la pagina del pubblico oltre alla scaletta (la scaletta c'è sempre). Entrambi = canzoni pronte con quel tag",
@@ -8881,7 +8896,7 @@ async function doPull(cfg) {
 // ─────────────────────────────────────────
 // App build stamp (Italian time), shown at the bottom of the header ⋯ menu so a reload can be
 // checked against the latest deploy. Bump it in every commit that changes the app.
-const APP_BUILD = '2026-12-06 15:00';
+const APP_BUILD = '2026-12-06 15:55';
 document.getElementById('app-build').textContent = 'Build ' + APP_BUILD;
 
 const UG_TYPES = ['ukulele-chords','bass-tabs','drum-tabs','power-tab','chords','tabs','tab','official','pro'];
@@ -9808,9 +9823,9 @@ function liveExtraMatch(s, ex = liveExtra()) {
 function liveExtraBar() {
   const ex = liveExtra(), tags = allTags();
   return `<span class="live-grp" title="What the audience page offers on top of the setlist (the setlist is always on it). Both on = Ready songs with that tag"><span class="live-grp-l">Also offer</span>
-      <label class="tune-toggle cb"><input type="checkbox" ${ex.ready ? 'checked' : ''} onchange="liveSetExtra({ ready: this.checked })"><span class="cb-on">✓ Ready songs</span><span class="cb-off">Not by Ready</span></label>
-      <label class="tune-toggle cb"><input type="checkbox" ${ex.useTag ? 'checked' : ''} onchange="liveSetExtra({ useTag: this.checked })"><span class="cb-on">Songs tagged</span><span class="cb-off">Not by tag</span></label>
-      <select class="profile-select" onchange="liveSetExtra({ tag: this.value, useTag: !!this.value })" title="Tag">
+      <label class="tune-toggle cb"><input type="checkbox" ${ex.ready ? 'checked' : ''} onchange="liveSetExtra({ ready: this.checked })"><span class="cb-on">Ready</span><span class="cb-off">Not by Ready</span></label>
+      <label class="tune-toggle cb"><input type="checkbox" ${ex.useTag ? 'checked' : ''} onchange="liveSetExtra({ useTag: this.checked })"><span class="cb-on">Tagged</span><span class="cb-off">Not by tag</span></label>
+      <select class="profile-select live-extra-tag" onchange="liveSetExtra({ tag: this.value, useTag: !!this.value })" title="Tag">
         <option value="">Tag…</option>
         ${tags.map(t => `<option value="${esc(t)}" ${t === ex.tag ? 'selected' : ''}>${esc(t)}</option>`).join('')}
       </select></span>`;
@@ -10737,6 +10752,7 @@ function liveNowPayload() {
 let liveNowLast = null;
 async function liveNowPush() {
   renderLiveNow();
+  if (!livePublished()) renderLiveLists();   // unpublished, the struck-through played rows follow Now playing
   if (!liveSignedIn()) { if (liveRec) toast('Now playing not sent: signed out of Firebase (Live tab)', 4000); return; }
   if (!livePublished()) return;
   const now = liveNowPayload();
@@ -11477,8 +11493,10 @@ function renderLiveStatus() {
   ['live-status', 'live-status-gig'].forEach(id => {
     const el = document.getElementById(id);
     if (!el) return;
+    const t = map[liveESState] || '';
+    if (id === 'live-status') { el.className = 'live-status dot ' + liveESState; el.textContent = t.slice(0, 1); el.title = t.slice(2); return; }
     el.className = 'live-status ' + liveESState;
-    el.textContent = map[liveESState] || '';
+    el.textContent = t;
   });
 }
 // Setlist picker (the setlist shown and published): works whether or not Firebase is set up.
@@ -11551,11 +11569,10 @@ function renderLive() {
   // playing, and the setlist rows with tonight's likes and requesters. Publishing, gig & venue,
   // QR, friends links, likes and the archive moved to the Gigs tab (liveGigControlsHtml).
   el.innerHTML = `
-    <div class="live-bar">
+    <div class="live-bar live-bar-slim">
       <span class="live-grp"><span class="live-grp-l">Setlist</span>${livePlayBar()}</span>
       ${liveExtraBar()}
-      <span class="live-grp"><span class="live-grp-l">Requests</span><label class="tune-toggle cb${pub ? '' : ' cb-disabled'}" title="${pub ? 'Requests open by themselves on ● Start and close on ■ Stop and 🌙 Fine serata; this switch overrides that, e.g. for a break' : 'Publish the audience page first (Gigs tab)'}"><input type="checkbox" ${pub && open ? 'checked' : ''} ${pub ? '' : 'disabled'} onchange="liveSetOpen(this.checked)"><span class="cb-on">Requests open</span><span class="cb-off">${pub ? 'Requests closed' : 'Requests: publish first'}</span></label></span>
-      <span class="live-status" id="live-status"></span>
+      <span class="live-grp"><label class="tune-toggle cb${pub ? '' : ' cb-disabled'}" title="${pub ? 'Requests open by themselves on ● Start and close on ■ Stop and 🌙 Fine serata; this switch overrides that, e.g. for a break' : 'Publish the audience page first (Gigs tab)'}"><input type="checkbox" ${pub && open ? 'checked' : ''} ${pub ? '' : 'disabled'} onchange="liveSetOpen(this.checked)"><span class="cb-on">Requests open</span><span class="cb-off">${pub ? 'Requests closed' : 'Requests: publish first'}</span></label><span class="live-status dot" id="live-status"></span></span>
     </div>
     <div class="live-slim">
       ${liveBox('now', '● Start live <span class="live-box-sum" id="live-now-sum"></span>', '<div class="live-venue live-visits" id="live-now"></div>')}
@@ -12069,8 +12086,13 @@ function renderLiveLists() {
     if (!named.length) return '';
     return `<span class="live-song-whos" title="Requested by">🙋 ${named.join('')}</span>`;
   };
+  // Played rows are struck through (Andrea, 2026-12-06): published, the ✓ marks (info.played);
+  // not published, the songs this live opened and closed in the chord reader (Now playing's log;
+  // the one still open isn't played yet).
+  const nowV = getLiveNow(), logPlayed = new Set(nowV.log.map(e => e.id));
+  if (nowV.open && nowV.hist[0]) logPlayed.delete(nowV.hist[0]);
   const row = (s, num) => {
-    const isPlayed = !!played[fbKey(s.id)];
+    const isPlayed = pub ? !!played[fbKey(s.id)] : logPlayed.has(s.id);
     return `<div class="live-song${isPlayed ? ' played' : ''}">
       <span class="live-song-num">${num}</span>
       <span class="live-song-title">${songTitleLink(s)}<span class="live-song-kch">${kchBadges(s)}</span></span>
