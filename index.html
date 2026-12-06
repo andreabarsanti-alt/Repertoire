@@ -882,7 +882,8 @@ select.fi { cursor: pointer; }
 .live-status.dot { font-size: 0.95rem; }
 .live-slim { max-width: 1000px; }
 .live-slim .live-box { max-width: 560px; }
-.pg-bar .live-status { white-space: normal; }   /* long hint: wrap, don't widen the page */
+.pg-bar .live-status { white-space: normal; }
+.gig-left > .live-box { margin-top: 14px; }   /* ❤ Likes under the requests (Andrea, 2026-12-06) */   /* long hint: wrap, don't widen the page */
 .gig-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; align-items: start; }
 @media (max-width: 800px) { .gig-cols { grid-template-columns: 1fr; } }
 .live-gig-boxes { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 0 12px; align-items: start; margin-bottom: 4px; }
@@ -8961,7 +8962,7 @@ async function doPull(cfg) {
 // ─────────────────────────────────────────
 // App build stamp (Italian time), shown at the bottom of the header ⋯ menu so a reload can be
 // checked against the latest deploy. Bump it in every commit that changes the app.
-const APP_BUILD = '2026-12-06 16:00';
+const APP_BUILD = '2026-12-06 16:35';
 document.getElementById('app-build').textContent = 'Build ' + APP_BUILD;
 
 const UG_TYPES = ['ukulele-chords','bass-tabs','drum-tabs','power-tab','chords','tabs','tab','official','pro'];
@@ -11375,7 +11376,7 @@ function renderPgTab() {
   if (!liveCanRun()) { root.innerHTML = liveRoleNote('Past gigs'); return; }
   // Gigs tab (2026-12-06): the gig controls from the Live tab on top, then the past gigs in one
   // box, closed by default (Andrea: expanded only while working on them).
-  root.innerHTML = liveGigControlsHtml().replace('<div class="live-gig-boxes">', '<div class="gig-cols"><section class="live-col" id="gig-requests"></section><section class="live-col"><div class="live-gig-boxes">') + liveBox('pg', '🗂 Past gigs on the audience page <span class="live-box-sum" id="live-pg-sum"></span>', `<div class="live-bar pg-bar">
+  root.innerHTML = liveGigControlsHtml().replace('<div class="live-gig-boxes">', '<div class="gig-cols"><div class="gig-left"><section class="live-col" id="gig-requests"></section>' + liveBox('likes', '❤ Likes <span class="live-box-sum" id="live-likes-sum"></span>', '<div id="live-likes"></div>', false) + '</div><section class="live-col"><div class="live-gig-boxes">') + liveBox('pg', '🗂 Past gigs on the audience page <span class="live-box-sum" id="live-pg-sum"></span>', `<div class="live-bar pg-bar">
       <button class="btn btn-primary btn-sm" onclick="livePgEditOpen(null)" title="Make a past gig from a setlist (its songs, name and image), and add likes, requests and comments from a 📸 snapshot or the live">+ New past gig</button>
       <span class="live-status">✎ on a gig edits it — setlist, name, date, or add likes, requests and comments from a snapshot or tonight</span>
     </div>
@@ -11920,7 +11921,6 @@ function liveGigControlsHtml() {
         </div>` : ''}
         <div class="live-venue live-visits" id="live-visits"></div>`)}
         ${liveBox('friends', '👫 Friends links <span class="live-box-sum" id="live-friends-sum"></span>', '<div id="live-friends"></div>', false)}
-        ${liveBox('likes', '❤ Likes <span class="live-box-sum" id="live-likes-sum"></span>', '<div id="live-likes"></div>', false)}
     </div>`;
 }
 function liveGigControlsRender() {
