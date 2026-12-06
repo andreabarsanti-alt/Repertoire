@@ -1154,6 +1154,7 @@ select.fi { cursor: pointer; }
     <button class="btn btn-secondary btn-sm" id="songs-hidden-btn" onclick="openHiddenModal()" style="display:none" title="Songs this band hid with ✕ — bring them back">🙈 Hidden</button>
     <button class="btn btn-secondary btn-sm" id="songs-tally-clear" style="display:none" onclick="clearSongTotals()" title="Set every song's ❤ and 🙋 totals, and the all-time visits, back to zero">Clear totals</button>
     <button class="btn btn-secondary btn-sm" id="songs-tally-restore" style="display:none" onclick="restoreTotalsFromBackup()" title="Put the ❤ and 🙋 totals back as they were in a Firebase backup (asks first)">↺ Totals from backup</button>
+    <button class="btn btn-secondary btn-sm" id="songs-tally-halve" style="display:none" onclick="halveSongTotals()" title="Halve every song's ❤ and 🙋 totals (asks first)">½ Halve totals</button>
     <input class="search-box" id="songs-search" type="search" placeholder="Search…" oninput="renderSongs()">
   </div>
   <div class="tbl-wrap">
@@ -2510,6 +2511,7 @@ function renderSongs() {
   document.getElementById('songs-likes-btn')?.classList.toggle('btn-secondary', !songsShowLikes);
   { const b = document.getElementById('songs-tally-clear'); if (b) b.style.display = songsShowLikes ? '' : 'none'; }
   { const b = document.getElementById('songs-tally-restore'); if (b) b.style.display = songsShowLikes ? '' : 'none'; }
+  { const b = document.getElementById('songs-tally-halve'); if (b) b.style.display = songsShowLikes ? '' : 'none'; }
   if ((sortCol === 'likes' || sortCol === 'reqs') && !songsShowLikes) sortCol = 'title';
 
   // Sort by the clicked column; 'artist' sorts by first tag, then title. Songs with no
@@ -7252,6 +7254,9 @@ const I18N_IT = /*I18N-DICT-START*/{
 "Correct one of these numbers?": "Correggere uno di questi numeri?",
 "Total corrected": "Totale corretto",
 "↺ Totals from backup": "↺ Totali da backup",
+"½ Halve totals": "½ Dimezza totali",
+"Totals halved": "Totali dimezzati",
+"Nothing to halve": "Niente da dimezzare",
 "Only a lead can do this": "Solo un leader può farlo",
 "That backup has no totals in it": "Quel backup non contiene i totali",
 "The totals are already as in that backup": "I totali sono già come in quel backup",
@@ -8874,7 +8879,7 @@ async function doPull(cfg) {
 // ─────────────────────────────────────────
 // App build stamp (Italian time), shown at the bottom of the header ⋯ menu so a reload can be
 // checked against the latest deploy. Bump it in every commit that changes the app.
-const APP_BUILD = '2026-12-06 14:35';
+const APP_BUILD = '2026-12-06 14:45';
 document.getElementById('app-build').textContent = 'Build ' + APP_BUILD;
 
 const UG_TYPES = ['ukulele-chords','bass-tabs','drum-tabs','power-tab','chords','tabs','tab','official','pro'];
@@ -11767,6 +11772,35 @@ async function liveVisitsFromBackup() {
   await liveStateRefresh();
   renderLiveVisits(); renderLiveLikes(); if (songsShowLikes) renderSongs();
   toast(`From the backups: ${hearts} like${hearts === 1 ? '' : 's'}, +${addedV} visits`, 4500);
+}
+// ½ Halve totals (Andrea, 2026-12-06: the totals had been doubled before the stamp fix; "whatever is
+// there now, divide by 2"): every song's ❤ and 🙋 total becomes half (rounded, 3 → 2). Done through
+// the Clear totals baseline (state/tally/base/likes|reqs), so rounds and past gigs stay as they are;
+// the old base is kept on this device (rep_totals_undo_<band>). Lists every change and asks first.
+async function halveSongTotals() {
+  if (!liveSignedIn()) { toast('Sign in to Firebase in the Live tab first', 3000); return; }
+  if (liveCanRun() !== true) { toast('Only a lead can do this', 3000); return; }
+  try { await liveStateEnsure(true); } catch (e) { toast('Couldn\'t read the totals: ' + liveStateErrMsg(e), 4500); return; }
+  await livePgLoad();
+  const L = songLikeTotals(), R = songReqTotals();
+  const base = liveState?.tally?.base || {};
+  const nb = { likes: { ...fbObj(base.likes) }, reqs: { ...fbObj(base.reqs) } };
+  const lines = [];
+  db.songs.forEach(x => {
+    const k = fbKey(x.id), l = L[x.id] || 0, r = R[x.id] || 0;
+    const dl = l - Math.round(l / 2), dr = r - Math.round(r / 2);
+    if (dl) nb.likes[k] = (+nb.likes[k] || 0) + dl;
+    if (dr) nb.reqs[k] = (+nb.reqs[k] || 0) + dr;
+    if (dl || dr) lines.push(`${x.title}: ${dr ? `🙋 ${r} → ${r - dr}` : ''}${dl && dr ? ' · ' : ''}${dl ? `❤ ${l} → ${l - dl}` : ''}`);
+  });
+  if (!lines.length) { toast('Nothing to halve', 3000); return; }
+  lines.sort();
+  if (!confirm(`Halve every song's ❤ and 🙋 totals?\n\n${lines.slice(0, 30).join('\n')}${lines.length > 30 ? `\n…and ${lines.length - 30} more` : ''}`)) return;
+  try { localStorage.setItem('rep_totals_undo_' + PROFILE + DATA_NS, JSON.stringify({ at: Date.now(), base: liveState?.tally?.base || null })); } catch {}
+  try { await fbReq('PATCH', '', { 'state/tally/base/likes': nb.likes, 'state/tally/base/reqs': nb.reqs }); }
+  catch (e) { toast('Not changed: ' + liveStateErrMsg(e), 4500); return; }
+  await liveStateRefresh(); renderSongs();
+  toast('Totals halved', 3000);
 }
 // ↺ Totals from backup (Andrea, 2026-12-06: "restore the data that was there yesterday"): puts the
 // Songs tab's ❤/🙋 totals back as they were in one version of firebase_backup/<band>.json. The kept
