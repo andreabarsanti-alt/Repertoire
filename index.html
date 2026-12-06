@@ -1632,7 +1632,7 @@ select.fi { cursor: pointer; }
         <div class="crd-reader-title">
           <div class="crd-title-row"><h2 id="crd-title"></h2><span class="kch" id="crd-mini-capo"></span>
             <button class="btn btn-secondary btn-sm" id="crd-expand-btn" onclick="crdToggleChromeOnly()" title="Show / hide the keys and the toolbar">⌄ More</button>
-            <button class="btn btn-secondary btn-sm" id="crd-hl-btn" onclick="hlOpen()" title="Highlight lyrics (yours only, saved in your own file)">🖍 Highlight</button></div>
+            <button class="btn btn-secondary btn-sm" id="crd-hl-btn" onclick="hlOpen()" title="Highlight lyrics (yours only, saved in your own file)" aria-label="Highlight lyrics">🖍</button></div>
           <div id="crd-meta"></div>
         </div>
         <div class="crd-reader-actions">
@@ -9063,7 +9063,7 @@ async function doPull(cfg) {
 // ─────────────────────────────────────────
 // App build stamp (Italian time), shown at the bottom of the header ⋯ menu so a reload can be
 // checked against the latest deploy. Bump it in every commit that changes the app.
-const APP_BUILD = '2026-12-06 11:45';
+const APP_BUILD = '2026-12-06 11:55';
 document.getElementById('app-build').textContent = 'Build ' + APP_BUILD;
 
 const UG_TYPES = ['ukulele-chords','bass-tabs','drum-tabs','power-tab','chords','tabs','tab','official','pro'];
