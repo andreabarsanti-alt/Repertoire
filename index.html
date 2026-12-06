@@ -582,7 +582,7 @@ textarea.fi { resize: vertical; font-family: var(--fm); line-height: 1.5; }
 .crd-chrome.crd-hidden #crd-meta,
 .crd-chrome.crd-hidden .crd-reader-actions, .crd-chrome.crd-hidden .crd-toolbar { display: none; }
 .crd-chrome.crd-hidden .crd-reader-header { padding: 6px 16px; align-items: center; }
-.crd-title-row #crd-expand-btn { align-self: center; }
+.crd-title-row #crd-expand-btn, .crd-title-row #crd-hl-btn { align-self: center; }
 .crd-chrome.crd-hidden .crd-reader-title h2 { margin-bottom: 0; }
 .crd-chrome.crd-hidden #crd-mini-capo { display: inline-block; }
 .crd-reader-header {
@@ -691,12 +691,15 @@ mark.crd-hl { background: rgba(255, 196, 0, .32); color: inherit; border-radius:
   flex: 1; min-height: 0; overflow-y: auto; max-width: none; margin: 0; width: 100%; box-sizing: border-box;
   white-space: normal; font-family: var(--fd); font-size: 22px; line-height: 1.6; padding: 20px 24px 40vh;
 }
-.hl-ln { white-space: pre-wrap; -webkit-user-select: text; user-select: text; }
+.hl-ln { white-space: pre-wrap; }
+#hl-editor-body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.hw { cursor: pointer; border-radius: 3px; }
+.hw.on, .hs.on { background: rgba(255, 196, 0, .32); border-radius: 0; }
+.hw.sel, .hs.sel { background: rgba(61, 158, 140, .55); box-shadow: 0 0 0 1px var(--accent); }
+.hw.on.sel, .hs.on.sel { background: rgba(255, 196, 0, .6); }
 .hl-gap { height: 0.8em; -webkit-user-select: none; user-select: none; }
 .hl-lbl { color: var(--accent3); font-weight: 700; text-transform: uppercase; letter-spacing: .06em;
   font-size: 0.7em; margin-top: 6px; -webkit-user-select: none; user-select: none; }
-#hl-editor-body mark.crd-hl { cursor: pointer; }
-#hl-editor-body mark.crd-hl.picked { background: rgba(255, 196, 0, .6); box-shadow: 0 0 0 2px #ffc400; }
 #hl-bar {
   flex-shrink: 0; display: flex; gap: 10px; align-items: center; justify-content: center; flex-wrap: wrap;
   padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); background: rgba(0,0,0,.7);
@@ -1628,11 +1631,11 @@ select.fi { cursor: pointer; }
         <button class="crd-back-btn" onclick="closeCrdReader()" title="Back to setlist / songs">← Back</button>
         <div class="crd-reader-title">
           <div class="crd-title-row"><h2 id="crd-title"></h2><span class="kch" id="crd-mini-capo"></span>
-            <button class="btn btn-secondary btn-sm" id="crd-expand-btn" onclick="crdToggleChromeOnly()" title="Show / hide the keys and the toolbar">⌄ More</button></div>
+            <button class="btn btn-secondary btn-sm" id="crd-expand-btn" onclick="crdToggleChromeOnly()" title="Show / hide the keys and the toolbar">⌄ More</button>
+            <button class="btn btn-secondary btn-sm" id="crd-hl-btn" onclick="hlOpen()" title="Highlight lyrics (yours only, saved in your own file)">🖍 Highlight</button></div>
           <div id="crd-meta"></div>
         </div>
         <div class="crd-reader-actions">
-          <button class="btn btn-secondary btn-sm" onclick="hlOpen()" title="Highlight lyrics (yours only, saved in your own file)">🖍 Highlight</button>
           <button class="btn btn-secondary btn-sm btn-icon" onclick="crdEditSong()" title="Edit song">✎</button>
         </div>
       </div>
@@ -1693,12 +1696,16 @@ select.fi { cursor: pointer; }
     <div id="hl-editor-header">
       <button class="crd-back-btn" onclick="hlCancel()">← Cancel</button>
       <div id="hl-editor-title" class="no-tr">🖍 Highlights</div>
-      <span id="hl-editor-hint">Select words, then Highlight. Tap a highlight, then Remove. Only you see them.</span>
+      <span id="hl-editor-hint">Tap a word, then another to select the words between, then Highlight. Tap a highlight to select it, then Remove. Only you see them.</span>
       <button type="button" class="crd-expand-btn" onclick="hlClearAll()" title="Remove every highlight from this song">Clear all</button>
       <button class="btn btn-primary btn-sm" onclick="hlApply()">✓ Apply</button>
     </div>
     <div id="hl-editor-body" class="crd-body" onclick="hlBodyClick(event)"></div>
-    <div id="hl-bar"></div>
+    <div id="hl-bar">
+      <span id="hl-bar-note"></span>
+      <button class="btn btn-primary" id="hl-add-btn" onclick="hlAddSel()" disabled>🖍 Highlight</button>
+      <button class="btn btn-secondary" id="hl-rem-btn" onclick="hlRemoveSel()" disabled>✕ Remove</button>
+    </div>
   </div>
 </div>
 
@@ -5284,7 +5291,10 @@ function crdEditSong() {
 // ── 🖍 Highlights editor (the reader's 🖍 Highlight) ──
 // Lyrics only; select words and tap Highlight, tap a highlight (or select over one) and tap Remove,
 // then ✓ Apply saves them on the song as s.hl (your user file, next ⬆ Push). Cancel drops changes.
-let hlSongId = null, hlPlain = '', hlRanges = [], hlStart = '[]', hlSel = null, hlSelGoneAt = 0, hlPicked = -1, hlBarTimer = null;
+let hlSongId = null, hlPlain = '', hlRanges = [], hlStart = '[]', hlSelR = null, hlExt = false;
+// Tap to select (Andrea, 2026-12-06: the iPad's own text selection didn't work here): tap a word to
+// start, tap another to stretch the selection to it; tapping a highlighted word selects the whole
+// highlight. A third tap starts again; a tap off the words clears it.
 function hlIsOpen() { const el = document.getElementById('hl-editor'); return !!el && !el.classList.contains('hidden'); }
 function hlOpen() {
   const s = db.songs.find(x => x.id === crdSongId);
@@ -5294,7 +5304,7 @@ function hlOpen() {
   hlSongId = s.id; hlPlain = plain;
   hlRanges = hlResolve(plain, s.hl);
   hlStart = JSON.stringify(hlRanges);
-  hlSel = null; hlPicked = -1;
+  hlSelR = null; hlExt = false;
   document.getElementById('hl-editor-title').textContent = '🖍 ' + (s.title || 'Highlights');
   hlRender();
   openModal('hl-editor');
@@ -5305,21 +5315,23 @@ function hlRender() {
   const lines = normalizeChordSpacing(s?.crd || '').split('\n');
   const { lines: ls } = hlModel(lines);
   const byIdx = new Map(ls.map(l => [l.i, l]));
+  const inR = (a, b, r) => r && a >= r[0] && b <= r[1];
   const out = [];
   let gap = true;
   lines.forEach((line, i) => {
     const l = byIdx.get(i);
     if (l) {
-      const end = l.off + l.text.length;
       let h = '', pos = l.off;
-      hlRanges.forEach(([a, b], k) => {
-        const x = Math.max(a, l.off), y = Math.min(b, end);
-        if (x >= y) return;
-        h += esc(hlPlain.slice(pos, x)) + `<mark class="crd-hl${k === hlPicked ? ' picked' : ''}" data-r="${k}">${esc(hlPlain.slice(x, y))}</mark>`;
-        pos = y;
-      });
-      h += esc(hlPlain.slice(pos, end));
-      out.push(`<div class="hl-ln" data-off="${l.off}">${h}</div>`);
+      for (const tok of l.text.match(/\s+|\S+/g) || []) {
+        const a = pos, b = pos + tok.length;
+        pos = b;
+        const on = hlRanges.some(r => inR(a, b, r)), sel = inR(a, b, hlSelR);
+        const cls = (on ? ' on' : '') + (sel ? ' sel' : '');
+        h += /\S/.test(tok)
+          ? `<span class="hw${cls}" data-a="${a}" data-b="${b}">${esc(tok)}</span>`
+          : `<span class="hs${cls}">${esc(tok)}</span>`;
+      }
+      out.push(`<div class="hl-ln">${h}</div>`);
       gap = false;
     } else if (!line.trim()) {
       if (!gap) out.push('<div class="hl-gap"></div>');
@@ -5329,70 +5341,45 @@ function hlRender() {
       gap = false;
     }
   });
-  document.getElementById('hl-editor-body').innerHTML = out.join('');
+  const body = document.getElementById('hl-editor-body'), top = body.scrollTop;
+  body.innerHTML = out.join('');
+  body.scrollTop = top;
   hlRenderBar();
 }
 function hlRenderBar() {
-  const sel = hlCurSel(), bar = document.getElementById('hl-bar');
-  const over = sel ? hlRanges.some(([a, b]) => a < sel[1] && b > sel[0]) : hlPicked >= 0;
+  const sel = hlSelR, over = sel && hlRanges.some(([a, b]) => a < sel[1] && b > sel[0]);
+  const all = sel && hlRanges.some(([a, b]) => a <= sel[0] && b >= sel[1]);
+  document.getElementById('hl-add-btn').disabled = !sel || all;
+  document.getElementById('hl-rem-btn').disabled = !over;
   const n = hlRanges.length;
-  bar.innerHTML = sel
-    ? `<button class="btn btn-primary" onpointerdown="event.preventDefault()" onclick="hlAddSel()">🖍 Highlight</button>` +
-      (over ? `<button class="btn btn-secondary" onpointerdown="event.preventDefault()" onclick="hlRemoveSel()">✕ Remove</button>` : '')
-    : hlPicked >= 0
-      ? `<button class="btn btn-secondary" onclick="hlRemoveSel()">✕ Remove highlight</button>`
-      : `<span id="hl-bar-note">${n ? (n === 1 ? '1 highlight' : n + ' highlights') + ' · ' : ''}Select words to highlight</span>`;
+  document.getElementById('hl-bar-note').textContent = sel
+    ? (hlExt ? 'Tap another word to select up to it' : 'Selected')
+    : (n ? (n === 1 ? '1 highlight' : n + ' highlights') + ' · ' : '') + 'Tap a word to start';
 }
-// The selection as [from, to] in hlPlain, or null when nothing (or nothing in the lyrics) is selected.
-function hlPointOff(node, offset, isEnd) {
-  const lns = [...document.querySelectorAll('#hl-editor-body .hl-ln')], rg = document.createRange();
-  const at = (el) => { rg.selectNodeContents(el); return rg.comparePoint(node, offset); };
-  const inside = (el) => { rg.selectNodeContents(el); rg.setEnd(node, offset); return +el.dataset.off + rg.toString().length; };
-  if (isEnd) {
-    for (let k = lns.length - 1; k >= 0; k--) { const c = at(lns[k]); if (c === 0) return inside(lns[k]); if (c > 0) return +lns[k].dataset.off + lns[k].textContent.length; }
-  } else {
-    for (const el of lns) { const c = at(el); if (c === 0) return inside(el); if (c < 0) return +el.dataset.off; }
-  }
-  return null;
-}
-function hlSelRange() {
-  const sel = window.getSelection();
-  if (!sel || !sel.rangeCount || sel.isCollapsed) return null;
-  const r = sel.getRangeAt(0), body = document.getElementById('hl-editor-body');
-  if (!r.intersectsNode(body)) return null;
-  let a = hlPointOff(r.startContainer, r.startOffset, false), b = hlPointOff(r.endContainer, r.endOffset, true);
-  if (a === null || b === null) return null;
-  [a, b] = hlTrim(hlPlain, a, b);
-  return b > a ? [a, b] : null;
-}
-// A tap on a button can collapse the selection just before its click lands, so the last selection
-// counts for a moment after it's gone.
-function hlCurSel() { return hlSel && (!hlSelGoneAt || Date.now() - hlSelGoneAt < 800) ? hlSel : null; }
-document.addEventListener('selectionchange', () => {
-  if (!hlIsOpen()) return;
-  const r = hlSelRange();
-  clearTimeout(hlBarTimer);
-  if (r) { hlSel = r; hlSelGoneAt = 0; hlPicked = -1; hlRenderBar(); document.querySelectorAll('#hl-editor-body mark.picked').forEach(m => m.classList.remove('picked')); }
-  else if (hlSel) { if (!hlSelGoneAt) hlSelGoneAt = Date.now(); hlBarTimer = setTimeout(() => { if (!hlSelRange()) { hlSel = null; hlRenderBar(); } }, 850); }
-});
 function hlBodyClick(e) {
-  if (hlSelRange()) return;
-  const m = e.target.closest && e.target.closest('mark.crd-hl');
-  hlPicked = m ? +m.dataset.r : -1;
-  hlSel = null;
+  const w = e.target.closest && e.target.closest('.hw');
+  if (!w) { hlSelR = null; hlExt = false; hlRender(); return; }
+  const a = +w.dataset.a, b = +w.dataset.b;
+  if (hlSelR && hlExt) {
+    if (a === hlSelR[0] && b === hlSelR[1]) hlSelR = null;   // the same word again: deselect
+    else hlSelR = [Math.min(a, hlSelR[0]), Math.max(b, hlSelR[1])];
+    hlExt = false;
+  } else {
+    const hit = hlRanges.find(([x, y]) => a >= x && b <= y);
+    hlSelR = hit ? [hit[0], hit[1]] : [a, b];
+    hlExt = true;
+  }
   hlRender();
 }
-function hlDone() { hlSel = null; hlPicked = -1; window.getSelection()?.removeAllRanges(); hlRender(); }
+function hlDone() { hlSelR = null; hlExt = false; hlRender(); }
 function hlAddSel() {
-  const sel = hlCurSel();
-  if (!sel) return;
-  hlRanges = hlAdd(hlRanges, hlPlain, sel[0], sel[1]);
+  if (!hlSelR) return;
+  hlRanges = hlAdd(hlRanges, hlPlain, hlSelR[0], hlSelR[1]);
   hlDone();
 }
 function hlRemoveSel() {
-  const sel = hlCurSel();
-  if (sel) hlRanges = hlRemove(hlRanges, sel[0], sel[1]);
-  else if (hlPicked >= 0) hlRanges = hlRanges.filter((_, k) => k !== hlPicked);
+  if (!hlSelR) return;
+  hlRanges = hlRemove(hlRanges, hlSelR[0], hlSelR[1]);
   hlDone();
 }
 function hlClearAll() {
@@ -5403,8 +5390,7 @@ function hlClearAll() {
 }
 function hlClose() {
   closeModal('hl-editor');
-  window.getSelection()?.removeAllRanges();
-  hlSongId = null; hlSel = null; hlPicked = -1;
+  hlSongId = null; hlSelR = null; hlExt = false;
 }
 function hlCancel() {
   if (JSON.stringify(hlRanges) !== hlStart && !confirm('Discard your highlight changes?')) return;
@@ -7481,14 +7467,10 @@ const I18N_IT = /*I18N-DICT-START*/{
 "Highlight lyrics (yours only, saved in your own file)": "Evidenzia il testo (solo per te, salvato nel tuo file)",
 "🖍 Highlights": "🖍 Evidenziazioni",
 "← Cancel": "← Annulla",
-"Select words, then Highlight. Tap a highlight, then Remove. Only you see them.": "Seleziona delle parole, poi Evidenzia. Tocca un'evidenziazione, poi Togli. Le vedi solo tu.",
+"Tap a word, then another to select the words between, then Highlight. Tap a highlight to select it, then Remove. Only you see them.": "Seleziona delle parole, poi Evidenzia. Tocca un'evidenziazione, poi Togli. Le vedi solo tu.",
 "Clear all": "Togli tutte",
 "Remove every highlight from this song": "Togli tutte le evidenziazioni da questa canzone",
 "✓ Apply": "✓ Applica",
-"✕ Remove highlight": "✕ Togli evidenziazione",
-"Select words to highlight": "Seleziona le parole da evidenziare",
-"1 highlight · Select words to highlight": "1 evidenziazione · Seleziona le parole da evidenziare",
-"{} highlights · Select words to highlight": "{} evidenziazioni · Seleziona le parole da evidenziare",
 "No lyrics to highlight in this song": "Nessun testo da evidenziare in questa canzone",
 "Remove all highlights from this song? (Nothing is saved until ✓ Apply.)": "Togliere tutte le evidenziazioni da questa canzone? (Non si salva niente fino a ✓ Applica.)",
 "Discard your highlight changes?": "Annullare le modifiche alle evidenziazioni?",
@@ -9081,7 +9063,7 @@ async function doPull(cfg) {
 // ─────────────────────────────────────────
 // App build stamp (Italian time), shown at the bottom of the header ⋯ menu so a reload can be
 // checked against the latest deploy. Bump it in every commit that changes the app.
-const APP_BUILD = '2026-12-06 11:30';
+const APP_BUILD = '2026-12-06 11:45';
 document.getElementById('app-build').textContent = 'Build ' + APP_BUILD;
 
 const UG_TYPES = ['ukulele-chords','bass-tabs','drum-tabs','power-tab','chords','tabs','tab','official','pro'];
