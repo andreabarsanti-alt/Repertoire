@@ -946,6 +946,8 @@ select.fi { cursor: pointer; }
 .live-status.error { color: var(--danger); }
 .live-slim { max-width: 1000px; }
 .live-slim .live-box { max-width: 560px; }
+.gig-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; align-items: start; }
+@media (max-width: 800px) { .gig-cols { grid-template-columns: 1fr; } }
 .live-gig-boxes { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 0 12px; align-items: start; margin-bottom: 4px; }
 .live-song-whos { display: inline-flex; flex-wrap: wrap; gap: 4px; align-items: center; font-size: 0.8rem; color: var(--text2, #aab); min-width: 0; }
 .live-song-who { padding: 1px 7px; border-radius: 10px; background: var(--surface2, rgba(255,255,255,0.06)); white-space: nowrap; }
@@ -1155,8 +1157,8 @@ select.fi { cursor: pointer; }
     <button class="tab-btn active" data-tab="songs">Songs</button>
     <button class="tab-btn" data-tab="sets">Setlists</button>
     <button class="tab-btn" data-tab="live" title="Gig, audience page, now playing, likes">Live</button>
-    <button class="tab-btn" data-tab="requests" title="Audience song requests">Requests<span class="tab-badge hidden" id="live-badge"></span></button>
-    <button class="tab-btn" data-tab="pastgigs" title="Past gigs on the audience page: upload, likes, comments">Gigs</button>
+    <button class="tab-btn" data-tab="requests" title="Audience song requests (read-only for mates; leads have them in the Gigs tab)">Requests<span class="tab-badge hidden" id="live-badge"></span></button>
+    <button class="tab-btn" data-tab="pastgigs" title="Requests, audience page, gig, likes and past gigs">Gigs<span class="tab-badge hidden" id="live-badge-gig"></span></button>
     <button class="tab-btn" data-tab="admin" id="admin-tab-btn" style="display:none" title="Proposals, bands, leads and members, deleting songs for good (admins only)">Admin<span class="tab-badge hidden" id="admin-badge" title="Open proposals"></span></button>
     <button class="tab-btn" data-tab="proposals" id="proposals-tab-btn" style="display:none" title="Your proposals to the band's leads and their answers">Proposals<span class="tab-badge hidden" id="proposals-badge" title="Answered proposals"></span></button>
   </nav>
@@ -7945,9 +7947,9 @@ const I18N_IT = /*I18N-DICT-START*/{
 "Setlist \"{}\" made ({} songs) — it's in the Setlists tab": "Scaletta \"{}\" creata ({} canzoni) — è nella scheda Scalette",
 "Sign in on the Live tab first": "Accedi prima nella scheda Live",
 "Nothing to load{}": "Niente da caricare{}",
-"Load {} request{} from the {} snapshot into the Requests tab?\n\nThey're added to the requests already there — nothing is replaced or deleted.{}": "Caricare {1} richieste dall'istantanea {3} nella scheda Richieste?\n\nVengono aggiunte a quelle già presenti — nulla viene sostituito o eliminato.{4}",
+"Load {} request{} from the {} snapshot into the requests (Gigs tab)?\n\nThey're added to the requests already there — nothing is replaced or deleted.{}": "Caricare {1} richieste dall'istantanea {3} nelle richieste (scheda Serate)?\n\nVengono aggiunte a quelle già presenti — nulla viene sostituito o eliminato.{4}",
 "Stopped after {}: {}": "Fermato dopo {}: {}",
-"{} request{} loaded into the Requests tab{}": "{1} richieste caricate nella scheda Richieste{3}",
+"{} request{} loaded into the requests (Gigs tab){}": "{1} richieste caricate nelle richieste (scheda Serate){3}",
 "Couldn't read the likes:": "Impossibile leggere i like:",
 "Nothing to load — the live likes are already at the snapshot's counts{}": "Niente da caricare — i like live sono già ai conteggi dell'istantanea{}",
 "Likes not loaded:": "Like non caricati:",
@@ -9084,7 +9086,7 @@ async function doPull(cfg) {
 // ─────────────────────────────────────────
 // App build stamp (Italian time), shown at the bottom of the header ⋯ menu so a reload can be
 // checked against the latest deploy. Bump it in every commit that changes the app.
-const APP_BUILD = '2026-12-06 12:20';
+const APP_BUILD = '2026-12-06 12:30';
 document.getElementById('app-build').textContent = 'Build ' + APP_BUILD;
 
 const UG_TYPES = ['ukulele-chords','bass-tabs','drum-tabs','power-tab','chords','tabs','tab','official','pro'];
@@ -9650,7 +9652,8 @@ function renderLiveTabs() {
   renderFollowBtn();
   const lead = liveCanRun() !== false, member = lead || liveIsMate();
   const show = (tab, on) => { const b = document.querySelector(`.tab-btn[data-tab="${tab}"]`); if (b) b.style.display = on ? '' : 'none'; return on; };
-  const okLive = show('live', lead), okPg = show('pastgigs', lead), okReq = show('requests', member);
+  // Requests moved into the Gigs tab (Andrea, 2026-12-06): the Requests tab is only a mate's read-only view.
+  const okLive = show('live', lead), okPg = show('pastgigs', lead), okReq = show('requests', member && !lead);
   const active = document.querySelector('.tab-btn.active')?.dataset.tab;
   if ((active === 'live' && !okLive) || (active === 'pastgigs' && !okPg) || (active === 'requests' && !okReq))
     document.querySelector('.tab-btn[data-tab="songs"]')?.click();
@@ -10315,7 +10318,7 @@ function renderLivePast() {
     const acts = `<div class="live-past-acts">
       <button class="btn btn-secondary btn-sm" onclick="livePastToSetlist(${jsq(path)})" title="Make a setlist of the songs played, in order">⧉ Save as setlist</button>
       ${(d.likes || []).some(l => +l.count > 0) ? `<button class="btn btn-secondary btn-sm" onclick="livePastLoadLikes(${jsq(path)})" title="Bring the live likes up to this snapshot's counts">❤ Load likes</button>` : ''}
-      ${(d.requests || []).length ? `<button class="btn btn-secondary btn-sm" onclick="livePastLoadReqs(${jsq(path)})" title="Add this snapshot's requests to the Requests tab">🙋 Load requests</button>` : ''}
+      ${(d.requests || []).length ? `<button class="btn btn-secondary btn-sm" onclick="livePastLoadReqs(${jsq(path)})" title="Add this snapshot's requests to the requests in the Gigs tab">🙋 Load requests</button>` : ''}
       <button class="btn btn-secondary btn-sm" onclick="livePastPdf(${jsq(path)})" title="A PDF of this snapshot to share with the band">⎙ PDF</button>
       <button class="btn btn-danger btn-sm" onclick="livePastDelete(${jsq(path)})" title="Delete this snapshot">🗑 Delete</button></div>`;
     return `<div class="live-past-body">${acts}${[head, now, vis].filter(Boolean).map(x => `<div class="live-past-head">${x}</div>`).join('')}
@@ -10432,7 +10435,7 @@ async function livePastLoadReqs(path) {
   const extra = [skipped.dup && `${skipped.dup} already there`, skipped.gone && `${skipped.gone} for songs no longer in your list`].filter(Boolean).join(', ');
   if (!items.length) { toast(`Nothing to load${extra ? ' — ' + extra : ''}`, 4000); return; }
   const { date } = livePastLabel(path, d);
-  if (!confirm(`Load ${items.length} request${items.length === 1 ? '' : 's'} from the ${date} snapshot into the Requests tab?\n\nThey're added to the requests already there — nothing is replaced or deleted.${extra ? `\nSkipped: ${extra}.` : ''}`)) return;
+  if (!confirm(`Load ${items.length} request${items.length === 1 ? '' : 's'} from the ${date} snapshot into the requests (Gigs tab)?\n\nThey're added to the requests already there — nothing is replaced or deleted.${extra ? `\nSkipped: ${extra}.` : ''}`)) return;
   let n = 0, oldRules = false;
   liveMuteUntil = Date.now() + 15000;
   try {
@@ -10455,7 +10458,7 @@ async function livePastLoadReqs(path) {
   liveMuteUntil = Date.now() + 5000;
   if (liveSeen) Object.keys(liveReqs).forEach(id => liveSeen.add(id));
   liveOnReqsChanged();
-  if (n) toast(`${n} request${n === 1 ? '' : 's'} loaded into the Requests tab${oldRules ? ' — with today\'s time and no location: paste the new Firebase rules to keep them' : ''}`, oldRules ? 6000 : 3500);
+  if (n) toast(`${n} request${n === 1 ? '' : 's'} loaded into the requests (Gigs tab)${oldRules ? ' — with today\'s time and no location: paste the new Firebase rules to keep them' : ''}`, oldRules ? 6000 : 3500);
 }
 // ❤ Load likes (Andrea, 2026-11-29): brings the live likes (`likes/<song>/<phone id>`) up to the
 // snapshot's count for each song. A snapshot has counts, not phone ids, so the missing hearts are
@@ -11186,13 +11189,14 @@ function renderPgTab() {
   if (!liveCanRun()) { root.innerHTML = liveRoleNote('Past gigs'); return; }
   // Gigs tab (2026-12-06): the gig controls from the Live tab on top, then the past gigs in one
   // box, closed by default (Andrea: expanded only while working on them).
-  root.innerHTML = liveGigControlsHtml() + liveBox('pg', '🗂 Past gigs on the audience page <span class="live-box-sum" id="live-pg-sum"></span>', `<div class="live-bar pg-bar">
+  root.innerHTML = liveGigControlsHtml().replace('<div class="live-gig-boxes">', '<div class="gig-cols"><section class="live-col" id="gig-requests"></section><section class="live-col"><div class="live-gig-boxes">') + liveBox('pg', '🗂 Past gigs on the audience page <span class="live-box-sum" id="live-pg-sum"></span>', `<div class="live-bar pg-bar">
       <button class="btn btn-primary btn-sm" onclick="livePgEditOpen(null)" title="Make a past gig from a setlist (its songs, name and image), and add likes, requests and comments from a 📸 snapshot or the live">+ New past gig</button>
       <span class="live-status">✎ on a gig edits it — setlist, name, date, or add likes, requests and comments from a snapshot or tonight</span>
     </div>
     <div class="live-venue live-visits" id="pg-visits"></div>
-    <div class="pg-list"><div id="live-pg"></div></div>`, false);
+    <div class="pg-list"><div id="live-pg"></div></div>`, false) + '</section></div>';
   liveGigControlsRender();
+  renderRequestsTab();
   renderLivePg(); renderPgVisits();
   if (Date.now() - liveVisitsAt > LIVE_VISITS_MS) liveLoadVisits();
   if (Date.now() - livePgAt > LIVE_PAST_MS) livePgLoad();
@@ -11574,10 +11578,11 @@ function liveCopyLink() {
 
 // ── Rendering ──
 function renderLiveBadge() {
-  const b = document.getElementById('live-badge');
-  if (!b) return;
   const n = liveReqList().filter(r => !r.status).length;
-  b.textContent = n; b.classList.toggle('hidden', !n);
+  ['live-badge', 'live-badge-gig'].forEach(id => {   // Requests tab (mates) and Gigs tab (leads)
+    const b = document.getElementById(id);
+    if (b) { b.textContent = n; b.classList.toggle('hidden', !n); }
+  });
 }
 function renderLiveStatus() {
   const map = { live: '● Live', connecting: '● Connecting…', error: '● Offline — retrying', off: livePublished() ? '● Not connected' : '○ Not published' };
@@ -11896,14 +11901,19 @@ const LIVE_REQ_SORT_KEY = 'rep_live_req_sort';
 // 'relevant' (one row per request, by liveReqRelevance), 'oldest' or 'newest' (one row per request, by date).
 function liveReqSortMode() { try { const v = localStorage.getItem(LIVE_REQ_SORT_KEY); return v === 'oldest' || v === 'newest' || v === 'person' || v === 'relevant' ? v : 'top'; } catch { return 'top'; } }
 function liveSetReqSort(v) { try { localStorage.setItem(LIVE_REQ_SORT_KEY, v); } catch {} renderLiveLists(); }
+// Since 2026-12-06 (Andrea) the requests live in the Gigs tab's left column (#gig-requests) for
+// leads; the Requests tab (#requests-root) is only a mate's read-only view. ● Start / ■ Stop is
+// the Live tab's.
 function renderRequestsTab() {
-  const el = document.getElementById('requests-root');
+  const ro = liveIsMate();                 // a mate: the list, read-only
+  const el = document.getElementById(ro ? 'requests-root' : 'gig-requests');
+  const other = document.getElementById(ro ? 'gig-requests' : 'requests-root');
+  if (other) other.innerHTML = '';         // one #live-reqs on the page
   if (!el) return;
   if (!liveSignedIn()) {
     el.innerHTML = `<div class="empty" style="padding:40px 10px">Set up and sign in on the <a href="#" onclick="event.preventDefault();document.querySelector('.tab-btn[data-tab=live]').click()">Live</a> tab to take audience requests</div>`;
     return;
   }
-  const ro = liveIsMate();                 // a mate: the list, read-only
   el.classList.toggle('ro', ro);
   if (!liveCanRun() && !ro) { el.innerHTML = liveRoleNote('Requests'); return; }
   const pub = livePublished() || (ro && !!liveInfo);
@@ -11911,14 +11921,12 @@ function renderRequestsTab() {
   el.innerHTML = `
     <div class="live-bar">
       <h3 class="live-req-h">Requests <span class="live-box-sum" id="live-req-count"></span></h3>
-      <button class="btn btn-${liveRec ? 'secondary' : 'primary'} btn-sm" onclick="liveRecButton()" title="${liveRec ? 'End the live: save the songs as a live setlist and push; requests and Now playing close on the audience page' : 'Start the live: requests open and Now playing shows the songs you open'}">${liveRec ? '■ Stop' : '● Start'}</button>
       ${pub ? `<span class="live-box-sum">${open ? 'Requests open' : 'Requests closed'}</span>` : ''}
       <select class="profile-select" onchange="liveSetReqSort(this.value)" title="Group requests by song (most requested first), or list each one by the time it was sent">
         ${[['top', 'Most requested'], ['person', 'By person'], ['relevant', 'Most relevant'], ['oldest', 'Oldest first'], ['newest', 'Newest first']]
           .map(([v, l]) => `<option value="${v}" ${liveReqSortMode() === v ? 'selected' : ''}>${l}</option>`).join('')}
       </select>
       <span class="live-bar-right">
-        <button class="btn btn-secondary btn-sm" onclick="livePastOpen()" title="Saved live snapshots">🗂 Show past</button>
         <button class="btn btn-secondary btn-sm" onclick="liveClearRequests()" title="Delete all requests and the played list — do this before each gig">Clear requests</button>
       </span>
     </div>
