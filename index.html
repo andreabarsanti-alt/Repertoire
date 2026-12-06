@@ -950,7 +950,6 @@ select.fi { cursor: pointer; }
 .live-song-whos { display: inline-flex; flex-wrap: wrap; gap: 4px; align-items: center; font-size: 0.8rem; color: var(--text2, #aab); min-width: 0; }
 .live-song-who { padding: 1px 7px; border-radius: 10px; background: var(--surface2, rgba(255,255,255,0.06)); white-space: nowrap; }
 .live-song-who.friend { color: var(--accent); border: 1px solid var(--accent); }
-.live-song-who.anon { font-style: italic; }
 .live-cols { display: grid; grid-template-columns: minmax(0, 0.75fr) minmax(0, 1.25fr); gap: 18px; align-items: start; }
 .live-col h3 {
   font-size: 0.7rem; text-transform: uppercase; letter-spacing: .09em;
@@ -8117,6 +8116,7 @@ const I18N_IT = /*I18N-DICT-START*/{
 "🎵 No setlist": "🎵 Nessuna scaletta",
 "🎵 Choose a setlist in the Live tab": "🎵 Scegli una scaletta nella scheda Live",
 "Requested by": "Richiesta da",
+"In the audience": "Tra il pubblico",
 "Opened a friends link": "Ha aperto un link amici",
 "Also offer": "Offri anche",
 "✓ Ready songs": "✓ Canzoni pronte",
@@ -8126,7 +8126,6 @@ const I18N_IT = /*I18N-DICT-START*/{
 "Tag…": "Tag…",
 "What the audience page offers on top of the setlist (the setlist is always on it). Both on = Ready songs with that tag": "Cosa offre la pagina del pubblico oltre alla scaletta (la scaletta c'è sempre). Entrambi = canzoni pronte con quel tag",
 "Anonymous": "Anonimo",
-"Anonymous ×{}": "Anonimo ×{}",
 "⚠ setlist changed — ↻ Re-upload": "⚠ scaletta cambiata — ↻ Ricarica",
 "Edit this past gig": "Modifica questa serata passata",
 "Remove from the audience page": "Togli dalla pagina del pubblico",
@@ -9085,7 +9084,7 @@ async function doPull(cfg) {
 // ─────────────────────────────────────────
 // App build stamp (Italian time), shown at the bottom of the header ⋯ menu so a reload can be
 // checked against the latest deploy. Bump it in every commit that changes the app.
-const APP_BUILD = '2026-12-06 12:10';
+const APP_BUILD = '2026-12-06 12:20';
 document.getElementById('app-build').textContent = 'Build ' + APP_BUILD;
 
 const UG_TYPES = ['ukulele-chords','bass-tabs','drum-tabs','power-tab','chords','tabs','tab','official','pro'];
@@ -12096,20 +12095,20 @@ function renderLiveLists() {
       || (played[fbKey(a.id)] || 0) - (played[fbKey(b.id)] || 0) || (a.title || '').localeCompare(b.title || ''));
   // Requesters per song (Andrea, 2026-12-06): every name that asked for it tonight (pending or
   // played, not dismissed), once each (case ignored), 👫 when one of their requests came through a
-  // friends link; requests without a name count as Anonymous (×N).
+  // friends link, 📍 when one was sent from the venue (liveLocState 'near'); nameless requests
+  // aren't listed (Andrea: no "Anonymous" here).
   const whoBy = {};
   list.filter(r => r.songId && r.status !== 'dismissed').sort((a, b) => (a.at || 0) - (b.at || 0)).forEach(r => {
     const m = whoBy[r.songId] || (whoBy[r.songId] = new Map());
     const name = r.name && String(r.name).trim(), k = name ? name.toLowerCase().replace(/\s+/g, ' ') : '';
     const e = m.get(k) || { name, n: 0, friend: false };
-    e.n++; if (liveIsFriend(r)) e.friend = true; m.set(k, e);
+    e.n++; if (liveIsFriend(r)) e.friend = true; if (liveLocState(r) === 'near') e.local = true; m.set(k, e);
   });
   const whoHtml = id => {
     const m = whoBy[id]; if (!m) return '';
-    const anon = m.get('');
     const named = [...m.entries()].filter(([k]) => k).map(([, e]) =>
-      `<span class="live-song-who${e.friend ? ' friend' : ''}">${esc(e.name)}${e.friend ? ' <span class="live-friend-tag" title="Opened a friends link">👫</span>' : ''}</span>`);
-    if (anon) named.push(`<span class="live-song-who anon">Anonymous${anon.n > 1 ? ' ×' + anon.n : ''}${anon.friend ? ' <span class="live-friend-tag" title="Opened a friends link">👫</span>' : ''}</span>`);
+      `<span class="live-song-who${e.friend ? ' friend' : ''}">${e.local ? '<span title="In the audience">📍</span>' : ''}${esc(e.name)}${e.friend ? ' <span class="live-friend-tag" title="Opened a friends link">👫</span>' : ''}</span>`);
+    if (!named.length) return '';
     return `<span class="live-song-whos" title="Requested by">🙋 ${named.join('')}</span>`;
   };
   const row = (s, num) => {
