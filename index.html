@@ -1153,6 +1153,7 @@ select.fi { cursor: pointer; }
     <button class="btn btn-secondary btn-sm" id="songs-prop-btn" onclick="openProposalsModal()" style="display:none" title="Song proposals from bandmates (leads review them here)">📥 Proposals</button>
     <button class="btn btn-secondary btn-sm" id="songs-hidden-btn" onclick="openHiddenModal()" style="display:none" title="Songs this band hid with ✕ — bring them back">🙈 Hidden</button>
     <button class="btn btn-secondary btn-sm" id="songs-tally-clear" style="display:none" onclick="clearSongTotals()" title="Set every song's ❤ and 🙋 totals, and the all-time visits, back to zero">Clear totals</button>
+    <button class="btn btn-secondary btn-sm" id="songs-tally-restore" style="display:none" onclick="restoreTotalsFromBackup()" title="Put the ❤ and 🙋 totals back as they were in a Firebase backup (asks first)">↺ Totals from backup</button>
     <input class="search-box" id="songs-search" type="search" placeholder="Search…" oninput="renderSongs()">
   </div>
   <div class="tbl-wrap">
@@ -2508,6 +2509,7 @@ function renderSongs() {
   document.getElementById('songs-likes-btn')?.classList.toggle('btn-primary', songsShowLikes);
   document.getElementById('songs-likes-btn')?.classList.toggle('btn-secondary', !songsShowLikes);
   { const b = document.getElementById('songs-tally-clear'); if (b) b.style.display = songsShowLikes ? '' : 'none'; }
+  { const b = document.getElementById('songs-tally-restore'); if (b) b.style.display = songsShowLikes ? '' : 'none'; }
   if ((sortCol === 'likes' || sortCol === 'reqs') && !songsShowLikes) sortCol = 'title';
 
   // Sort by the clicked column; 'artist' sorts by first tag, then title. Songs with no
@@ -7249,6 +7251,10 @@ const I18N_IT = /*I18N-DICT-START*/{
 "Where this number comes from": "Da dove viene questo numero",
 "Correct one of these numbers?": "Correggere uno di questi numeri?",
 "Total corrected": "Totale corretto",
+"↺ Totals from backup": "↺ Totali da backup",
+"Only a lead can do this": "Solo un leader può farlo",
+"That backup has no totals in it": "Quel backup non contiene i totali",
+"The totals are already as in that backup": "I totali sono già come in quel backup",
 "Totals not stamped:": "Totali non aggiornati:",
 "🖍 Highlight": "🖍 Evidenzia",
 "Highlight lyrics (yours only, saved in your own file)": "Evidenzia il testo (solo per te, salvato nel tuo file)",
@@ -8868,7 +8874,7 @@ async function doPull(cfg) {
 // ─────────────────────────────────────────
 // App build stamp (Italian time), shown at the bottom of the header ⋯ menu so a reload can be
 // checked against the latest deploy. Bump it in every commit that changes the app.
-const APP_BUILD = '2026-12-06 13:50';
+const APP_BUILD = '2026-12-06 14:05';
 document.getElementById('app-build').textContent = 'Build ' + APP_BUILD;
 
 const UG_TYPES = ['ukulele-chords','bass-tabs','drum-tabs','power-tab','chords','tabs','tab','official','pro'];
@@ -11761,6 +11767,69 @@ async function liveVisitsFromBackup() {
   await liveStateRefresh();
   renderLiveVisits(); renderLiveLikes(); if (songsShowLikes) renderSongs();
   toast(`From the backups: ${hearts} like${hearts === 1 ? '' : 's'}, +${addedV} visits`, 4500);
+}
+// ↺ Totals from backup (Andrea, 2026-12-06: "restore the data that was there yesterday"): puts the
+// Songs tab's ❤/🙋 totals back as they were in one version of firebase_backup/<band>.json. The kept
+// rounds become that backup's state/tally, and the stamps become that backup's own stamps plus every
+// request and like that was live in it (under the round it had then) — which is what that day's
+// build added to the totals. Rounds, past gigs and tonight's requests are not touched. Suggests the
+// newest backup from before today; shows each song that would change and asks before writing.
+// The replaced tally/stamp are kept on this device (rep_totals_undo_<band>).
+async function restoreTotalsFromBackup() {
+  if (!liveSignedIn()) { toast('Sign in to Firebase in the Live tab first', 3000); return; }
+  if (liveCanRun() !== true) { toast('Only a lead can do this', 3000); return; }
+  const path = `firebase_backup/${PROFILE}.json`, t = liveRepoTarget();
+  let vers;
+  try {
+    const r = await fetch(`https://api.github.com/repos/${t.owner}/${t.repo}/commits?path=${encodeURIComponent(path)}&sha=${encodeURIComponent(t.branch)}&per_page=12`, { headers: t.headers, cache: 'no-store' });
+    if (!r.ok) throw new Error(`commits ${r.status}`);
+    vers = (await r.json()).map(c => ({ sha: c.sha, at: Date.parse(c.commit?.committer?.date || c.commit?.author?.date) || 0 }));
+  } catch (e) { toast('Couldn\'t read the backups: ' + e.message, 4500); return; }
+  if (!vers.length) { toast('No backups found', 3000); return; }
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const sugg = Math.max(0, vers.findIndex(v => v.at < +today));
+  const fmt = ms => new Date(ms).toLocaleString(appLang === 'it' ? 'it-IT' : 'en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  const pick = prompt('Which backup? Type its number.\n\n' + vers.map((v, i) => `${i + 1}. ${fmt(v.at)}`).join('\n'), String(sugg + 1));
+  if (pick === null || pick.trim() === '') return;
+  const v = vers[Math.floor(+pick) - 1];
+  if (!v) { toast('No backup number ' + pick, 3000); return; }
+  let d;
+  try { d = await liveBackupAt(path, v.sha); } catch (e) { toast('Couldn\'t read that backup: ' + e.message, 4500); return; }
+  const bst = d?.nodes?.state;
+  if (!bst || typeof bst !== 'object') { toast('That backup has no totals in it', 4000); return; }
+  try { await liveStateEnsure(true); } catch (e) { toast('Couldn\'t read the totals: ' + liveStateErrMsg(e), 4500); return; }
+  await livePgLoad();
+  // The stamps that backup stands for: its own, plus its live requests and likes.
+  const stamp = JSON.parse(JSON.stringify(bst.stamp || {}));
+  const known = new Set(db.songs.map(x => fbKey(x.id)));
+  const rq = 'r' + (+bst.reqRound || 0), lk = 'r' + (+bst.likeRound || 0);
+  Object.entries(fbObj(d.nodes.requests)).forEach(([id, r]) => {
+    if (r && r.songId && known.has(fbKey(r.songId))) { stamp.reqs = stamp.reqs || {}; (stamp.reqs[rq] = stamp.reqs[rq] || {})[id] = fbKey(r.songId); }
+  });
+  Object.entries(fbObj(d.nodes.likes)).forEach(([k, ph]) => {
+    if (!known.has(k)) return;
+    Object.keys(fbObj(ph)).forEach(p => { stamp.likes = stamp.likes || {}; ((stamp.likes[lk] = stamp.likes[lk] || {})[k] = stamp.likes[lk][k] || {})[p] = true; });
+  });
+  const tally = bst.tally || null, stampN = Object.keys(stamp).length ? stamp : null;
+  // Preview: totals now and after, per song.
+  const cur = liveState;
+  const nowL = songLikeTotals(), nowR = songReqTotals();
+  liveState = { ...cur, tally: tally || undefined, stamp: stampN || undefined };
+  const newL = songLikeTotals(), newR = songReqTotals();
+  liveState = cur;
+  const lines = [];
+  db.songs.forEach(x => {
+    const a = nowR[x.id] || 0, b = newR[x.id] || 0, c = nowL[x.id] || 0, e = newL[x.id] || 0;
+    if (a !== b || c !== e) lines.push(`${x.title}: ${a !== b ? `🙋 ${a} → ${b}` : ''}${a !== b && c !== e ? ' · ' : ''}${c !== e ? `❤ ${c} → ${e}` : ''}`);
+  });
+  if (!lines.length) { toast('The totals are already as in that backup', 3500); return; }
+  lines.sort();
+  if (!confirm(`Put the ❤ and 🙋 totals back as in the backup of ${fmt(v.at)}?\n\n${lines.slice(0, 25).join('\n')}${lines.length > 25 ? `\n…and ${lines.length - 25} more` : ''}\n\nPast gigs and tonight's requests and likes are not touched.`)) return;
+  try { localStorage.setItem('rep_totals_undo_' + PROFILE + DATA_NS, JSON.stringify({ at: Date.now(), tally: cur?.tally || null, stamp: cur?.stamp || null })); } catch {}
+  try { await fbReq('PATCH', '', { 'state/tally': tally, 'state/stamp': stampN }); }
+  catch (e) { toast('Not restored: ' + liveStateErrMsg(e), 4500); return; }
+  await liveStateRefresh(); renderSongs();
+  toast(`Totals restored from the backup of ${fmt(v.at)}`, 4000);
 }
 // Keep the numbers fresh while the Live or Gigs tab is on screen.
 setInterval(() => {
