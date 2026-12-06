@@ -987,6 +987,12 @@ select.fi { cursor: pointer; }
 .adm-song { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-top: 1px solid var(--border); flex-wrap: wrap; }
 .adm-song-t { flex: 1; min-width: 180px; display: flex; flex-direction: column; }
 .adm-song-t small { color: var(--text-dim); font-size: .72rem; }
+.adm-tot-list { flex-basis: 100%; margin-left: 34px; }
+.adm-tot-e { display: flex; align-items: center; gap: 8px; padding: 5px 0; border-top: 1px dashed var(--border); flex-wrap: wrap; font-size: .85rem; }
+.adm-tot-l { flex: 1; min-width: 200px; }
+.adm-tot-l small { display: block; color: var(--text-dim); font-size: .72rem; }
+.adm-tot-n { min-width: 24px; text-align: right; }
+.adm-tot-move { max-width: 160px; }
 .acc-sec { padding: 10px 0; border-top: 1px solid var(--border); }
 .acc-sec:first-child { border-top: none; }
 .acc-h { font-weight: 700; margin-bottom: 6px; }
@@ -3824,10 +3830,11 @@ function renderAdminTab() {
     ${adminPropsHtml()}
     ${adminReviewHtml()}
     <div class="adm-sec"><div class="adm-sec-h">Bands <button class="btn btn-primary btn-sm" onclick="adminCreateBand()">+ New band</button></div>${bandRows}</div>
-    <div class="adm-sec"><div class="adm-sec-h">Catalogue <span class="adm-dim">${Object.keys(cat).length} songs</span></div>
-      <div class="adm-member"><input class="fi" placeholder="Search title or artist" value="${esc(adminQ)}" oninput="adminSearch(this.value)" style="max-width:280px">
+    <div class="adm-sec"><div class="adm-sec-h">${adminSecHead('cat', 'Catalogue')} <span class="adm-dim">${Object.keys(cat).length} songs</span></div>
+      ${adminSecOpen('cat') ? `<div class="adm-member"><input class="fi" id="adm-cat-q" placeholder="Search title or artist" value="${esc(adminQ)}" oninput="adminSearch(this.value)" style="max-width:280px">
         <label class="tune-toggle cb"><input type="checkbox" ${adminOrphans ? 'checked' : ''} onchange="adminOrphans=this.checked;renderAdminTab()"><span class="cb-on">Only songs no band plays or hidden everywhere</span><span class="cb-off">All songs</span></label></div>
-      ${songRows || '<div class="adm-dim">No songs match</div>'}${songs.length > 200 ? `<div class="adm-dim">… ${songs.length - 200} more — search to narrow</div>` : ''}</div>`;
+      ${songRows || '<div class="adm-dim">No songs match</div>'}${songs.length > 200 ? `<div class="adm-dim">… ${songs.length - 200} more — search to narrow</div>` : ''}` : ''}</div>
+    ${adminTotHtml()}`;
 }
 // 🔍 Review all sheets: a dry run over songs.json (the safe fixes and the flags, per song), then
 // Fix all writes songs.json once (confirm). Scroll speed guesses are for the open band's songs on
@@ -3896,10 +3903,244 @@ function adminApplySpeeds() {
 }
 function adminSearch(v) {
   adminQ = v; renderAdminTab();
-  const el = document.querySelector('#admin-root .adm-sec:last-child input.fi');
+  const el = document.getElementById('adm-cat-q');
   if (el) { el.focus(); el.setSelectionRange(v.length, v.length); }
 }
 function adminToggle(id) { adminOpen.has(id) ? adminOpen.delete(id) : adminOpen.add(id); renderAdminTab(); }
+// ── Admin: ❤ Likes & 🙋 Requests entries (Andrea, 2026-12-06: "I need to be able to edit / remove
+// entry likes and requests … a full list I can edit"). Everything the Songs tab's ❤/🙋 totals are
+// made of, for the open band, grouped by song: requests and likes in Firebase now, stamped items
+// (state/stamp), kept round counts (state/tally), past gigs' counts (pastLikes/<gig>/_night, _req,
+// and phones' hearts) and the Clear totals correction (state/tally/base). Counts are edited with a
+// prompt, a request's name/message/song can be changed, and every 🗑 asks first. Each write is one
+// PATCH of the gig node, then everything is read again.
+const ADMIN_SECS_KEY = 'rep_admin_secs';
+function adminSecOpen(id) { try { return !!(JSON.parse(localStorage.getItem(ADMIN_SECS_KEY) || '{}') || {})[id]; } catch { return false; } }
+function adminSecToggle(id) {
+  let st = {}; try { st = JSON.parse(localStorage.getItem(ADMIN_SECS_KEY) || '{}') || {}; } catch {}
+  st[id] = !st[id];
+  try { localStorage.setItem(ADMIN_SECS_KEY, JSON.stringify(st)); } catch {}
+  if (id === 'tot' && st[id] && !adminTot && !adminTotBusy) adminTotLoad();
+  renderAdminTab();
+}
+function adminSecHead(id, title) {
+  const open = adminSecOpen(id);
+  return `<button class="btn btn-secondary btn-sm btn-icon" onclick="adminSecToggle(${jsq(id)})" title="${open ? 'Collapse' : 'Expand'}">${open ? '▾' : '▸'}</button>${title}`;
+}
+let adminTot = null, adminTotErr = '', adminTotBusy = false, adminTotQ = '', adminTotKind = 'all';
+const adminTotOpenSongs = new Set();
+async function adminTotLoad() {
+  if (!liveSignedIn()) { adminTotErr = 'Sign in to Firebase (Live tab) to see the likes and requests'; renderAdminTab(); return; }
+  adminTotBusy = true; renderAdminTab();
+  try {
+    const st = await liveStateEnsure(true);
+    const [reqs, likes, past, pastLikes] = await Promise.all(['requests', 'likes', 'past', 'pastLikes'].map(n => fbReq('GET', n)));
+    adminTot = { state: st || {}, reqs: fbObj(reqs), likes: fbObj(likes), past: fbObj(past), pastLikes: fbObj(pastLikes) };
+    // The Songs tab's totals read the same globals: keep them in step.
+    liveLikes = adminTot.likes; livePg = adminTot.past; livePgLikes = adminTot.pastLikes; livePgAt = Date.now();
+    adminTotErr = '';
+  } catch (e) { adminTotErr = /permission/i.test(e.message) ? 'Firebase: permission denied (admin or lead sign-in needed)' : 'Firebase: ' + e.message; }
+  adminTotBusy = false; renderAdminTab();
+  if (songsShowLikes) renderSongs();
+}
+function adminTotWhen(t) {
+  const d = new Date(+t); if (!+t || isNaN(d)) return '?';
+  return d.toLocaleString(appLang === 'it' ? 'it-IT' : 'en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+}
+// Every entry, as rows: { kind: 'likes'|'reqs'|'text', key (song key), src, label, n, when, path,
+// edit: 'count'|'req'|null, move (request → other song), del: {path: null, …}, note }. Pure apart
+// from the round helpers (liveReqLoaded/liveLikeLoaded read the current request round).
+function adminTotEntries(d) {
+  const st = d.state || {}, out = [], stamp = st.stamp || {}, tally = st.tally || {};
+  const curRound = { likes: String(+st.likeRound || 0), reqs: String(+st.reqRound || 0) };
+  const rf = { likes: 'likesRound', reqs: 'reqRound' };
+  const carriedBy = (kind, r) => { const g = Object.entries(d.past || {}).find(([, g]) => g && String(g[rf[kind]]) === String(r)); return g ? (g[1].name || g[0]) : null; };
+  const rnum = rk => rk[0] === 'r' ? rk.slice(1) : rk;
+  const roundLabel = (kind, rk) => {
+    const r = rnum(rk);
+    if (r === 'backup') return 'Restored from backup';
+    const starts = [...new Set([...Object.keys(fbObj(tally[kind])), ...Object.keys(fbObj(stamp[kind]))].map(x => +rnum(x)).filter(n => n > 0).concat(+curRound[kind] || 0))].sort((a, b) => a - b);
+    const end = starts.find(x => x > +r);
+    if (r === curRound[kind]) return 'This round (since ' + adminTotWhen(r) + ')';
+    return +r ? `${adminTotWhen(r)} → ${end ? adminTotWhen(end) : 'now'}` : `Until ${end ? adminTotWhen(end) : 'now'}`;
+  };
+  const roundNote = (kind, rk) => { const g = carriedBy(kind, rnum(rk)); return g ? `not counted: gig "${g}" carries this round` : ''; };
+  // Requests in Firebase now (with the rounds they're stamped in).
+  const reqStamps = {};   // request id -> [round key]
+  Object.entries(fbObj(stamp.reqs)).forEach(([rk, ids]) => Object.keys(fbObj(ids)).forEach(id => { (reqStamps[id] = reqStamps[id] || []).push(rk); }));
+  Object.entries(d.reqs || {}).forEach(([id, r]) => {
+    if (!r || typeof r !== 'object' || !(r.songId || r.text)) return;
+    const stamped = reqStamps[id] || [], del = { [`requests/${id}`]: null };
+    stamped.forEach(rk => { del[`state/stamp/reqs/${rk}/${id}`] = null; });
+    const who = (r.name || 'no name') + (r.msg ? ' — "' + r.msg + '"' : '') + (r.status ? ' · ' + r.status : '');
+    if (!r.songId) { out.push({ kind: 'text', key: '_text', src: 'now', id, label: `💬 "${r.text}" · ${who}`, n: 1, when: +r.at || 0, edit: 'req', del, note: 'not in the totals' }); return; }
+    const note = liveReqLoaded(r) ? 'loaded from a snapshot: never counted' : stamped.length ? 'stamped: counted' + (stamped.some(rk => roundNote('reqs', rk)) ? ' (round carried by a past gig)' : '') : 'counted once stamped (⬆ Push)';
+    out.push({ kind: 'reqs', key: fbKey(r.songId), src: 'now', id, label: `Now · ${adminTotWhen(r.at)} · ${who}`, n: 1, when: +r.at || 0, edit: 'req', move: true, stamped, del, note });
+  });
+  // Stamped requests no longer in Firebase.
+  Object.entries(fbObj(stamp.reqs)).forEach(([rk, ids]) => Object.entries(fbObj(ids)).forEach(([id, k]) => {
+    if (typeof k !== 'string' || (d.reqs || {})[id]) return;
+    out.push({ kind: 'reqs', key: k, src: 'stamp', id, rk, label: `Stamped request · ${roundLabel('reqs', rk)}`, n: 1, when: +rnum(rk) || 0, path: `state/stamp/reqs/${rk}/${id}`, move: true, del: { [`state/stamp/reqs/${rk}/${id}`]: null }, note: roundNote('reqs', rk) });
+  }));
+  // Likes in Firebase now (one per phone) and stamped likes no longer there.
+  Object.entries(d.likes || {}).forEach(([k, phones]) => Object.keys(fbObj(phones)).forEach(ph => {
+    const del = { [`likes/${k}/${ph}`]: null }, stamped = [];
+    Object.entries(fbObj(stamp.likes)).forEach(([rk, m]) => { if (fbObj(fbObj(m)[k])[ph]) { stamped.push(rk); del[`state/stamp/likes/${rk}/${k}/${ph}`] = null; } });
+    const seen = d.visits?.[ph]?.last;
+    out.push({ kind: 'likes', key: k, src: 'now', id: ph, label: 'Now · ' + (liveLikeLoaded(ph) ? 'loaded from a snapshot' : seen ? 'a phone last on the page ' + adminTotWhen(seen) : 'a phone'), n: 1, when: +seen || 0, del,
+      note: liveLikeLoaded(ph) ? 'never counted' : stamped.length ? 'stamped: counted' : 'counted once stamped (⬆ Push)' });
+  }));
+  Object.entries(fbObj(stamp.likes)).forEach(([rk, m]) => Object.entries(fbObj(m)).forEach(([k, phones]) => Object.keys(fbObj(phones)).forEach(ph => {
+    if (fbObj(fbObj(d.likes)[k])[ph]) return;
+    out.push({ kind: 'likes', key: k, src: 'stamp', id: ph, rk, label: `Stamped like · ${roundLabel('likes', rk)}`, n: 1, when: +rnum(rk) || 0, del: { [`state/stamp/likes/${rk}/${k}/${ph}`]: null }, note: roundNote('likes', rk) });
+  })));
+  // Kept round counts (Clear requests / Reset likes before stamps, ↺ Backup).
+  ['likes', 'reqs'].forEach(kind => Object.entries(fbObj(tally[kind])).forEach(([rk, m]) => Object.entries(fbObj(m)).forEach(([k, n]) => {
+    if (!(+n > 0)) return;
+    const ns = kind === 'likes' ? Object.keys(fbObj(fbObj(fbObj(stamp.likes)[rk])[k])).length : Object.values(fbObj(fbObj(stamp.reqs)[rk])).filter(v => v === k).length;
+    const p = `state/tally/${kind}/${rk}/${k}`;
+    out.push({ kind, key: k, src: 'tally', rk, label: `Count · ${roundLabel(kind, rk)}`, n: +n, when: +rnum(rk) || 0, path: p, edit: 'count', del: { [p]: null },
+      note: roundNote(kind, rk) || (ns > +n ? `the ${ns} stamped items count instead` : ns ? `${ns} also stamped: the larger counts` : '') });
+  })));
+  // Past gigs: the night's counts (_night, _req) and phones' hearts left on the past gig.
+  Object.entries(d.pastLikes || {}).forEach(([gid, L]) => {
+    L = fbObj(L); const g = d.past?.[gid], gname = `Gig "${g?.name || gid}", ${adminTotWhen(g?.at)}`;
+    Object.entries(fbObj(L._night)).forEach(([k, n]) => { if (+n > 0) out.push({ kind: 'likes', key: k, src: 'gig', label: `${gname} · night count`, n: +n, when: +g?.at || 0, path: `pastLikes/${gid}/_night/${k}`, edit: 'count', del: { [`pastLikes/${gid}/_night/${k}`]: null }, note: g ? '' : 'gig deleted: not counted' }); });
+    Object.entries(fbObj(L._req)).forEach(([k, n]) => { if (+n > 0) out.push({ kind: 'reqs', key: k, src: 'gig', label: `${gname} · requests`, n: +n, when: +g?.at || 0, path: `pastLikes/${gid}/_req/${k}`, edit: 'count', del: { [`pastLikes/${gid}/_req/${k}`]: null }, note: g ? '' : 'gig deleted: not counted' }); });
+    Object.entries(L).forEach(([k, phones]) => { if (k[0] === '_') return; Object.keys(fbObj(phones)).forEach(ph => out.push({ kind: 'likes', key: k, src: 'gig', id: ph, label: `${gname} · a phone`, n: 1, when: +g?.at || 0, del: { [`pastLikes/${gid}/${k}/${ph}`]: null }, note: g ? '' : 'gig deleted: not counted' })); });
+  });
+  // Clear totals / halving corrections, subtracted.
+  ['likes', 'reqs'].forEach(kind => Object.entries(fbObj(tally.base?.[kind])).forEach(([k, n]) => {
+    if (!(+n > 0)) return;
+    const p = `state/tally/base/${kind}/${k}`;
+    out.push({ kind, key: k, src: 'base', label: 'Correction (subtracted)', n: -n, when: 0, path: p, edit: 'count', del: { [p]: null }, note: '' });
+  }));
+  return out;
+}
+function adminTotRows() {
+  if (!adminTot) return [];
+  return adminTotEntries({ ...adminTot, visits: { ...(liveVisits || {}), ...(liveLiveVisits || {}) } });
+}
+function adminTotHtml() {
+  const head = `<div class="adm-sec-h">${adminSecHead('tot', '❤ Likes &amp; 🙋 Requests')} <span class="adm-dim">${esc(adminBandName(PROFILE))}</span>
+    ${adminSecOpen('tot') ? `<button class="btn btn-secondary btn-sm btn-icon" onclick="adminTotLoad()" title="Reload">↻</button>` : ''}</div>`;
+  if (!adminSecOpen('tot')) return `<div class="adm-sec">${head}</div>`;
+  if (!adminTot && !adminTotBusy && !adminTotErr) setTimeout(adminTotLoad, 0);   // open since an earlier visit
+  if (!adminTot) return `<div class="adm-sec">${head}<div class="adm-dim">${adminTotBusy || !adminTotErr ? 'Loading…' : esc(adminTotErr)}</div></div>`;
+  const rows = adminTotRows();
+  const idOf = {}; db.songs.forEach(s => { idOf[fbKey(s.id)] = s; });
+  const lt = songLikeTotals(), rt = songReqTotals(), q = adminTotQ.trim().toLowerCase();
+  const groups = {};
+  rows.forEach((e, i) => {
+    if (adminTotKind === 'likes' && e.kind !== 'likes') return;
+    if (adminTotKind === 'reqs' && e.kind === 'likes') return;
+    e.i = i; (groups[e.key] = groups[e.key] || []).push(e);
+  });
+  const titleOf = k => k === '_text' ? '💬 Messages and other requests' : idOf[k]?.title || `(not a song of this band: ${k})`;
+  const list = Object.entries(groups).filter(([k]) => !q || titleOf(k).toLowerCase().includes(q) || (idOf[k]?.tags || '').toLowerCase().includes(q))
+    .sort((a, b) => (a[0] === '_text') - (b[0] === '_text') || titleOf(a[0]).localeCompare(titleOf(b[0])));
+  const songOpts = sel => db.songs.filter(s => !s.tmp).slice().sort((a, b) => (a.title || '').localeCompare(b.title || ''))
+    .map(s => `<option value="${esc(s.id)}" ${s.id === sel ? 'selected' : ''}>${esc(s.title)}</option>`).join('');
+  const entry = e => {
+    const sid = idOf[e.key]?.id;
+    return `<div class="adm-tot-e"><span class="adm-tot-l">${e.kind === 'likes' ? '<span>❤</span> ' : e.kind === 'reqs' ? '<span>🙋</span> ' : ''}<span>${esc(e.label)}</span>${e.note ? `<small>${esc(e.note)}</small>` : ''}</span>
+      ${e.n !== 1 || e.edit === 'count' ? `<b class="adm-tot-n">${e.n}</b>` : ''}
+      ${e.edit === 'count' ? `<button class="btn btn-secondary btn-sm" onclick="adminTotEdit(${e.i})">✎ Count</button>` : ''}
+      ${e.edit === 'req' ? `<button class="btn btn-secondary btn-sm" onclick="adminTotEditReq(${e.i})">✎ Edit</button>` : ''}
+      ${e.move ? `<select class="profile-select adm-tot-move" onchange="adminTotMove(${e.i}, this.value)" title="Move to another song">${sid ? '' : '<option value="">?</option>'}${songOpts(sid)}</select>` : ''}
+      <button class="btn btn-secondary btn-sm btn-icon" onclick="adminTotDel(${e.i})" title="Remove">🗑</button></div>`;
+  };
+  const html = list.map(([k, es]) => {
+    const open = adminTotOpenSongs.has(k), s = idOf[k];
+    const nl = es.filter(e => e.kind === 'likes').length, nr = es.length - nl;
+    es.sort((a, b) => b.when - a.when);
+    return `<div class="adm-song">
+      <button class="btn btn-secondary btn-sm btn-icon" onclick="adminTotToggleSong(${jsq(k)})">${open ? '▾' : '▸'}</button>
+      <span class="adm-song-t">${esc(k === '_text' ? tr(titleOf(k)) : titleOf(k))}</span>
+      <span class="adm-dim">${s ? `<span>Totals: ❤ ${lt[s.id] || 0} · 🙋 ${rt[s.id] || 0}</span> · ` : ''}<span>${nl + nr === 1 ? '1 entry' : `${nl + nr} entries`}</span></span>
+      ${open ? `<div class="adm-tot-list">${es.map(entry).join('')}</div>` : ''}</div>`;
+  }).join('');
+  return `<div class="adm-sec">${head}
+    <div class="adm-member"><input class="fi" id="adm-tot-q" placeholder="Search title or artist" value="${esc(adminTotQ)}" oninput="adminTotSearch(this.value)" style="max-width:280px">
+      <select class="profile-select" onchange="adminTotKind=this.value;renderAdminTab()">
+        <option value="all" ${adminTotKind === 'all' ? 'selected' : ''}>❤ and 🙋</option>
+        <option value="likes" ${adminTotKind === 'likes' ? 'selected' : ''}>❤ Likes only</option>
+        <option value="reqs" ${adminTotKind === 'reqs' ? 'selected' : ''}>🙋 Requests only</option></select></div>
+    <div class="adm-dim">Every entry behind the Songs tab's ❤/🙋 totals. Tap ▸ on a song to see, edit or remove its entries.</div>
+    ${html || '<div class="adm-dim">No entries</div>'}</div>`;
+}
+function adminTotToggleSong(k) { adminTotOpenSongs.has(k) ? adminTotOpenSongs.delete(k) : adminTotOpenSongs.add(k); renderAdminTab(); }
+function adminTotSearch(v) {
+  adminTotQ = v; renderAdminTab();
+  const el = document.getElementById('adm-tot-q');
+  if (el) { el.focus(); el.setSelectionRange(v.length, v.length); }
+}
+async function adminTotWrite(upd, done) {
+  try { await fbReq('PATCH', '', upd); }
+  catch (e) { toast('Failed: ' + (/permission/i.test(e.message) ? 'permission denied' : e.message), 4500); await adminTotLoad(); return false; }
+  // Keep the live request list in step (the stream does too, when connected).
+  let reqsChanged = false;
+  Object.entries(upd).forEach(([p, v]) => {
+    const m = /^requests\/([^/]+)(?:\/(\w+))?$/.exec(p); if (!m || !liveReqs[m[1]]) return;
+    if (!m[2]) { if (v === null) { delete liveReqs[m[1]]; reqsChanged = true; } }
+    else { if (v === null) delete liveReqs[m[1]][m[2]]; else liveReqs[m[1]][m[2]] = v; reqsChanged = true; }
+  });
+  if (reqsChanged) liveOnReqsChanged();
+  if (done) toast(done);
+  await adminTotLoad();
+  renderLiveLikes(); renderLiveLists();
+  return true;
+}
+function adminTotSongTitle(e) { return e.key === '_text' ? '' : (db.songs.find(s => fbKey(s.id) === e.key)?.title || e.key); }
+async function adminTotEdit(i) {
+  const e = adminTotRows()[i]; if (!e || e.edit !== 'count') return;
+  const cur = Math.abs(e.n), base = e.src === 'base';
+  const v = prompt(`${e.kind === 'likes' ? '❤' : '🙋'} "${adminTotSongTitle(e)}"\n${tr(e.label)}\n\n${tr(base ? `Correction to subtract (now ${cur}):` : `Count (now ${cur}):`)}`, String(cur));
+  if (v === null || v.trim() === '') return;
+  const n = Number(v.trim());
+  if (!Number.isInteger(n) || n < 0) { toast('Type a whole number, 0 or more'); return; }
+  if (n === cur) return;
+  if (n === 0) { if (!confirm(`${tr('Remove this entry?')}\n\n"${adminTotSongTitle(e)}"\n${tr(e.label)}\n\n${tr('This can\'t be undone.')}`)) return; await adminTotWrite(e.del, 'Removed'); return; }
+  await adminTotWrite({ [e.path]: n }, 'Count changed');
+}
+async function adminTotEditReq(i) {
+  const e = adminTotRows()[i]; if (!e || e.edit !== 'req') return;
+  const r = adminTot.reqs[e.id]; if (!r) return;
+  const upd = {}, p = `requests/${e.id}`;
+  if (!r.songId) {
+    const t = prompt(tr('Text (up to 200 characters):'), r.text || ''); if (t === null) return;
+    if (!t.trim()) { toast('The text can\'t be empty: use 🗑 to remove it'); return; }
+    if (t.trim().slice(0, 200) !== r.text) upd[p + '/text'] = t.trim().slice(0, 200);
+  }
+  const name = prompt(tr('Name (empty = no name):'), r.name || ''); if (name === null) return;
+  const nn = name.trim().slice(0, 40);
+  if (nn !== (r.name || '')) upd[p + '/name'] = nn || null;
+  const msg = prompt(tr('Message (empty = none):'), r.msg || ''); if (msg === null) return;
+  const nm = msg.trim().slice(0, 200);
+  if (nm !== (r.msg || '')) upd[p + '/msg'] = nm || null;
+  if (!Object.keys(upd).length) return;
+  await adminTotWrite(upd, 'Request changed');
+}
+async function adminTotMove(i, songId) {
+  const e = adminTotRows()[i]; if (!e || !e.move || !songId) return;
+  const k = fbKey(songId); if (k === e.key) return;
+  const upd = {};
+  if (e.src === 'now') {
+    upd[`requests/${e.id}/songId`] = songId;
+    (e.stamped || []).forEach(rk => { upd[`state/stamp/reqs/${rk}/${e.id}`] = k; });
+  } else upd[e.path] = k;
+  await adminTotWrite(upd, 'Moved to "' + (db.songs.find(s => s.id === songId)?.title || songId) + '"');
+}
+async function adminTotDel(i) {
+  const e = adminTotRows()[i]; if (!e) return;
+  const t = adminTotSongTitle(e);
+  const extra = (e.src === 'now' && e.kind !== 'text' ? '\n\n' + tr(e.kind === 'likes' ? 'The heart goes from the likes in Firebase too.' : 'The request goes from the Gigs tab\'s list too.') : '')
+    + (e.src === 'now' && e.kind === 'text' ? '\n\n' + tr('The request goes from the Gigs tab\'s list too.') : '')
+    + (e.src === 'now' && Object.keys(e.del).length > 1 ? ' ' + tr('Its stamp in the totals goes as well.') : '');
+  const q = e.kind === 'likes' ? 'Remove this ❤ like?' : e.kind === 'reqs' ? 'Remove this 🙋 request?' : 'Remove this message?';
+  if (!confirm(`${tr(q)}\n\n${t ? `"${t}"\n` : ''}${tr(e.label)}${e.n !== 1 ? ' · ' + e.n : ''}${extra}\n\n${tr('This can\'t be undone.')}`)) return;
+  await adminTotWrite(e.del, 'Removed');
+}
 async function adminCreateBand() {
   const name = (prompt('New band name:') || '').trim(); if (!name) return;
   let id = slugifyProfile(name);
@@ -8274,7 +8515,64 @@ const I18N_IT = /*I18N-DICT-START*/{
 ") let leads run the gig and mates read it; you paste them in the console when they change.": ") fanno gestire la serata ai leader e la fanno leggere ai membri; le incolli nella console quando cambiano.",
 "in the Songs toolbar (for the admin: the first section of the Admin tab, with the count on the tab button). Each change shows proposed vs now; where the band changed it meanwhile you pick (chords can": "nella barra delle Canzoni (per l'admin: la prima sezione della scheda Admin, con il conteggio sul pulsante). Ogni modifica mostra proposta e attuale; dove la band l'ha cambiata nel frattempo scegli tu (gli accordi possono fare",
 "leads": "leader",
-"mates": "membri"
+"mates": "membri",
+"❤ Likes & 🙋 Requests": "❤ Like e 🙋 Richieste",
+"❤ and 🙋": "❤ e 🙋",
+"❤ Likes only": "Solo ❤ like",
+"🙋 Requests only": "Solo 🙋 richieste",
+"Every entry behind the Songs tab's ❤/🙋 totals. Tap ▸ on a song to see, edit or remove its entries.": "Tutte le voci che fanno i totali ❤/🙋 della scheda Canzoni. Tocca ▸ su una canzone per vederle, modificarle o toglierle.",
+"No entries": "Nessuna voce",
+"Totals: ❤ {} · 🙋 {}": "Totali: ❤ {} · 🙋 {}",
+"1 entry": "1 voce",
+"{} entries": "{} voci",
+"💬 Messages and other requests": "💬 Messaggi e altre richieste",
+"(not a song of this band: {})": "(non è una canzone di questa band: {})",
+"Sign in to Firebase (Live tab) to see the likes and requests": "Accedi a Firebase (scheda Live) per vedere like e richieste",
+"Firebase: permission denied (admin or lead sign-in needed)": "Firebase: permesso negato (serve l'accesso di un admin o di un leader)",
+"Now · {}": "Ora · {}",
+"Stamped request · {}": "Richiesta registrata · {}",
+"Stamped like · {}": "Like registrato · {}",
+"Count · {}": "Conteggio · {}",
+"This round (since {})": "Questo giro (dal {})",
+"Until {}": "Fino al {}",
+"Gig \"{}\", {} · night count": "Serata \"{}\", {} · conteggio della serata",
+"Gig \"{}\", {} · requests": "Serata \"{}\", {} · richieste",
+"Gig \"{}\", {} · a phone": "Serata \"{}\", {} · un telefono",
+"a phone": "un telefono",
+"Correction (subtracted)": "Correzione (sottratta)",
+"stamped: counted": "registrato: nei totali",
+"stamped: counted (round carried by a past gig)": "registrato: nei totali (giro già in una serata passata)",
+"counted once stamped (⬆ Push)": "nei totali quando registrato (⬆ Push)",
+"loaded from a snapshot: never counted": "caricato da uno snapshot: mai contato",
+"never counted": "mai contato",
+"not in the totals": "non nei totali",
+"not counted: gig \"{}\" carries this round": "non contato: la serata \"{}\" ha già questo giro",
+"the {} stamped items count instead": "contano invece le {} voci registrate",
+"{} also stamped: the larger counts": "{} anche registrate: conta il numero più alto",
+"gig deleted: not counted": "serata eliminata: non contata",
+"✎ Count": "✎ Conteggio",
+"Move to another song": "Sposta su un'altra canzone",
+"Remove": "Togli",
+"Count (now {}):": "Conteggio (ora {}):",
+"Correction to subtract (now {}):": "Correzione da sottrarre (ora {}):",
+"Type a whole number, 0 or more": "Scrivi un numero intero, 0 o più",
+"Remove this entry?": "Togliere questa voce?",
+"Remove this ❤ like?": "Togliere questo ❤ like?",
+"Remove this 🙋 request?": "Togliere questa 🙋 richiesta?",
+"Remove this message?": "Togliere questo messaggio?",
+"The heart goes from the likes in Firebase too.": "Il cuore viene tolto anche dai like in Firebase.",
+"The request goes from the Gigs tab's list too.": "La richiesta viene tolta anche dall'elenco della scheda Serate.",
+"Its stamp in the totals goes as well.": "Anche la sua registrazione nei totali viene tolta.",
+"This can't be undone.": "Non si può annullare.",
+"Text (up to 200 characters):": "Testo (fino a 200 caratteri):",
+"Name (empty = no name):": "Nome (vuoto = nessun nome):",
+"Message (empty = none):": "Messaggio (vuoto = nessuno):",
+"The text can't be empty: use 🗑 to remove it": "Il testo non può essere vuoto: usa 🗑 per toglierlo",
+"Count changed": "Conteggio cambiato",
+"Request changed": "Richiesta cambiata",
+"Moved to \"{}\"": "Spostata su \"{}\"",
+"Removed": "Tolto",
+"Failed: {}": "Non riuscito: {}",
 }/*I18N-DICT-END*/;
 const I18N_EXACT = new Map(), I18N_PAT = [];
 (function i18nInit() {
@@ -8962,7 +9260,7 @@ async function doPull(cfg) {
 // ─────────────────────────────────────────
 // App build stamp (Italian time), shown at the bottom of the header ⋯ menu so a reload can be
 // checked against the latest deploy. Bump it in every commit that changes the app.
-const APP_BUILD = '2026-12-06 16:35';
+const APP_BUILD = '2026-12-06 16:45';
 document.getElementById('app-build').textContent = 'Build ' + APP_BUILD;
 
 const UG_TYPES = ['ukulele-chords','bass-tabs','drum-tabs','power-tab','chords','tabs','tab','official','pro'];
