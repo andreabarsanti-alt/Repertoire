@@ -2396,6 +2396,7 @@ function songTotalsWhy(id, kind) {
     const n = kind === 'likes' ? livePgLikeCount(L, k) : +(L._req?.[k]) || 0;
     if (n > 0) lines.push(`Past gig "${g?.name || gid}" (${g?.at ? when(g.at) : gid}): ${n}`);
   });
+  const fixable = [];
   const st = liveState || {}, skip = r => Object.values(livePg || {}).some(g => g && String(g[rf]) === String(r));
   const rounds = new Set([...Object.keys(fbObj(st.tally?.[kind])), ...Object.keys(fbObj(st.stamp?.[kind]))]);
   [...rounds].sort().forEach(rk => {
@@ -2405,12 +2406,35 @@ function songTotalsWhy(id, kind) {
     const stamped = kind === 'likes' ? Object.keys(fbObj(sm[k])).length : Object.values(sm).filter(v => v === k).length;
     if (!kept && !stamped) return;
     const lbl = r === 'backup' ? 'Restored from backup' : `Round from ${when(r)}`;
+    if (kept && !stamped && !skip(r)) fixable.push({ rk, kept, lbl });
     lines.push(`${lbl}: ${Math.max(kept, stamped)}` + (kept && stamped ? ` (kept ${kept}, stamped ${stamped})` : stamped ? ' (stamped)' : ' (kept)') + (skip(r) ? ' — not counted, a past gig carries it' : ''));
   });
   const base = +fbObj(st.tally?.base?.[kind])[k] || 0;
   if (base) lines.push(`Minus Clear totals: −${base}`);
   const tot = (kind === 'likes' ? songLikeTotals() : songReqTotals())[id] || 0;
   alert(`${kind === 'likes' ? '❤ Likes' : '🙋 Requests'} for "${s.title}": ${tot}\n\n` + (lines.join('\n') || 'Nothing found'));
+  if (fixable.length && liveSignedIn() && liveCanRun() === true) songTotalsFix(s, kind, fixable);
+}
+// Correct a kept round's count for one song (Andrea, 2026-12-06: Clear requests on older builds kept
+// the copies 🙋 Load requests had added). Only kept rounds with no stamps; asks per round, then
+// confirms the list and writes state/tally/<kind>/<round>/<song key> (0 removes it) in one PATCH.
+async function songTotalsFix(s, kind, fixable) {
+  if (!confirm('Correct one of these numbers?')) return;
+  const k = fbKey(s.id), upd = {}, said = [];
+  for (const f of fixable) {
+    const a = prompt(`${f.lbl}: ${f.kept}. Type the right number (leave empty to keep ${f.kept}):`, '');
+    if (a === null) return;
+    if (a.trim() === '') continue;
+    const n = Math.floor(+a);
+    if (!(n >= 0) || String(n) !== a.trim()) { toast('Not a number: ' + a, 3000); return; }
+    if (n === f.kept) continue;
+    upd[`state/tally/${kind}/${f.rk}/${k}`] = n || null;
+    said.push(`${f.lbl}: ${f.kept} → ${n}`);
+  }
+  if (!said.length) return;
+  if (!confirm(`Change "${s.title}"?\n\n` + said.join('\n'))) return;
+  try { await fbReq('PATCH', '', upd); } catch (e) { toast('Not changed: ' + liveStateErrMsg(e), 4500); return; }
+  await liveStateRefresh(); renderSongs(); toast('Total corrected');
 }
 // ── Kept totals (Andrea, 2026-11-29; moved to Firebase in Phase 2 step 7, review R#3/R#9): Reset
 // likes / Clear requests would otherwise lose the counts of a night never uploaded as a past gig.
@@ -7223,6 +7247,8 @@ const I18N_IT = /*I18N-DICT-START*/{
 "Stamped into the totals: {}": "Aggiunti ai totali: {}",
 "Totals already stamped": "Totali già aggiornati",
 "Where this number comes from": "Da dove viene questo numero",
+"Correct one of these numbers?": "Correggere uno di questi numeri?",
+"Total corrected": "Totale corretto",
 "Totals not stamped:": "Totali non aggiornati:",
 "🖍 Highlight": "🖍 Evidenzia",
 "Highlight lyrics (yours only, saved in your own file)": "Evidenzia il testo (solo per te, salvato nel tuo file)",
@@ -8842,7 +8868,7 @@ async function doPull(cfg) {
 // ─────────────────────────────────────────
 // App build stamp (Italian time), shown at the bottom of the header ⋯ menu so a reload can be
 // checked against the latest deploy. Bump it in every commit that changes the app.
-const APP_BUILD = '2026-12-06 13:35';
+const APP_BUILD = '2026-12-06 13:50';
 document.getElementById('app-build').textContent = 'Build ' + APP_BUILD;
 
 const UG_TYPES = ['ukulele-chords','bass-tabs','drum-tabs','power-tab','chords','tabs','tab','official','pro'];
