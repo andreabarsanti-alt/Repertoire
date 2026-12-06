@@ -349,5 +349,14 @@ const TESTS = {
     eq(Math.round(app.crdSpeedCalib(songs)), 6, 'learned seconds per line');
     eq(app.crdSpeedCalib(songs.slice(0, 3)), 4, 'default until 5 songs');
   },
+  'totals stamp: each item once, snapshot-loaded ones left out'(app, eq) {
+    if (!app.liveStampPaths) return;   // older build under test
+    app.db = { songs: [{ id: 'a' }, { id: 'b' }], setlists: [] };
+    const reqs = { r1: { songId: 'a', at: 5 }, r2: { songId: 'a', at: 6, locNote: '📍 In the audience' }, r3: { text: 'hi' }, r4: { songId: 'gone' } };
+    const likes = { a: { phone1234567890ab: true, snp202612012130_000: true }, b: { phone1234567890ab: true } };
+    const u = app.liveStampPaths(reqs, likes, 7, 9);
+    eq(Object.keys(u).sort(), ['state/stamp/likes/r9/a/phone1234567890ab', 'state/stamp/likes/r9/b/phone1234567890ab', 'state/stamp/reqs/r7/r1'], 'only real items');
+    eq(app.liveStampPaths(reqs, likes, 7, 9), u, 'same keys again: stamping twice adds nothing');
+  },
 };
 if (typeof module !== 'undefined') module.exports = { TESTS };

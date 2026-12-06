@@ -2359,8 +2359,8 @@ function songsLikesEnsure(ask) {
 }
 let songsLikesBusy = false;
 // song id -> total likes: every past gig (phones + its `_night` counts, livePgLikeCount) plus the
-// current likes — unless an upload already carried this like round onto a past gig (`likesRound`),
-// or (older uploads) tonight's past gig holds a `_night` copy.
+// kept/stamped rounds (songTallyApply). The current likes are not added live any more (Andrea,
+// 2026-12-06: loading a snapshot's likes back doubled them): they join the totals when stamped.
 function songLikeTotals() {
   const byKey = {};
   const add = (k, n) => { if (n > 0) byKey[k] = (byKey[k] || 0) + n; };
@@ -2369,24 +2369,19 @@ function songLikeTotals() {
     const keys = new Set([...Object.keys(likes).filter(k => k[0] !== '_'), ...Object.keys(likes._night || {})]);
     keys.forEach(k => add(k, livePgLikeCount(likes, k)));
   });
-  const gig = getLiveGig(), d = gig.when ? new Date(gig.when) : new Date();
-  const tonight = livePgYmd(isNaN(d) ? new Date() : d), round = liveLikeRound();
-  const carried = Object.values(livePg || {}).some(g => g && g.likesRound === round) || (!livePg?.[tonight]?.likesRound && livePgLikes?.[tonight]?._night);
-  if (!carried) Object.entries(liveLikes || {}).forEach(([k, v]) => add(k, v && typeof v === 'object' ? Object.keys(v).length : 0));
+  // Tonight's likes count only once stamped (⬆ Push, Reset likes): see liveStamp.
   const out = {};
   db.songs.forEach(s => { const n = byKey[fbKey(s.id)]; if (n) out[s.id] = n; });
   return songTallyApply(out, 'likes', 'likesRound');
 }
 // song id -> times requested: every past gig's carried requests (pastLikes/<id>/_req) plus the
-// current requests — unless an upload already carried this request round (`reqRound`).
+// kept/stamped rounds (songTallyApply); the current requests join once stamped.
 function songReqTotals() {
   const byKey = {};
   Object.keys(livePg || {}).forEach(id => Object.entries(livePgLikes?.[id]?._req || {}).forEach(([k, n]) => { if (+n > 0) byKey[k] = (byKey[k] || 0) + +n; }));
   const out = {};
   db.songs.forEach(s => { const n = byKey[fbKey(s.id)]; if (n) out[s.id] = n; });
-  const round = liveReqRound();
-  if (!Object.values(livePg || {}).some(g => g && g.reqRound === round))
-    Object.entries(liveReqCounts()).forEach(([id, n]) => { out[id] = (out[id] || 0) + n; });
+  // Tonight's requests count only once stamped (⬆ Push, Clear requests): see liveStamp.
   return songTallyApply(out, 'reqs', 'reqRound');
 }
 // ── Kept totals (Andrea, 2026-11-29; moved to Firebase in Phase 2 step 7, review R#3/R#9): Reset
@@ -8677,6 +8672,7 @@ async function doPush(cfg) {
     toast(msg.join(' ') || 'Nothing to push: the repo already matches', msg.length > 1 ? 5500 : 2600);
     if (lead && liveCanRun() === true) {
       await liveArchiveFlush();        // any live snapshot still waiting on this iPad (dev copy: on data-next)
+      await liveStamp(true);           // tonight's likes/requests join the Songs tab totals (idempotent)
       fbBackupPush(cfg);               // Firebase backup (signed in only; silent otherwise)
     }
   } catch (err) {
@@ -8807,7 +8803,7 @@ async function doPull(cfg) {
 // ─────────────────────────────────────────
 // App build stamp (Italian time), shown at the bottom of the header ⋯ menu so a reload can be
 // checked against the latest deploy. Bump it in every commit that changes the app.
-const APP_BUILD = '2026-12-06 12:40';
+const APP_BUILD = '2026-12-06 13:00';
 document.getElementById('app-build').textContent = 'Build ' + APP_BUILD;
 
 const UG_TYPES = ['ukulele-chords','bass-tabs','drum-tabs','power-tab','chords','tabs','tab','official','pro'];
@@ -9056,6 +9052,58 @@ function liveReqCounts() {
   liveReqList().forEach(r => { if (r.songId && db.songs.some(s => s.id === r.songId)) out[r.songId] = (out[r.songId] || 0) + 1; });
   return out;
 }
+// Requests and likes put back from a 📸 snapshot (🙋 Load requests / ❤ Load likes) were already
+// counted on the night they came from, so they never go into the totals again: a loaded request
+// carries `locNote` or a time from before this request round (10 min margin for clock skew), a
+// loaded like sits under a made-up `snp…` phone id.
+function liveReqLoaded(r) { const rr = liveReqRound(); return !!r?.locNote || (rr > 0 && +r?.at > 0 && +r.at < rr - 600000); }
+function liveLikeLoaded(phone) { return String(phone).startsWith('snp'); }
+function liveReqCountsOwn() {
+  const out = {};
+  liveReqList().forEach(r => { if (r.songId && !liveReqLoaded(r) && db.songs.some(s => s.id === r.songId)) out[r.songId] = (out[r.songId] || 0) + 1; });
+  return out;
+}
+function liveLikeCountsOwn() {
+  const out = {};
+  db.songs.forEach(s => { const v = liveLikes?.[fbKey(s.id)]; const n = v && typeof v === 'object' ? Object.keys(v).filter(ph => !liveLikeLoaded(ph)).length : 0; if (n) out[s.id] = n; });
+  return out;
+}
+// The stamp's multi-path entries for the requests/likes read (loaded ones left out), for one PATCH.
+function liveStampPaths(reqs, likes, reqRound, likeRound) {
+  const upd = {}, known = new Set(db.songs.map(s => fbKey(s.id)));
+  if (reqs) Object.entries(reqs).forEach(([id, r]) => {
+    if (r && r.songId && known.has(fbKey(r.songId)) && !liveReqLoaded(r)) upd[`state/stamp/reqs/${tallyRoundKey(reqRound)}/${id}`] = fbKey(r.songId);
+  });
+  if (likes) Object.entries(likes).forEach(([k, v]) => {
+    if (!known.has(k)) return;
+    Object.keys(fbObj(v)).forEach(ph => { if (!liveLikeLoaded(ph)) upd[`state/stamp/likes/${tallyRoundKey(likeRound)}/${k}/${ph}`] = true; });
+  });
+  return upd;
+}
+// ── Stamp (Andrea, 2026-12-06): tonight's likes and requests join the Songs tab's totals only when
+// stamped — on every lead's ⬆ Push (so Stop → Push stamps the live), and by Clear requests / Reset
+// likes for the round they retire. Idempotent: each request id and each phone's heart is written
+// once under its round, so pushing again never adds anything twice.
+async function liveStamp(quiet) {
+  if (!liveSignedIn() || liveCanRun() !== true) return 0;
+  try {
+    await liveStateEnsure(true);
+    const reqs = fbObj(await fbReq('GET', 'requests')), likes = fbObj(await fbReq('GET', 'likes'));
+    const upd = liveStampPaths(reqs, likes, liveReqRound(), liveLikeRound());
+    const st = liveState?.stamp || {};
+    const fresh = Object.keys(upd).filter(pth => {
+      const parts = pth.split('/').slice(2);   // [kind, round, …]
+      let o = st; for (const x of parts) { o = o?.[x]; if (o === undefined) return true; }
+      return false;
+    });
+    if (!fresh.length) { if (!quiet) toast('Totals already stamped'); return 0; }
+    await fbReq('PATCH', '', Object.fromEntries(fresh.map(k => [k, upd[k]])));
+    await liveStateRefresh();
+    const nr = fresh.filter(k => k.startsWith('state/stamp/reqs')).length, nl = fresh.length - nr;
+    toast(`Stamped into the totals: ❤ ${nl} · 🙋 ${nr}`, 3000);
+    return fresh.length;
+  } catch (e) { toast('Totals not stamped: ' + liveStateErrMsg(e), 4500); return 0; }
+}
 function liveLikeRound() { if (liveState) return +liveState.likeRound || 0; try { return +localStorage.getItem(LIVE_LIKE_ROUND_KEY) || 0; } catch { return 0; } }
 const LIVE_LIKE_ROUND_KEY = 'rep_live_like_round_' + PROFILE + DATA_NS; // like round (ms), new on every likes reset: published as info.likeRound
 // ── gigs/<band>/state (Phase 2 step 7, review R#3/R#9): owner-only, never touched by Unpublish,
@@ -9111,12 +9159,24 @@ async function liveStateMigrate() {
 }
 // The kept totals in the old songTally shape (song ids, plain round numbers), from liveState.
 function liveTally() {
-  const t = liveState?.tally;
-  if (!t) return {};
+  const t = liveState?.tally || {};
+  if (!liveState?.tally && !liveState?.stamp) return {};
   const idOf = {}; db.songs.forEach(x => { idOf[fbKey(x.id)] = x.id; });
   const songs = m => { const o = {}; Object.entries(fbObj(m)).forEach(([k, n]) => { if (idOf[k] && +n > 0) o[idOf[k]] = +n; }); return o; };
   const rounds = m => { const o = {}; Object.entries(fbObj(m)).forEach(([r, c]) => { o[r[0] === 'r' ? r.slice(1) : r] = songs(c); }); return o; };
   const out = { likes: rounds(t.likes), reqs: rounds(t.reqs) };
+  // Stamped entries (liveStamp): state/stamp/likes/r<round>/<song key>/<phone> = true and
+  // state/stamp/reqs/r<round>/<request id> = song key. Each item once, so stamping again never adds;
+  // per song and round the larger of the kept count and the stamped count wins (same items).
+  const st = liveState?.stamp || {};
+  const merge = (kind, counts) => Object.entries(counts).forEach(([rk, c]) => {
+    const r = rk[0] === 'r' ? rk.slice(1) : rk, o = out[kind][r] = out[kind][r] || {};
+    Object.entries(c).forEach(([k, n]) => { const id = idOf[k]; if (id && n > (o[id] || 0)) o[id] = n; });
+  });
+  const lc = {}, rc = {};
+  Object.entries(fbObj(st.likes)).forEach(([rk, songsM]) => { lc[rk] = {}; Object.entries(fbObj(songsM)).forEach(([k, ph]) => { const n = Object.keys(fbObj(ph)).length; if (n) lc[rk][k] = n; }); });
+  Object.entries(fbObj(st.reqs)).forEach(([rk, ids]) => { rc[rk] = {}; Object.values(fbObj(ids)).forEach(k => { if (typeof k === 'string') rc[rk][k] = (rc[rk][k] || 0) + 1; }); });
+  merge('likes', lc); merge('reqs', rc);
   if (t.phones) out.phones = { ...fbObj(t.phones) };
   if (t.base) out.base = { likes: songs(t.base.likes), reqs: songs(t.base.reqs), visits: +t.base.visits || 0, phones: +t.base.phones || 0 };
   return out;
@@ -10368,12 +10428,10 @@ async function liveClearRequests() {
   let read;
   try { await liveStateEnsure(true); read = fbObj(await fbReq('GET', 'requests')); }
   catch (e) { toast('Clear cancelled — couldn\'t read the requests: ' + liveStateErrMsg(e), 4500); return; }
-  const oldRound = liveReqRound(), round = Date.now(), counts = {}, upd = {};
-  Object.entries(read).forEach(([id, r]) => {
-    upd['requests/' + id] = null;
-    if (r && r.songId && db.songs.some(s => s.id === r.songId)) { const k = fbKey(r.songId); counts[k] = (counts[k] || 0) + 1; }
-  });
-  if (Object.keys(counts).length) upd['state/tally/reqs/' + tallyRoundKey(oldRound)] = counts;
+  const oldRound = liveReqRound(), round = Date.now();
+  // The retired round is stamped (loaded requests left out; already stamped ones are the same keys).
+  const upd = liveStampPaths(read, null, oldRound, 0);
+  Object.keys(read).forEach(id => { upd['requests/' + id] = null; });
   upd['state/reqRound'] = round;
   if (livePublished()) Object.assign(upd, { 'info/played': null, 'info/requested': null, 'info/reqRound': round });
   try { await fbReq('PATCH', '', upd); }
@@ -10668,13 +10726,12 @@ async function liveResetLikes() {
   let read;
   try { await liveStateEnsure(true); read = fbObj(await fbReq('GET', 'likes')); }
   catch (e) { toast('Reset cancelled — couldn\'t read the likes: ' + liveStateErrMsg(e), 4500); return; }
-  const oldRound = liveLikeRound(), round = Date.now(), counts = {}, upd = {};
+  const oldRound = liveLikeRound(), round = Date.now();
+  const upd = liveStampPaths(null, read, 0, oldRound);   // the retired round is stamped (loaded likes left out)
   Object.entries(read).forEach(([k, v]) => {
     const phones = Object.keys(fbObj(v));
-    if (db.songs.some(s => fbKey(s.id) === k) && phones.length) counts[k] = phones.length;
     if (phones.length) phones.forEach(ph => { upd[`likes/${k}/${ph}`] = null; }); else upd['likes/' + k] = null;
   });
-  if (Object.keys(counts).length) upd['state/tally/likes/' + tallyRoundKey(oldRound)] = counts;
   upd['state/likeRound'] = round;
   if (livePublished()) upd['info/likeRound'] = round;
   try { await fbReq('PATCH', '', upd); }
@@ -10768,7 +10825,7 @@ async function livePgEditOpen(id, prefill = {}) {
   const used = new Set(g?.sources || []);
   $('pge-snap').innerHTML = snaps.length ? snaps.map(s => `<option value="${esc(s.p)}">${esc(s.label)}${used.has('snap:' + s.p) ? ' (already added)' : ''}</option>`).join('') : '<option value="">No snapshots</option>';
   $('pge-add-snap').checked = false; $('pge-add-snap').disabled = !snaps.length;
-  const lk = Object.values(liveLikeCounts()).reduce((a, n) => a + n, 0), rq = Object.values(liveReqCounts()).reduce((a, n) => a + n, 0);
+  const lk = Object.values(liveLikeCountsOwn()).reduce((a, n) => a + n, 0), rq = Object.values(liveReqCountsOwn()).reduce((a, n) => a + n, 0);
   const liveKey = `live:${liveLikeRound()}:${liveReqRound()}`;
   const cm = liveReqList().filter(r => r.songId ? r.msg : r.text).length;
   $('pge-live-label').textContent = $('pge-live-label-off').textContent = used.has(liveKey) ? `Live likes, requests and comments now (already added)` : `Live likes, requests and comments now (❤ ${lk} · 🙋 ${rq}${cm ? ' · 💬 ' + cm : ''})`;
@@ -10836,7 +10893,7 @@ async function livePgEditSave() {
       }
     }
     if (addLive) {
-      sum(addL, liveLikeCounts()); sum(addR, liveReqCounts());
+      sum(addL, liveLikeCountsOwn()); sum(addR, liveReqCountsOwn());
       // Comments sent tonight (free-text requests, incl. 🌙 Fine serata ones, and song requests'
       // messages); one already taken from a snapshot ticked too isn't posted twice.
       const have = new Set(notes.map(n => n.at + '|' + n.text));
