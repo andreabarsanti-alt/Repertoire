@@ -14,6 +14,37 @@ const clone = x => JSON.parse(JSON.stringify(x));
 const BAD = /(^|[^A-Za-z])(E#|Fb|Cb|B#)(?![A-Za-z#b])/;
 
 const TESTS = {
+  'Lyric highlights: lyrics only, kept across transpose and edits, per user'(app, eq) {
+    const h = app.hlApi;
+    if (!h) return;   // a build from before highlights
+    const sheet = '[Verse]\nG       C\n  Hello there friend\n\nAm   D\nAnd I [G]love her\n!Riff: G C';
+    const { plain } = h.hlModel(sheet.split('\n'));
+    eq(plain, 'Hello there friend\nAnd I love her', 'lyrics only, inline chords out, trimmed');
+    let r = h.hlAdd([], plain, 6, 25);   // "there friend\nAnd I " -> trimmed
+    eq(r, [[6, 24]], 'trimmed selection');
+    r = h.hlRemove(r, 18, 19);
+    eq(r, [[6, 18], [19, 24]], 'remove splits');
+    const st = h.hlStore(plain, r);
+    eq(st.map(x => x.t), ['there friend', 'And I'], 'stored words');
+    const html = h.renderCrdHTML(sheet, 2, false, st);
+    eq((html.match(/<mark class="crd-hl">/g) || []).length, 2, 'two marks in the reader');
+    eq(/<mark class="crd-hl">there friend<\/mark>/.test(html), true, 'mark on the lyric line');
+    eq(/<span class="crd-chord">A<\/span>/.test(html), true, 'chords still transposed');
+    const t2 = 'New intro line\n' + sheet;   // an edit above moves the offsets
+    const { plain: p2 } = h.hlModel(t2.split('\n'));
+    eq(h.hlResolve(p2, st).map(([a, b]) => p2.slice(a, b)), ['there friend', 'And I'], 're-anchored by text');
+    eq(h.hlResolve(p2, [{ at: 0, t: 'gone words' }]), [], 'missing words dropped');
+    const with3 = h.renderCrdHTML('C\nX [G]love [C]her', 0, false, [{ at: 2, t: 'love her' }]);
+    eq(/<mark class="crd-hl">.*love.*her<\/mark>/.test(with3), true, 'mark spans inline chords');
+    const f = fixture(), u = clone(f.user);
+    u.songs.a1.hl = [{ at: 0, t: 'Hello' }];
+    const d = app.composeDb(clone(f.cat), clone(f.band), u, null);
+    eq(d.songs.find(s => s.id === 'a1').hl, [{ at: 0, t: 'Hello' }], 'read from the user file');
+    const out = app.decomposeDb(d, clone(f.cat), clone(f.band), clone(f.user), 'me');
+    eq(out.user.songs.a1.hl, [{ at: 0, t: 'Hello' }], 'written to the user file');
+    eq(out.band.songs.a1.hl, undefined, 'not in the band file');
+    eq(out.cat.songs.a1.hl, undefined, 'not in the catalogue');
+  },
   'My songs stay with their band'(app, eq) {
     if (!app.mineBandOf) return;   // a build from before 👤 songs were kept per band
     const f = fixture(), e = { title: 'X', origKey: 'D', crd: 'D', crdKey: 'D', key: 'D' };

@@ -8,5 +8,6 @@ const require = createRequire(import.meta.url);
 const { loadApp } = require('./harness.js');
 const { TESTS } = require('./tests.js');
 const devCopy = new URL('../dev/index.html', import.meta.url);
-const html = readFileSync(existsSync(devCopy) ? devCopy : new URL('../index.html', import.meta.url), 'utf8');
+// TEST_HTML=index.html tests another copy (e.g. the root app while dev/ holds an older build).
+const html = readFileSync(process.env.TEST_HTML ? new URL('../' + process.env.TEST_HTML, import.meta.url) : existsSync(devCopy) ? devCopy : new URL('../index.html', import.meta.url), 'utf8');
 for (const [name, fn] of Object.entries(TESTS)) test(name, () => fn(loadApp(html), (a, b, what) => assert.deepEqual(a, b, what)));

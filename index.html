@@ -677,6 +677,33 @@ textarea.fi { resize: vertical; font-family: var(--fm); line-height: 1.5; }
   background: #06090c;
 }
 
+/* Lyric highlights: marks in the reader/preview, and the 🖍 Highlights editor (lyrics only) */
+mark.crd-hl { background: rgba(255, 196, 0, .32); color: inherit; border-radius: 3px; box-shadow: 0 0 0 1px rgba(255, 196, 0, .25); }
+#hl-editor { align-items: stretch; justify-content: stretch; padding: 0; flex-direction: column; background: #020408; z-index: 1600; }
+#hl-editor-inner { display: flex; flex-direction: column; height: 100%; width: 100%; max-width: 1000px; margin: 0 auto; }
+#hl-editor-header {
+  display: flex; align-items: center; gap: 12px; padding: 12px 16px; flex-wrap: wrap; flex-shrink: 0;
+  background: rgba(0,0,0,.6); border-bottom: 1px solid rgba(255,255,255,.08);
+}
+#hl-editor-title { font-family: var(--fd); font-size: 1rem; font-weight: 600; color: var(--accent); }
+#hl-editor-hint { font-size: 0.72rem; color: var(--text-dim); flex: 1; min-width: 200px; }
+#hl-editor-body {
+  flex: 1; min-height: 0; overflow-y: auto; max-width: none; margin: 0; width: 100%; box-sizing: border-box;
+  white-space: normal; font-family: var(--fd); font-size: 22px; line-height: 1.6; padding: 20px 24px 40vh;
+}
+.hl-ln { white-space: pre-wrap; -webkit-user-select: text; user-select: text; }
+.hl-gap { height: 0.8em; -webkit-user-select: none; user-select: none; }
+.hl-lbl { color: var(--accent3); font-weight: 700; text-transform: uppercase; letter-spacing: .06em;
+  font-size: 0.7em; margin-top: 6px; -webkit-user-select: none; user-select: none; }
+#hl-editor-body mark.crd-hl { cursor: pointer; }
+#hl-editor-body mark.crd-hl.picked { background: rgba(255, 196, 0, .6); box-shadow: 0 0 0 2px #ffc400; }
+#hl-bar {
+  flex-shrink: 0; display: flex; gap: 10px; align-items: center; justify-content: center; flex-wrap: wrap;
+  padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); background: rgba(0,0,0,.7);
+  border-top: 1px solid rgba(255,255,255,.08); min-height: 48px;
+}
+#hl-bar-note { font-size: 0.8rem; color: var(--text-dim); }
+
 /* Add songs list */
 .pick-bulk { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-bottom:10px; }
 .pick-artist-grp { display:flex; gap:6px; flex:1 1 220px; min-width:0; }
@@ -1605,6 +1632,7 @@ select.fi { cursor: pointer; }
           <div id="crd-meta"></div>
         </div>
         <div class="crd-reader-actions">
+          <button class="btn btn-secondary btn-sm" onclick="hlOpen()" title="Highlight lyrics (yours only, saved in your own file)">🖍 Highlight</button>
           <button class="btn btn-secondary btn-sm btn-icon" onclick="crdEditSong()" title="Edit song">✎</button>
         </div>
       </div>
@@ -1656,6 +1684,21 @@ select.fi { cursor: pointer; }
       <textarea id="crd-editor-textarea" class="crd-editor-textarea" placeholder="Paste or type a chord/lyric sheet…" spellcheck="false"></textarea>
       <pre id="crd-editor-preview" class="crd-body crd-editor-preview" style="display:none"></pre>
     </div>
+  </div>
+</div>
+
+<!-- ══ LYRIC HIGHLIGHTS (the reader's 🖍 Highlight: lyrics only, select and Highlight / Remove, then Apply) ══ -->
+<div class="overlay hidden" id="hl-editor">
+  <div id="hl-editor-inner">
+    <div id="hl-editor-header">
+      <button class="crd-back-btn" onclick="hlCancel()">← Cancel</button>
+      <div id="hl-editor-title" class="no-tr">🖍 Highlights</div>
+      <span id="hl-editor-hint">Select words, then Highlight. Tap a highlight, then Remove. Only you see them.</span>
+      <button type="button" class="crd-expand-btn" onclick="hlClearAll()" title="Remove every highlight from this song">Clear all</button>
+      <button class="btn btn-primary btn-sm" onclick="hlApply()">✓ Apply</button>
+    </div>
+    <div id="hl-editor-body" class="crd-body" onclick="hlBodyClick(event)"></div>
+    <div id="hl-bar"></div>
   </div>
 </div>
 
@@ -4436,23 +4479,119 @@ function crdGuessSpeed(text, secsPerLine) {
 // A chord line and the lyric line right under it are one .crd-pair (a lone chord line is a pair of
 // one): it never wraps, so the chords stay over their words, and crdFitPairs shrinks a pair that's
 // wider than the screen until it fits (Andrea, 2026-11-30: a chord line never goes over two lines).
-function renderCrdHTML(text, semis, lyricsOnly) {
+function renderCrdHTML(text, semis, lyricsOnly, hl) {
   if (lyricsOnly) text = lyricsOnlyText(text);
   const lines = normalizeChordSpacing(text).split('\n'), out = [];
-  const lineHTML = line => /\[[^\]]*\]/.test(line) ? renderInlineLineHTML(line, semis) : esc(line);
+  const marks = hl && hl.length ? hlLineMarks(lines, hl) : null;
+  const plainHTML = line => /\[[^\]]*\]/.test(line) ? renderInlineLineHTML(line, semis) : esc(line);
+  const lineHTML = (line, i) => {
+    const mk = marks && marks.get(i);
+    if (!mk) return plainHTML(line);
+    let h = '', pos = 0;
+    for (const [a, b] of mk) { h += plainHTML(line.slice(pos, a)) + '<mark class="crd-hl">' + plainHTML(line.slice(a, b)) + '</mark>'; pos = b; }
+    return h + plainHTML(line.slice(pos));
+  };
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
     if (isChordLine(line)) {
       let html = renderChordLineHTML(line, semis);
       const next = lines[i + 1];
       if (next !== undefined && next.trim() && !isChordLine(next) && !/^\s*\[[^\]]*\]\s*$/.test(next)) {
-        html += '\n' + lineHTML(next); i++;
+        html += '\n' + lineHTML(next, i + 1); i++;
       }
       out.push(`<span class="crd-pair">${html}</span>`);
-    } else out.push(lineHTML(line));
+    } else out.push(lineHTML(line, i));
   }
   return out.join('\n');
 }
+// ── Lyric highlights (Andrea, 2026-12-06; per user: s.hl, in the user file) ──
+// The lyrics of a sheet, as the 🖍 Highlights editor shows them: every line that isn't a chord line,
+// blank or a lone [label], with inline [G] chords taken out and the ends trimmed, joined by '\n'.
+// A highlight is {at, t}: its offset in that text and the words themselves. Chords never count, so
+// transposing, capo and tuning can't move one; after a sheet edit, one whose words aren't at `at`
+// any more is found again at the nearest place they occur (and dropped when they're gone).
+const HL_LABEL_RE = /^\s*\[[^\]]*\]\s*$/;
+function hlLyricLine(line) {
+  if (!line.trim() || isChordLine(line) || HL_LABEL_RE.test(line)) return null;
+  let text = '', last = 0, m;
+  const map = [], re = /\[([^\]]*)\]/g;
+  const take = (a, b) => { for (let k = a; k < b; k++) { text += line[k]; map.push(k); } };
+  while ((m = re.exec(line))) {
+    const raw = m[1].trim();
+    if (!SECTION_RE.test(raw) && CHORD_RE.test(raw)) { take(last, m.index); last = re.lastIndex; }
+  }
+  take(last, line.length);
+  let a = 0, b = text.length;
+  while (a < b && /\s/.test(text[a])) a++;
+  while (b > a && /\s/.test(text[b - 1])) b--;
+  return a < b ? { text: text.slice(a, b), map: map.slice(a, b) } : null;
+}
+function hlModel(lines) {
+  const out = [];
+  let off = 0;
+  lines.forEach((line, i) => {
+    const l = hlLyricLine(line);
+    if (!l) return;
+    if (out.length) off++;
+    out.push({ i, off, text: l.text, map: l.map });
+    off += l.text.length;
+  });
+  return { plain: out.map(l => l.text).join('\n'), lines: out };
+}
+function hlMerge(r) {
+  const s = r.filter(([a, b]) => b > a).sort((x, y) => x[0] - y[0]), out = [];
+  for (const [a, b] of s) {
+    const last = out[out.length - 1];
+    if (last && a <= last[1]) last[1] = Math.max(last[1], b); else out.push([a, b]);
+  }
+  return out;
+}
+function hlResolve(plain, hl) {
+  const r = [];
+  for (const h of Array.isArray(hl) ? hl : []) {
+    const t = h && typeof h.t === 'string' ? h.t : '';
+    if (!t) continue;
+    let at = Math.max(0, +h.at || 0);
+    if (plain.substr(at, t.length) !== t) {
+      let best = -1;
+      for (let k = plain.indexOf(t); k >= 0; k = plain.indexOf(t, k + 1)) if (best < 0 || Math.abs(k - at) < Math.abs(best - at)) best = k;
+      if (best < 0) continue;
+      at = best;
+    }
+    r.push([at, at + t.length]);
+  }
+  return hlMerge(r);
+}
+// Trims a selection to its words (no spaces or line ends at either side).
+function hlTrim(plain, a, b) {
+  while (a < b && /\s/.test(plain[a])) a++;
+  while (b > a && /\s/.test(plain[b - 1])) b--;
+  return [a, b];
+}
+function hlAdd(r, plain, a, b) { [a, b] = hlTrim(plain, a, b); return hlMerge([...r, [a, b]]); }
+function hlRemove(r, a, b) {
+  const out = [];
+  for (const [x, y] of r) {
+    if (y <= a || x >= b) { out.push([x, y]); continue; }
+    if (x < a) out.push([x, a]);
+    if (y > b) out.push([b, y]);
+  }
+  return out;
+}
+function hlStore(plain, r) { return r.map(([a, b]) => ({ at: a, t: plain.slice(a, b) })); }
+// Sheet line index -> [[from, to]] in that line's own characters, for renderCrdHTML's <mark>s.
+function hlLineMarks(lines, hl) {
+  const { plain, lines: ls } = hlModel(lines), r = hlResolve(plain, hl), out = new Map();
+  for (const l of ls) {
+    const end = l.off + l.text.length;
+    for (const [a, b] of r) {
+      const x = Math.max(a, l.off) - l.off, y = Math.min(b, end) - l.off;
+      if (x < y) { if (!out.has(l.i)) out.set(l.i, []); out.get(l.i).push([l.map[x], l.map[y - 1] + 1]); }
+    }
+  }
+  return out;
+}
+
 // Shrinks each .crd-pair wider than its container to fit on its own lines (font size scaled down).
 function crdFitPairs(container) {
   if (!container || !container.offsetParent) return;
@@ -4864,7 +5003,7 @@ function renderCrdBody() {
   crdUpdateStoreBtn();
   crdUpdateMiniCapo();
 
-  document.getElementById('crd-body').innerHTML = withSpelling(crdEditTKey, () => renderCrdHTML(s.crd, crdChordsEff(s), !!s.lyricsOnly));
+  document.getElementById('crd-body').innerHTML = withSpelling(crdEditTKey, () => renderCrdHTML(s.crd, crdChordsEff(s), !!s.lyricsOnly, s.hl));
   crdApplyFontSize();
 
 }
@@ -4877,7 +5016,7 @@ function crdMetaEdited(field, value) {
   const s = db.songs.find(x => x.id === crdSongId);
   if (!s) return;
   if (field === 'tkey') {
-    document.getElementById('crd-body').innerHTML = withSpelling(crdEditTKey, () => renderCrdHTML(s.crd, crdChordsEff(s), !!s.lyricsOnly));
+    document.getElementById('crd-body').innerHTML = withSpelling(crdEditTKey, () => renderCrdHTML(s.crd, crdChordsEff(s), !!s.lyricsOnly, s.hl));
     crdApplyFontSize();
   }
   const badge = document.getElementById('crd-capo-badge');
@@ -5142,6 +5281,147 @@ function crdEditSong() {
   setTimeout(() => document.getElementById('ie-title')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 60);
 }
 
+// ── 🖍 Highlights editor (the reader's 🖍 Highlight) ──
+// Lyrics only; select words and tap Highlight, tap a highlight (or select over one) and tap Remove,
+// then ✓ Apply saves them on the song as s.hl (your user file, next ⬆ Push). Cancel drops changes.
+let hlSongId = null, hlPlain = '', hlRanges = [], hlStart = '[]', hlSel = null, hlSelGoneAt = 0, hlPicked = -1, hlBarTimer = null;
+function hlIsOpen() { const el = document.getElementById('hl-editor'); return !!el && !el.classList.contains('hidden'); }
+function hlOpen() {
+  const s = db.songs.find(x => x.id === crdSongId);
+  if (!s) return;
+  const { plain } = hlModel(normalizeChordSpacing(s.crd || '').split('\n'));
+  if (!plain) { toast('No lyrics to highlight in this song'); return; }
+  hlSongId = s.id; hlPlain = plain;
+  hlRanges = hlResolve(plain, s.hl);
+  hlStart = JSON.stringify(hlRanges);
+  hlSel = null; hlPicked = -1;
+  document.getElementById('hl-editor-title').textContent = '🖍 ' + (s.title || 'Highlights');
+  hlRender();
+  openModal('hl-editor');
+  document.getElementById('hl-editor-body').scrollTop = 0;
+}
+function hlRender() {
+  const s = db.songs.find(x => x.id === hlSongId);
+  const lines = normalizeChordSpacing(s?.crd || '').split('\n');
+  const { lines: ls } = hlModel(lines);
+  const byIdx = new Map(ls.map(l => [l.i, l]));
+  const out = [];
+  let gap = true;
+  lines.forEach((line, i) => {
+    const l = byIdx.get(i);
+    if (l) {
+      const end = l.off + l.text.length;
+      let h = '', pos = l.off;
+      hlRanges.forEach(([a, b], k) => {
+        const x = Math.max(a, l.off), y = Math.min(b, end);
+        if (x >= y) return;
+        h += esc(hlPlain.slice(pos, x)) + `<mark class="crd-hl${k === hlPicked ? ' picked' : ''}" data-r="${k}">${esc(hlPlain.slice(x, y))}</mark>`;
+        pos = y;
+      });
+      h += esc(hlPlain.slice(pos, end));
+      out.push(`<div class="hl-ln" data-off="${l.off}">${h}</div>`);
+      gap = false;
+    } else if (!line.trim()) {
+      if (!gap) out.push('<div class="hl-gap"></div>');
+      gap = true;
+    } else if (HL_LABEL_RE.test(line)) {
+      out.push(`<div class="hl-lbl">${esc(line.trim().slice(1, -1).trim())}</div>`);
+      gap = false;
+    }
+  });
+  document.getElementById('hl-editor-body').innerHTML = out.join('');
+  hlRenderBar();
+}
+function hlRenderBar() {
+  const sel = hlCurSel(), bar = document.getElementById('hl-bar');
+  const over = sel ? hlRanges.some(([a, b]) => a < sel[1] && b > sel[0]) : hlPicked >= 0;
+  const n = hlRanges.length;
+  bar.innerHTML = sel
+    ? `<button class="btn btn-primary" onpointerdown="event.preventDefault()" onclick="hlAddSel()">🖍 Highlight</button>` +
+      (over ? `<button class="btn btn-secondary" onpointerdown="event.preventDefault()" onclick="hlRemoveSel()">✕ Remove</button>` : '')
+    : hlPicked >= 0
+      ? `<button class="btn btn-secondary" onclick="hlRemoveSel()">✕ Remove highlight</button>`
+      : `<span id="hl-bar-note">${n ? (n === 1 ? '1 highlight' : n + ' highlights') + ' · ' : ''}Select words to highlight</span>`;
+}
+// The selection as [from, to] in hlPlain, or null when nothing (or nothing in the lyrics) is selected.
+function hlPointOff(node, offset, isEnd) {
+  const lns = [...document.querySelectorAll('#hl-editor-body .hl-ln')], rg = document.createRange();
+  const at = (el) => { rg.selectNodeContents(el); return rg.comparePoint(node, offset); };
+  const inside = (el) => { rg.selectNodeContents(el); rg.setEnd(node, offset); return +el.dataset.off + rg.toString().length; };
+  if (isEnd) {
+    for (let k = lns.length - 1; k >= 0; k--) { const c = at(lns[k]); if (c === 0) return inside(lns[k]); if (c > 0) return +lns[k].dataset.off + lns[k].textContent.length; }
+  } else {
+    for (const el of lns) { const c = at(el); if (c === 0) return inside(el); if (c < 0) return +el.dataset.off; }
+  }
+  return null;
+}
+function hlSelRange() {
+  const sel = window.getSelection();
+  if (!sel || !sel.rangeCount || sel.isCollapsed) return null;
+  const r = sel.getRangeAt(0), body = document.getElementById('hl-editor-body');
+  if (!r.intersectsNode(body)) return null;
+  let a = hlPointOff(r.startContainer, r.startOffset, false), b = hlPointOff(r.endContainer, r.endOffset, true);
+  if (a === null || b === null) return null;
+  [a, b] = hlTrim(hlPlain, a, b);
+  return b > a ? [a, b] : null;
+}
+// A tap on a button can collapse the selection just before its click lands, so the last selection
+// counts for a moment after it's gone.
+function hlCurSel() { return hlSel && (!hlSelGoneAt || Date.now() - hlSelGoneAt < 800) ? hlSel : null; }
+document.addEventListener('selectionchange', () => {
+  if (!hlIsOpen()) return;
+  const r = hlSelRange();
+  clearTimeout(hlBarTimer);
+  if (r) { hlSel = r; hlSelGoneAt = 0; hlPicked = -1; hlRenderBar(); document.querySelectorAll('#hl-editor-body mark.picked').forEach(m => m.classList.remove('picked')); }
+  else if (hlSel) { if (!hlSelGoneAt) hlSelGoneAt = Date.now(); hlBarTimer = setTimeout(() => { if (!hlSelRange()) { hlSel = null; hlRenderBar(); } }, 850); }
+});
+function hlBodyClick(e) {
+  if (hlSelRange()) return;
+  const m = e.target.closest && e.target.closest('mark.crd-hl');
+  hlPicked = m ? +m.dataset.r : -1;
+  hlSel = null;
+  hlRender();
+}
+function hlDone() { hlSel = null; hlPicked = -1; window.getSelection()?.removeAllRanges(); hlRender(); }
+function hlAddSel() {
+  const sel = hlCurSel();
+  if (!sel) return;
+  hlRanges = hlAdd(hlRanges, hlPlain, sel[0], sel[1]);
+  hlDone();
+}
+function hlRemoveSel() {
+  const sel = hlCurSel();
+  if (sel) hlRanges = hlRemove(hlRanges, sel[0], sel[1]);
+  else if (hlPicked >= 0) hlRanges = hlRanges.filter((_, k) => k !== hlPicked);
+  hlDone();
+}
+function hlClearAll() {
+  if (!hlRanges.length) return;
+  if (!confirm('Remove all highlights from this song? (Nothing is saved until ✓ Apply.)')) return;
+  hlRanges = [];
+  hlDone();
+}
+function hlClose() {
+  closeModal('hl-editor');
+  window.getSelection()?.removeAllRanges();
+  hlSongId = null; hlSel = null; hlPicked = -1;
+}
+function hlCancel() {
+  if (JSON.stringify(hlRanges) !== hlStart && !confirm('Discard your highlight changes?')) return;
+  hlClose();
+}
+function hlApply() {
+  const s = db.songs.find(x => x.id === hlSongId);
+  if (s) {
+    const st = hlStore(hlPlain, hlRanges);
+    if (st.length) s.hl = st; else delete s.hl;
+    save();
+    if (crdSongId === s.id) renderCrdBody();
+    toast(st.length ? '🖍 Highlights saved (yours only; ⬆ Push to keep them)' : '🖍 Highlights removed');
+  }
+  hlClose();
+}
+
 // ── Full-page CRD editor (pops out whichever textarea it was opened from) ──
 let crdEditorTargetId = null;
 let crdEditorKeyId = null; // sibling Playing key field id, derived from targetId ("f-crd" -> "f-key", "ie-crd" -> "ie-key", "sl-ie-crd" -> "sl-ie-key")
@@ -5222,7 +5502,7 @@ function setCrdEditorPreviewing(on) {
     const play = playKeyFor({ key: crdEditorKey, capo: crdEditorCapo }, db.tuneUp);
     const from = crdEditorSheetKey();
     const d = keyShift(from, play) || 0;
-    pv.innerHTML = withSpelling(play, () => renderCrdHTML(ta.value, d));
+    pv.innerHTML = withSpelling(play, () => renderCrdHTML(ta.value, d, false, crdEditorSong()?.hl));
   }
   ta.style.display = on ? 'none' : '';
   pv.style.display = on ? '' : 'none';
@@ -5578,7 +5858,7 @@ window.addEventListener('blur', crdPedalCancel);   // never leave a hold stuck i
 // Keyboard scroll (Up/Down/PageUp/PageDown) + Escape to close, while the reader is open
 document.addEventListener('keydown', (e) => {
   const reader = document.getElementById('crd-reader');
-  if (!reader || reader.classList.contains('hidden')) return;
+  if (!reader || reader.classList.contains('hidden') || hlIsOpen()) return;
   const tag = document.activeElement?.tagName;
   if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
   if (pedalAutoMode && CRD_PEDAL_KEYS[e.key]) {
@@ -6949,11 +7229,12 @@ function sharePdfReady() {
 // sync — a bare classList.add('hidden') here would skip that and silently drop whatever was
 // typed. Its wide-screen backdrop margin is also the easiest of all the overlays to fat-finger,
 // so it requires the explicit "← Done" button instead of a stray click.
-document.querySelectorAll('.overlay:not(#crd-editor)').forEach(o =>
+document.querySelectorAll('.overlay:not(#crd-editor):not(#hl-editor)').forEach(o =>
   o.addEventListener('click', e => { if (e.target === o) o.classList.add('hidden'); })
 );
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape') {
+    if (hlIsOpen()) { hlCancel(); return; }
     if (playSetId) { closePlay(); return; }
     // The full-page CRD editor needs its own sync-on-close (closeCrdEditor), same reasoning
     // as the backdrop-click exclusion above — a bare hide would drop whatever was typed.
@@ -7196,6 +7477,23 @@ let _tt;
 const LANG_KEY = 'rep_lang';
 let appLang = (() => { try { return localStorage.getItem(LANG_KEY) === 'it' ? 'it' : 'en'; } catch { return 'en'; } })();
 const I18N_IT = /*I18N-DICT-START*/{
+"🖍 Highlight": "🖍 Evidenzia",
+"Highlight lyrics (yours only, saved in your own file)": "Evidenzia il testo (solo per te, salvato nel tuo file)",
+"🖍 Highlights": "🖍 Evidenziazioni",
+"← Cancel": "← Annulla",
+"Select words, then Highlight. Tap a highlight, then Remove. Only you see them.": "Seleziona delle parole, poi Evidenzia. Tocca un'evidenziazione, poi Togli. Le vedi solo tu.",
+"Clear all": "Togli tutte",
+"Remove every highlight from this song": "Togli tutte le evidenziazioni da questa canzone",
+"✓ Apply": "✓ Applica",
+"✕ Remove highlight": "✕ Togli evidenziazione",
+"Select words to highlight": "Seleziona le parole da evidenziare",
+"1 highlight · Select words to highlight": "1 evidenziazione · Seleziona le parole da evidenziare",
+"{} highlights · Select words to highlight": "{} evidenziazioni · Seleziona le parole da evidenziare",
+"No lyrics to highlight in this song": "Nessun testo da evidenziare in questa canzone",
+"Remove all highlights from this song? (Nothing is saved until ✓ Apply.)": "Togliere tutte le evidenziazioni da questa canzone? (Non si salva niente fino a ✓ Applica.)",
+"Discard your highlight changes?": "Annullare le modifiche alle evidenziazioni?",
+"🖍 Highlights saved (yours only; ⬆ Push to keep them)": "🖍 Evidenziazioni salvate (solo tue; ⬆ Push per tenerle)",
+"🖍 Highlights removed": "🖍 Evidenziazioni tolte",
 "✎ Edit profiles…": "✎ Modifica profili…",
 "Songs": "Canzoni",
 "Setlists": "Scalette",
@@ -8126,7 +8424,7 @@ function trIt(text) {
   return v == null ? null : m[1] + v + m[3];
 }
 function tr(text) { return appLang === 'it' && typeof text === 'string' ? (trIt(text) ?? text) : text; }
-const I18N_SKIP = 'script,style,textarea,input,.no-tr,.tag-chip,.pick-title,.pick-sub,.crd-body,#crd-scroll,#crd-editor-preview,.prop-diff,#print-area,.adm-song-t';
+const I18N_SKIP = 'script,style,textarea,input,.no-tr,.tag-chip,.pick-title,.pick-sub,.crd-body,#crd-scroll,#crd-editor-preview,#hl-editor-body,.prop-diff,#print-area,.adm-song-t';
 const I18N_ATTRS = ['title', 'placeholder', 'aria-label'];
 const i18nOrig = new WeakMap();   // text node → {en, it}; element → {attr: {en, it}}
 let i18nObs = null;
@@ -8237,7 +8535,7 @@ function getGithubConfig() {
 // sheets as played): composeDb joins the three files into it on every read, decomposeDb splits it
 // back on ⬆ Push. Nothing else in the app reads the files.
 const V2_BAND_SONG_FIELDS = ['key', 'harp', 'tryOut', 'attrs', 'hidden'];   // hidden: the band's 🗑 (Phase 3 step 14)
-const V2_USER_SONG_FIELDS = ['capo', 'autoSpeed', 'lyricsOnly'];
+const V2_USER_SONG_FIELDS = ['capo', 'autoSpeed', 'lyricsOnly', 'hl'];   // hl = your lyric highlights
 const V2_CAT_FIELDS = ['title', 'tags'];   // ugLink dropped (Andrea, 2026-12-01): decomposeDb removes it from the catalogue
 const MINE_LINK = ['from', 'fromSha', 'fromSig'];   // a 👤 copy of a band song: its id, the data commit and its signature then
 const V2_DB_SKIP = ['songs', 'setlists', 'tuneUp', 'chordsAsPlayed', 'userSettings', 'baseSha'];   // db keys not copied as-is
@@ -8783,7 +9081,7 @@ async function doPull(cfg) {
 // ─────────────────────────────────────────
 // App build stamp (Italian time), shown at the bottom of the header ⋯ menu so a reload can be
 // checked against the latest deploy. Bump it in every commit that changes the app.
-const APP_BUILD = '2026-12-05 12:34';
+const APP_BUILD = '2026-12-06 11:30';
 document.getElementById('app-build').textContent = 'Build ' + APP_BUILD;
 
 const UG_TYPES = ['ukulele-chords','bass-tabs','drum-tabs','power-tab','chords','tabs','tab','official','pro'];
