@@ -10,7 +10,7 @@ function loadApp(html) {
     apply: () => fake, construct: () => fake, set: () => true,
   });
   const store = {};
-  const localStorage = { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: k => { delete store[k]; } };
+  const localStorage = { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: k => { delete store[k]; }, key: i => Object.keys(store)[i] ?? null, get length() { return Object.keys(store).length; } };
   const env = {
     window: fake, document: fake, navigator: fake, history: fake, screen: fake, localStorage, sessionStorage: localStorage,
     location: { search: '?profile=two_of_us', pathname: '/Repertoire/dev/index.html', href: 'https://x/Repertoire/dev/index.html', hash: '', host: 'x', origin: 'https://x' },
@@ -25,7 +25,7 @@ function loadApp(html) {
   const expose = ['composeDb', 'decomposeDb', 'crdInKey', 'transposeCrdText', 'playKeyFor', 'sheetTextFor', 'proposalOps', 'setlistOps', 'setlistApply',
     'slIids', 'diff3', 'followSig', 'mineEntry', 'withSpelling', 'parseKeyName', 'isChordLine', 'propEq', 'slSig', 'proposalMerge', 'songMineCopy', 'catSong', 'mineSource', 'songMoveToMine', 'mineSig',
     'crdAutoFix', 'crdReviewFlags', 'crdFixFlag', 'crdFixAllFlags', 'crdFixSummary', 'crdGuessSpeed', 'crdSongUnits', 'crdSpeedCalib'];
-  const body = code + `\nreturn { ${expose.join(', ')}, mineBandOf: typeof mineBandOf === 'function' ? mineBandOf : null, adminTotEntries: typeof adminTotEntries === 'function' ? adminTotEntries : null, hlApi: typeof hlModel === 'function' ? { hlModel, hlResolve, hlAdd, hlRemove, hlStore, hlLineMarks, renderCrdHTML } : null, get db() { return db; }, set db(v) { db = v; } };`;
+  const body = code + `\nreturn { ${expose.join(', ')}, mineBandOf: typeof mineBandOf === 'function' ? mineBandOf : null, adminTotEntries: typeof adminTotEntries === 'function' ? adminTotEntries : null, ghApi: typeof ghOtherBandConfig === 'function' ? { getGithubConfig, localStorage } : null, hlApi: typeof hlModel === 'function' ? { hlModel, hlResolve, hlAdd, hlRemove, hlStore, hlLineMarks, renderCrdHTML } : null, get db() { return db; }, set db(v) { db = v; } };`;
   return new Function(...names, body)(...names.map(n => env[n]));
 }
 if (typeof module !== 'undefined') module.exports = { loadApp };

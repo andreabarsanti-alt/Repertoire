@@ -6813,12 +6813,39 @@ function toast(msg, ms = 2600) {
 }
 document.getElementById("f-title").addEventListener("keydown", (e) => e.key === "Enter" && saveSong());
 document.getElementById("f-set-name").addEventListener("keydown", (e) => e.key === "Enter" && saveSetlist());
+function ghBandConfigKeys() {
+  const out = [];
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i);
+    if (!k || !k.startsWith("rep_github_config")) continue;
+    if (DATA_NS ? k.endsWith(DATA_NS) : !k.endsWith("_next")) out.push(k);
+  }
+  return out;
+}
+function ghOtherBandConfig() {
+  for (const k of ghBandConfigKeys()) {
+    if (k === GH_CFG_KEY) continue;
+    try {
+      const c = JSON.parse(localStorage.getItem(k) || "null");
+      if (c == null ? void 0 : c.token) return { token: c.token, login: c.login };
+    } catch {
+    }
+  }
+  return null;
+}
 function getGithubConfig() {
   let cfg;
   try {
     cfg = JSON.parse(localStorage.getItem(GH_CFG_KEY) || "null");
   } catch {
     return null;
+  }
+  if (!(cfg == null ? void 0 : cfg.token)) {
+    const other = ghOtherBandConfig();
+    if (other) {
+      cfg = { ...cfg || {}, token: other.token, login: other.login };
+      localStorage.setItem(GH_CFG_KEY, JSON.stringify(cfg));
+    }
   }
   if (cfg && (!cfg.branch || cfg.branch === "main")) {
     cfg.branch = DATA_BRANCH;
@@ -7208,8 +7235,8 @@ async function dataHead(cfg) {
   return (await r.json()).object.sha;
 }
 function clearGithubConfig() {
-  if (!confirm("Clear the saved GitHub settings (token included) on this device?")) return;
-  localStorage.removeItem(GH_CFG_KEY);
+  if (!confirm("Clear the saved GitHub settings (token included) on this device? This removes it from every band, since each band would otherwise take it back from another.")) return;
+  ghBandConfigKeys().forEach((k) => localStorage.removeItem(k));
   document.getElementById("gh-token").value = "";
   toast("GitHub settings cleared");
 }
@@ -7476,7 +7503,7 @@ async function doPull(cfg) {
   document.addEventListener("mouseup", onEnd);
   document.addEventListener("touchend", onEnd);
 })();
-const APP_BUILD = "2026-12-12 16:15";
+const APP_BUILD = "2026-12-12 18:50";
 document.getElementById("app-build").textContent = "Build " + APP_BUILD;
 const UG_TYPES = ["ukulele-chords", "bass-tabs", "drum-tabs", "power-tab", "chords", "tabs", "tab", "official", "pro"];
 function parseUGUrl(url) {
@@ -9220,6 +9247,18 @@ function renderGuest() {
 function guestBoot() {
   var _a2, _b2;
   document.body.classList.add("guest");
+  const hasData = (id) => {
+    var _a3;
+    try {
+      return (((_a3 = JSON.parse(localStorage.getItem("rep_v2_" + id + DATA_NS) || "null")) == null ? void 0 : _a3.songs) || []).length > 0;
+    } catch {
+      return false;
+    }
+  };
+  if (getProfiles().some((p) => p.id !== PROFILE && hasData(p.id))) {
+    document.body.classList.add("guest-bands");
+    renderProfileSelect();
+  }
   db = { songs: [], setlists: [], tagMeta: {}, tuneUp: false, chordsAsPlayed: true };
   syncTuneToggles();
   renderFollowBtn();

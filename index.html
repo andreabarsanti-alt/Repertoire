@@ -105,7 +105,7 @@ header {
 #update-banner .sync-actions { display: flex; gap: 6px; margin-left: auto; }
 /* Guest mode (no token, no songs): only 📡 Follow — no tabs, no data buttons */
 body.guest nav, body.guest .tab, body.guest #btn-paste-ug, body.guest #btn-pull, body.guest #btn-push,
-body.guest #profile-select, body.guest .guest-hide { display: none !important; }
+body.guest:not(.guest-bands) #profile-select, body.guest .guest-hide { display: none !important; }
 #guest-panel.hidden { display: none; }
 .crd-tmp .crd-no-tmp { display: none !important; }
 #guest-panel { padding: 28px 16px; display: flex; justify-content: center; }
@@ -8453,9 +8453,33 @@ document.getElementById('f-set-name').addEventListener('keydown', e => e.key==='
 // ─────────────────────────────────────────
 // GITHUB PUSH
 // ─────────────────────────────────────────
+// Every band's saved GitHub config key on this device for this copy (live keys have no '_next').
+function ghBandConfigKeys() {
+  const out = [];
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i);
+    if (!k || !k.startsWith('rep_github_config')) continue;
+    if (DATA_NS ? k.endsWith(DATA_NS) : !k.endsWith('_next')) out.push(k);
+  }
+  return out;
+}
+function ghOtherBandConfig() {
+  for (const k of ghBandConfigKeys()) {
+    if (k === GH_CFG_KEY) continue;
+    try { const c = JSON.parse(localStorage.getItem(k) || 'null'); if (c?.token) return { token: c.token, login: c.login }; } catch {}
+  }
+  return null;
+}
 function getGithubConfig() {
   let cfg;
   try { cfg = JSON.parse(localStorage.getItem(GH_CFG_KEY) || 'null'); } catch { return null; }
+  // The token is the person's, not the band's (Andrea, 2026-12-12: a new band couldn't be opened,
+  // since with no token of its own and no songs it booted as a guest): a band with no saved config
+  // takes the token of another band on this device (same copy, live or dev) and keeps it.
+  if (!cfg?.token) {
+    const other = ghOtherBandConfig();
+    if (other) { cfg = { ...(cfg || {}), token: other.token, login: other.login }; localStorage.setItem(GH_CFG_KEY, JSON.stringify(cfg)); }
+  }
   // Configs saved before the data moved off main still say branch "main" — move them over to
   // DATA_BRANCH once (main no longer has the JSON files, so a push there would recreate them).
   if (cfg && (!cfg.branch || cfg.branch === 'main')) {
@@ -8764,8 +8788,8 @@ async function dataHead(cfg) {
 }
 
 function clearGithubConfig() {
-  if (!confirm('Clear the saved GitHub settings (token included) on this device?')) return;
-  localStorage.removeItem(GH_CFG_KEY);
+  if (!confirm('Clear the saved GitHub settings (token included) on this device? This removes it from every band, since each band would otherwise take it back from another.')) return;
+  ghBandConfigKeys().forEach(k => localStorage.removeItem(k));
   document.getElementById('gh-token').value  = '';
   toast('GitHub settings cleared');
 }
@@ -9024,7 +9048,7 @@ async function doPull(cfg) {
 // ─────────────────────────────────────────
 // App build stamp (Italian time), shown at the bottom of the header ⋯ menu so a reload can be
 // checked against the latest deploy. Bump it in every commit that changes the app.
-const APP_BUILD = '2026-12-12 16:15';
+const APP_BUILD = '2026-12-12 18:50';
 document.getElementById('app-build').textContent = 'Build ' + APP_BUILD;
 
 const UG_TYPES = ['ukulele-chords','bass-tabs','drum-tabs','power-tab','chords','tabs','tab','official','pro'];
@@ -10333,6 +10357,9 @@ function renderGuest() {
 }
 function guestBoot() {
   document.body.classList.add('guest');
+  // Other bands on this device: keep the band select, so a guest band is never a dead end.
+  const hasData = id => { try { return (JSON.parse(localStorage.getItem('rep_v2_' + id + DATA_NS) || 'null')?.songs || []).length > 0; } catch { return false; } };
+  if (getProfiles().some(p => p.id !== PROFILE && hasData(p.id))) { document.body.classList.add('guest-bands'); renderProfileSelect(); }
   db = { songs: [], setlists: [], tagMeta: {}, tuneUp: false, chordsAsPlayed: true };
   syncTuneToggles();
   renderFollowBtn(); renderGleadToggle();
@@ -12362,7 +12389,7 @@ boot();
 <script>
 // Old Safari (iOS 12/13) can't parse the script above (`?.`, `??`), so nothing in it ran:
 // load the converted copy instead. tools/build-legacy.mjs makes it and sets v (its hash).
-if (typeof boot !== 'function') document.write('<script src="legacy.js?v=6badbe8a88"><\/script>');
+if (typeof boot !== 'function') document.write('<script src="legacy.js?v=3d797bf744"><\/script>');
 </script>
 
 <div id="print-area"></div>

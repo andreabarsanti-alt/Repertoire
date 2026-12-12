@@ -14,6 +14,18 @@ const clone = x => JSON.parse(JSON.stringify(x));
 const BAD = /(^|[^A-Za-z])(E#|Fb|Cb|B#)(?![A-Za-z#b])/;
 
 const TESTS = {
+  'A band with no token of its own takes the token saved for another band (live keys only)'(app, eq) {
+    const g = app.ghApi;
+    if (!g) return;   // a build from before the fallback
+    const ls = g.localStorage;
+    // the test page is the dev copy (path /dev/), so its keys end in _next
+    ls.setItem('rep_github_config_loose_ends', JSON.stringify({ token: 'LIVE', login: 'x' }));
+    eq(g.getGithubConfig(), null, 'a live band\'s token is not used by the dev copy');
+    ls.setItem('rep_github_config_loose_ends_next', JSON.stringify({ token: 'T1', login: 'me' }));
+    const c = g.getGithubConfig();
+    eq([c.token, c.login], ['T1', 'me'], 'taken from the other band');
+    eq(JSON.parse(ls.getItem('rep_github_config_two_of_us_next')).token, 'T1', 'and kept for this band');
+  },
   'Lyric highlights: lyrics only, kept across transpose and edits, per user'(app, eq) {
     const h = app.hlApi;
     if (!h) return;   // a build from before highlights
