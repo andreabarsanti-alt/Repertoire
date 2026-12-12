@@ -7,6 +7,7 @@ A single-page web app for managing a musical repertoire — built to run on an i
 ## Features
 
 ### Everywhere
+- **Old iPads** — needs iPadOS/iOS Safari 12.2 or newer. Anything on iPadOS 15.4+ (iPad Air 2, mini 4, 5th gen and later) runs the app as normal. Older Safari (iOS 12–13, e.g. iPad Air 1, mini 2/3) can't read the app's script, so the page loads `legacy.js`, a converted copy, instead (the audience page loads `request-legacy.js`). On iOS 12 some rows sit tighter and 📋 Paste can't read the clipboard (paste into the box by hand).
 - **Choice boxes, no checkboxes** — every on/off setting is a small box that shows the current choice as text (e.g. **✓ Ready** / **Not ready**, **Harp** / **No harp**, **🎤 Lyrics only** / **🎸 Chords**, **Standard tuning** / **Half-step down tuning**); tap it to switch. Both choices look the same (only the text changes), and the box keeps its width when tapped, so nothing around it moves
 - **Language** — ⋯ menu → **Language: English** / **Lingua: Italiano** (this device only; English by default). Italian translates the app's buttons, labels, tooltips and messages as they appear; song titles, tags and chord sheets stay as typed, and any text not yet in the translation list stays in English
 
@@ -109,7 +110,7 @@ The plans for what comes next are in [`plans/`](plans/): start with [`overall-pl
 
 ## Hosting on GitHub Pages
 
-1. Push `index.html` (and `request.html`, the audience request page) to the `main` branch. The data lives in separate private repos (`repertoire-bands/Repertoire-data`, its `data` branch, and `repertoire-bands/Repertoire-personal` for each person's own files), which the app reads and writes through the GitHub API with your token
+1. Push `index.html` (and `request.html`, the audience request page, plus their old-Safari copies `legacy.js`/`request-legacy.js`, made by `node tools/build-legacy.mjs`) to the `main` branch. The data lives in separate private repos (`repertoire-bands/Repertoire-data`, its `data` branch, and `repertoire-bands/Repertoire-personal` for each person's own files), which the app reads and writes through the GitHub API with your token
 2. In the repo settings → **Pages** → set source to `main` / `root`
 3. Access at `https://<username>.github.io/<repo>/`
 

@@ -26,7 +26,7 @@
 }
 body {
   background: var(--bg); color: var(--text); font-family: var(--fd);
-  min-height: 100dvh; font-size: 16px; -webkit-tap-highlight-color: transparent;
+  min-height: 100vh; min-height: 100dvh; font-size: 16px; -webkit-tap-highlight-color: transparent;
   overflow-x: hidden;
   background-image: radial-gradient(ellipse at 50% -10%, rgba(61,158,140,.10) 0%, transparent 55%);
 }
@@ -96,11 +96,11 @@ header p { color: var(--text-dim); font-size: 0.9rem; margin-top: 4px; }
 
 /* Bottom sheets */
 .sheet-bg {
-  position: fixed; inset: 0; z-index: 100; background: rgba(0,0,0,.7);
+  position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 100; background: rgba(0,0,0,.7);
   display: flex; align-items: flex-end; justify-content: center;
 }
 .sheet {
-  background: var(--surface); width: 100%; max-width: 560px; max-height: 85dvh; overflow-y: auto;
+  background: var(--surface); width: 100%; max-width: 560px; max-height: 85vh; max-height: 85dvh; overflow-y: auto;
   border-radius: 18px 18px 0 0; border: 1px solid var(--border); border-bottom: none;
   padding: 18px 16px calc(18px + env(safe-area-inset-bottom));
   animation: up .2s ease-out;
@@ -1327,6 +1327,11 @@ setLang(rqLang, true);
 
 if (!DB_BASE || !GIG) showState('🤔', 'Link incompleto', 'Scansiona di nuovo il codice QR, o chiedi il link alla band.');
 else { poll(); countVisit(); }
+</script>
+<script>
+// Old Safari (iOS 12/13) can't parse the script above (`?.`, `??`), so nothing in it ran:
+// load the converted copy instead. tools/build-legacy.mjs makes it and sets v (its hash).
+if (typeof render !== 'function') document.write('<script src="request-legacy.js?v=8333d94401"><\/script>');
 </script>
 </body>
 </html>

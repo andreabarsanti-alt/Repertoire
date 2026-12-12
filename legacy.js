@@ -1,0 +1,11462 @@
+// GENERATED from index.html by tools/build-legacy.mjs for old Safari (iOS 12/13). Do not edit.
+"use strict";
+var _a, _b, _c;
+const PROFILE = new URLSearchParams(location.search).get("profile") || "two_of_us";
+const IS_DEV_COPY = /\/dev\//.test(location.pathname);
+const DATA_BRANCH = IS_DEV_COPY ? "data-next" : "data";
+const DATA_NS = DATA_BRANCH === "data" ? "" : "_next";
+const STORAGE_KEY = "rep_v2" + (PROFILE ? "_" + PROFILE : "") + DATA_NS;
+const SEED_FILE = "repertoire" + (PROFILE ? "_" + PROFILE : "") + ".json";
+const GH_CFG_KEY = "rep_github_config" + (PROFILE ? "_" + PROFILE : "") + DATA_NS;
+const SONGS_FILE = "songs.json";
+const BAND_FILE = "band_" + PROFILE + ".json";
+const DATA_OWNER = "repertoire-bands", DATA_REPO = "Repertoire-data";
+const PERSONAL_REPO = "Repertoire-personal";
+const PROFILES_KEY = "rep_profiles";
+const DEFAULT_PROFILES = [
+  { id: "two_of_us", name: "Two of Us" },
+  { id: "loose_ends", name: "Loose Ends" }
+];
+function getProfiles() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(PROFILES_KEY) || "null");
+    if (Array.isArray(saved) && saved.length) return saved;
+  } catch {
+  }
+  return DEFAULT_PROFILES;
+}
+function saveProfiles(list) {
+  localStorage.setItem(PROFILES_KEY, JSON.stringify(list));
+}
+function slugifyProfile(name) {
+  return name.trim().toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "") || "profile";
+}
+function renderProfileSelect() {
+  var _a2;
+  const sel = document.getElementById("profile-select");
+  const mine = typeof myBandList === "function" ? myBandList() : null;
+  let list = mine || getProfiles();
+  if (!list.some((p) => p.id === PROFILE)) list = [{ id: PROFILE, name: ((_a2 = getProfiles().find((p) => p.id === PROFILE)) == null ? void 0 : _a2.name) || PROFILE }, ...list];
+  sel.innerHTML = list.map((p) => '<option value="'.concat(esc(p.id), '">').concat(esc(p.name), "</option>")).join("") + (!mine || isAdmin() ? '<option value="__manage__">\u270E Edit profiles\u2026</option>' : "");
+  sel.value = PROFILE;
+}
+function deepCopy(x) {
+  return JSON.parse(JSON.stringify(x));
+}
+const LIVE_KINDS = { gig: "Gig", showcase: "Showcase", rehearsal: "Rehearsal", soundcheck: "Soundcheck" };
+function liveKindOf(sl) {
+  return LIVE_KINDS[sl == null ? void 0 : sl.liveType] ? sl.liveType : "gig";
+}
+function liveKindLabel(sl) {
+  return LIVE_KINDS[liveKindOf(sl)];
+}
+const LEGACY_LIVE_DATES = [
+  {
+    test: /^il nove\b.*?(\d{1,2})\/(\d{1,2})\/(\d{4})/i,
+    date: (m) => "".concat(m[3], "-").concat(m[2].padStart(2, "0"), "-").concat(m[1].padStart(2, "0"))
+  },
+  { test: /vaso bastardo/i, date: () => "2026-08-07" }
+];
+function migrateSetlists() {
+  let dirty = false;
+  (db.setlists || []).forEach((sl) => {
+    if (!sl.items) {
+      sl.items = (sl.songIds || []).map((id) => ({ type: "song", songId: id }));
+      delete sl.songIds;
+      dirty = true;
+    }
+    const before = sl.items.length;
+    sl.items = sl.items.filter((it) => it.type !== "subset");
+    if (sl.items.length !== before) dirty = true;
+    if (!sl.type) {
+      const known = LEGACY_LIVE_DATES.map((l) => ({ l, m: sl.name.match(l.test) })).find((x) => x.m);
+      if (known) {
+        sl.type = "live";
+        sl.date = known.l.date(known.m);
+      } else sl.type = "generic";
+      dirty = true;
+    }
+  });
+  return dirty;
+}
+function migrateCrdPlayed(data = db) {
+  if (!data || data.chordsAsPlayed) return false;
+  (data.songs || []).forEach((s) => {
+    if (!s.crd) return;
+    const eff = chordsEffFor(s.key, playKeyFor(s, data.tuneUp));
+    if (eff) s.crd = transposeCrdText(s.crd, eff);
+  });
+  data.chordsAsPlayed = true;
+  return true;
+}
+function migrateAll() {
+  const a = migrateSetlists();
+  const b = migrateCrdPlayed();
+  return a || b;
+}
+let db = { songs: [], setlists: [], tagMeta: {}, tuneUp: false, chordsAsPlayed: true };
+const KB_MODE_KEY = "rep_keyboard_mode_" + PROFILE + DATA_NS;
+let keyboardMode = ((_a = localStorage.getItem(KB_MODE_KEY)) != null ? _a : localStorage.getItem("rep_keyboard_mode")) === "1";
+let pedalAutoMode = localStorage.getItem("rep_pedal_auto") === "1";
+try {
+  localStorage.removeItem("rep_pedal_tap_speed");
+} catch {
+}
+let pedalTapSpeed = localStorage.getItem("rep_pedal_tap_swap") === "1";
+let inlineEditId = null;
+let slEditSongId = null;
+let editSetId = null;
+let activeSetId = null;
+let sortCol = "title", sortDir = "asc";
+let songsCrdFilter = "all";
+const SONGS_CHECKS_KEY = "rep_songs_checks";
+let songsShowChecks = (() => {
+  try {
+    return localStorage.getItem(SONGS_CHECKS_KEY) === "1";
+  } catch {
+    return false;
+  }
+})();
+function toggleSongsChecks() {
+  songsShowChecks = !songsShowChecks;
+  try {
+    localStorage.setItem(SONGS_CHECKS_KEY, songsShowChecks ? "1" : "0");
+  } catch {
+  }
+  renderSongs();
+}
+let songsOwnerFilter = "all";
+let songsScopeFilter = "all";
+let slCrdFilter = "all";
+let slDrag = null;
+let selectedItemIdx = null;
+let crdSongId = null;
+let crdScrollPct = Math.max(5, Math.min(100, parseInt(localStorage.getItem("rep_crd_scroll_pct") || "35", 10)));
+let crdFontSize = parseInt(localStorage.getItem("rep_crd_font") || "24", 10);
+let crdEditKey = "";
+let crdEditTKey = "";
+async function boot() {
+  var _a2, _b2, _c2;
+  if (new URLSearchParams(location.search).has("_hr")) {
+    const clean = new URL(location.href);
+    clean.searchParams.delete("_hr");
+    history.replaceState(null, "", clean.pathname + clean.search + clean.hash);
+  }
+  setAppLang(appLang);
+  if (!DATA_NS && !localStorage.getItem(STORAGE_KEY) && localStorage.getItem("rep_v2")) {
+    localStorage.setItem(STORAGE_KEY, localStorage.getItem("rep_v2"));
+  }
+  IS_GUEST = !((_a2 = getGithubConfig()) == null ? void 0 : _a2.token) && !localHasSongs();
+  if (IS_GUEST) {
+    guestBoot();
+    return;
+  }
+  const saved = localStorage.getItem(STORAGE_KEY);
+  if (saved) {
+    try {
+      db = JSON.parse(saved);
+      let dirty = false;
+      db.songs.forEach((s) => {
+        if ("ugLink" in s) {
+          delete s.ugLink;
+          dirty = true;
+        }
+        if (s.artist) {
+          const existing = (s.tags || "").split(",").map((t) => t.trim()).filter(Boolean);
+          if (!existing.includes(s.artist)) {
+            s.tags = [s.artist, ...existing].join(", ");
+          }
+          delete s.artist;
+          dirty = true;
+        }
+      });
+      if (localStorage.getItem("rep_speed30_" + PROFILE) !== "1") {
+        db.songs.forEach((s) => {
+          if (s.autoSpeed !== 30) {
+            s.autoSpeed = 30;
+            dirty = true;
+          }
+        });
+        localStorage.setItem("rep_speed30_" + PROFILE, "1");
+      }
+      if (migrateAll()) dirty = true;
+      if (dirty) save();
+    } catch (e) {
+      try {
+        localStorage.setItem(STORAGE_KEY + "_unreadable", saved);
+      } catch {
+      }
+      setTimeout(() => toast("This device's saved data couldn't be read (a copy was kept) \u2014 \u2B07 Pull loads the band's data", 6e3), 800);
+    }
+  } else {
+    try {
+      const d = await fetchRepoData();
+      if (d && Array.isArray(d.songs)) {
+        db = d;
+        migrateAll();
+        save();
+        applyUserSettings(d.userSettings);
+      }
+    } catch (e) {
+      setTimeout(() => toast(e.message, 5e3), 500);
+    }
+  }
+  if (!db.tagMeta) db.tagMeta = {};
+  renderProfileSelect();
+  {
+    const g = getGithubConfig(), v = myBands();
+    if ((g == null ? void 0 : g.token) && (!v || Date.now() - v.at > 36e5 || g.login && v.login !== g.login)) myBandsRefresh(true);
+    if (g == null ? void 0 : g.token) setTimeout(() => proposalsRefresh(true), 1500);
+  }
+  renderAll();
+  loadLiveRec();
+  renderLiveRec();
+  liveInit();
+  renderFollowBtn();
+  renderGleadToggle();
+  followStart();
+  syncHeaderHeight();
+  setTimeout(() => updateCheck(true), 3e3);
+  (_c2 = (_b2 = document.fonts) == null ? void 0 : _b2.ready) == null ? void 0 : _c2.then(syncHeaderHeight);
+}
+function switchProfile(name) {
+  if (name === "__manage__") {
+    document.getElementById("profile-select").value = PROFILE;
+    openProfilesModal();
+    return;
+  }
+  if (name === PROFILE) return;
+  const params = new URLSearchParams(location.search);
+  params.set("profile", name);
+  location.search = params.toString();
+}
+function openProfilesModal() {
+  renderProfilesModalList();
+  document.getElementById("f-new-profile-name").value = "";
+  openModal("profiles-modal");
+  document.getElementById("f-new-profile-name").focus();
+}
+function renderProfilesModalList() {
+  const list = getProfiles();
+  document.getElementById("profiles-list").innerHTML = list.map((p) => '\n    <div class="set-item" style="cursor:default">\n      <div class="set-name-col">\n        <span class="set-name">'.concat(esc(p.name), '</span>\n        <span class="set-date">').concat(esc(p.id)).concat(p.id === PROFILE ? " \xB7 current" : "", '</span>\n      </div>\n      <div class="set-actions">\n        <button class="btn btn-danger btn-sm btn-icon" onclick="deleteProfile(').concat(jsq(p.id), ')" ').concat(list.length <= 1 ? "disabled" : "", ' title="').concat(list.length <= 1 ? "Can't delete the last profile" : "Delete profile", '">\u2715</button>\n      </div>\n    </div>')).join("");
+}
+function addProfile() {
+  const nameInput = document.getElementById("f-new-profile-name");
+  const name = nameInput.value.trim();
+  if (!name) {
+    toast("Name is required");
+    return;
+  }
+  const list = getProfiles();
+  const base = slugifyProfile(name);
+  let id = base, n = 2;
+  while (list.some((p) => p.id === id)) id = "".concat(base, "_").concat(n++);
+  list.push({ id, name });
+  saveProfiles(list);
+  nameInput.value = "";
+  renderProfilesModalList();
+  renderProfileSelect();
+  toast('Added "'.concat(name, '" \u2014 switch to it from the dropdown to start adding songs'));
+}
+function deleteProfile(id) {
+  const list = getProfiles();
+  if (list.length <= 1) {
+    toast("Can't delete the last profile");
+    return;
+  }
+  const p = list.find((x) => x.id === id);
+  if (!p) return;
+  if (!confirm('Delete profile "'.concat(p.name, '"? This removes it from the picker and clears its locally-saved data on this device \u2014 anything already pushed to GitHub (repertoire_').concat(id, ".json) is untouched."))) return;
+  saveProfiles(list.filter((x) => x.id !== id));
+  localStorage.removeItem("rep_v2_" + id + DATA_NS);
+  localStorage.removeItem("rep_github_config_" + id + DATA_NS);
+  if (id === PROFILE) {
+    switchProfile(getProfiles()[0].id);
+    return;
+  }
+  renderProfilesModalList();
+  renderProfileSelect();
+  toast('Deleted "'.concat(p.name, '"'));
+}
+function syncHeaderHeight() {
+  var _a2;
+  const h = (_a2 = document.querySelector("header")) == null ? void 0 : _a2.offsetHeight;
+  if (h) document.documentElement.style.setProperty("--hdr-h", h + "px");
+}
+function toggleHdrMore() {
+  document.getElementById("hdr-more").classList.toggle("open");
+  syncHeaderHeight();
+}
+document.addEventListener("click", (e) => {
+  const more = document.getElementById("hdr-more");
+  if (!more.classList.contains("open") || e.target.closest("#hdr-more, #hdr-more-toggle, .hdr-toggles")) return;
+  more.classList.remove("open");
+  syncHeaderHeight();
+});
+function save() {
+  if (IS_GUEST) return;
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(db.songs.some((s) => s.tmp) ? { ...db, songs: db.songs.filter((s) => !s.tmp) } : db));
+}
+function canonVal(v) {
+  if (Array.isArray(v)) {
+    const a = v.map(canonVal);
+    return a.length ? a : void 0;
+  }
+  if (v && typeof v === "object") {
+    const o = {};
+    Object.keys(v).sort().forEach((k) => {
+      const c = canonVal(v[k]);
+      if (c !== void 0) o[k] = c;
+    });
+    return Object.keys(o).length ? o : void 0;
+  }
+  if (v === "" || v === null || v === void 0 || v === false) return void 0;
+  return v;
+}
+function canonSong(s) {
+  return JSON.stringify(canonVal(s) || {});
+}
+function canonSetlist(sl) {
+  if (!sl.items && Array.isArray(sl.songIds)) {
+    const { songIds, ...rest } = sl;
+    sl = { ...rest, items: songIds.map((id) => ({ type: "song", songId: id })) };
+  }
+  return JSON.stringify(canonVal(sl) || {});
+}
+function dbFingerprint(data) {
+  const byId = (arr, f) => (arr || []).map((x) => [x.id || "", f(x)]).sort((p, q) => p[0] < q[0] ? -1 : p[0] > q[0] ? 1 : 0);
+  return JSON.stringify({
+    songs: byId(data.songs, canonSong),
+    setlists: byId(data.setlists, canonSetlist),
+    tagMeta: canonVal(data.tagMeta) || null,
+    tuneUp: !!data.tuneUp,
+    songTally: canonVal(data.songTally) || null
+  });
+}
+function pullDiffLines(loc, rep) {
+  if (dbFingerprint(loc) === dbFingerprint(rep)) return null;
+  const lines = [];
+  const names = (arr) => arr.length > 6 ? arr.slice(0, 6).join(", ") + " and ".concat(arr.length - 6, " more") : arr.join(", ");
+  const diff = (l, r, canon, name, what) => {
+    const L = new Map((l || []).map((x) => [x.id, x])), R = new Map((r || []).map((x) => [x.id, x]));
+    const added = [], dropped = [], edited = [];
+    R.forEach((x, id) => {
+      if (!L.has(id)) added.push(name(x));
+      else if (canon(L.get(id)) !== canon(x)) edited.push(name(x));
+    });
+    L.forEach((x, id) => {
+      if (!R.has(id)) dropped.push(name(x));
+    });
+    const n = (a) => "".concat(a.length, " ").concat(a.length > 1 ? what + "s" : what);
+    if (added.length) lines.push("+ ".concat(n(added), " new: ").concat(names(added)));
+    if (edited.length) lines.push("\u270E ".concat(n(edited), " changed: ").concat(names(edited)));
+    if (dropped.length) lines.push("\u2212 ".concat(n(dropped), " only on this device, will be removed: ").concat(names(dropped)));
+  };
+  diff(loc.songs, rep.songs, canonSong, (s) => s.title || "(untitled)", "song");
+  diff(loc.setlists, rep.setlists, canonSetlist, (sl) => sl.name || "(unnamed)", "setlist");
+  if (!lines.length) lines.push("Settings differ (tag colours, tuning or totals)");
+  return lines;
+}
+function hardReloadPage() {
+  const url = new URL(location.href);
+  url.searchParams.set("_hr", Date.now());
+  location.replace(url.toString());
+}
+const UPDATE_CHECK_KEY = "rep_update_check";
+const UPDATE_CHECK_MS = 24 * 3600 * 1e3;
+async function updateCheck(force) {
+  if (!/^https?:$/.test(location.protocol)) return "off";
+  let last = 0;
+  try {
+    last = +localStorage.getItem(UPDATE_CHECK_KEY) || 0;
+  } catch {
+  }
+  if (!force && Date.now() - last < UPDATE_CHECK_MS) return "skip";
+  try {
+    const r = await fetch(location.pathname + "?_uc=" + Date.now(), { cache: "no-store" });
+    if (!r.ok) return "fail";
+    const m = (await r.text()).match(/^const APP_BUILD = '(\d{4}-[\d-]+ [\d:]+)'/m);
+    try {
+      localStorage.setItem(UPDATE_CHECK_KEY, String(Date.now()));
+    } catch {
+    }
+    if (m && m[1] > APP_BUILD) {
+      document.getElementById("update-msg").textContent = "A new version of the app is out (build ".concat(m[1], "). Update reloads only the app: your songs, setlists and unpushed changes stay.");
+      document.getElementById("update-banner").classList.remove("hidden");
+      syncHeaderHeight();
+      return "new";
+    }
+    return m ? "same" : "fail";
+  } catch {
+    return "fail";
+  }
+}
+async function updateCheckNow() {
+  const res = await updateCheck(true);
+  if (res === "new") {
+    toast("Updating\u2026");
+    hardReloadPage();
+    return;
+  }
+  toast(res === "same" ? "Up to date (build ".concat(APP_BUILD, ")") : res === "off" ? "Update check only works on the published app" : "Couldn't check for updates (offline?)", 3500);
+}
+function updateLater() {
+  document.getElementById("update-banner").classList.add("hidden");
+}
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") updateCheck();
+});
+setInterval(() => updateCheck(), 3600 * 1e3);
+function exportJSON() {
+  const blob = new Blob([JSON.stringify(db, null, 2)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = SEED_FILE;
+  a.click();
+  URL.revokeObjectURL(url);
+  toast("Exported!");
+}
+function importJSON(e) {
+  const f = e.target.files[0];
+  if (!f) return;
+  const r = new FileReader();
+  r.onload = (ev) => {
+    try {
+      const d = JSON.parse(ev.target.result);
+      if (Array.isArray(d.songs) && Array.isArray(d.setlists)) {
+        if (!d.tagMeta) d.tagMeta = db.tagMeta || {};
+        db = d;
+        migrateAll();
+        save();
+        renderAll();
+        toast("Imported!");
+      } else toast("Invalid JSON");
+    } catch {
+      toast("Error reading file");
+    }
+  };
+  r.readAsText(f);
+  e.target.value = "";
+}
+document.querySelectorAll(".tab-btn").forEach((btn) => btn.addEventListener("click", () => {
+  document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
+  document.querySelectorAll(".tab").forEach((t) => t.classList.remove("active"));
+  btn.classList.add("active");
+  document.getElementById("tab-" + btn.dataset.tab).classList.add("active");
+  if (btn.dataset.tab === "live" || btn.dataset.tab === "requests") renderLive();
+  if (btn.dataset.tab === "pastgigs") renderPgTab();
+  if (btn.dataset.tab === "admin") {
+    renderAdminTab();
+    if (isAdmin()) proposalsRefresh(true);
+  }
+  if (btn.dataset.tab === "proposals") {
+    renderMateProposalsTab();
+    proposalsRefresh(true);
+  }
+}));
+function renderAll() {
+  renderAdminTabBtn();
+  renderSongs();
+  renderSets();
+  if (activeSetId) renderSetDetail();
+  syncTuneToggles();
+  renderLiveLists();
+}
+let _resizeTimer;
+window.addEventListener("resize", () => {
+  clearTimeout(_resizeTimer);
+  _resizeTimer = setTimeout(() => {
+    syncHeaderHeight();
+    crdFitPairs(document.getElementById("crd-body"));
+  }, 150);
+});
+const HARP_NAMES = ["C", "Db", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"];
+function harpKeyFor(s) {
+  const k = parseKeyName(s.key);
+  if (!k) return s.harp && s.harp !== "1" ? String(s.harp) : "";
+  return HARP_NAMES[((k.idx + (k.qual ? 3 : 0)) % 12 + 12) % 12];
+}
+function harpLabel(s) {
+  const k = parseKeyName(s.key);
+  if (k) return k.qual ? "Harp ".concat(harpKeyFor(s)) : "Harp";
+  const h = harpKeyFor(s);
+  return h ? "Harp ".concat(h) : "Harp";
+}
+function harpValue(on, key, old) {
+  return on ? old || harpKeyFor({ key }) || "1" : "";
+}
+function kchBadges(s, { noLyrics = false, noMine = false } = {}) {
+  const parts = [];
+  if (s.key) parts.push('<span class="kch">'.concat(esc(s.key), "</span>"));
+  if (s.capo) parts.push('<span class="kch">'.concat(esc(capoText(s.capo)), "</span>"));
+  if (s.harp) parts.push('<span class="kch harp">'.concat(esc(harpLabel(s)), "</span>"));
+  if (s.lyricsOnly && !noLyrics) parts.push('<span class="kch lyrics" title="Lyrics only">\u{1F3A4}</span>');
+  if (!noMine) parts.push(mineChips(s));
+  return parts.join("");
+}
+function mineChips(s) {
+  const parts = [];
+  if (s.mine) parts.push('<span class="kch mine" title="My songs: only you see it">\u{1F464} Mine</span>');
+  if (s.propose) parts.push('<span class="kch prop" title="Proposed to the band with your next \u2B06 Push">\u{1F4E4} Proposed</span>');
+  {
+    const src = mineSource(s);
+    if (src && s.fromSig && followSig(src) !== s.fromSig && followSig(src) !== followSig(s)) parts.push('<span class="kch prop" title="The band\'s song changed since you copied it">\u{1F504} Band changed</span>');
+  }
+  return parts.join("");
+}
+function songTitleLink(s, { cls = "", plainTag = "", wrap = "", crdStop = false, ugOnclick = "" } = {}) {
+  const inner = wrap ? "<".concat(wrap, ' class="no-tr">').concat(esc(s.title), "</").concat(wrap, ">") : '<span class="no-tr">'.concat(esc(s.title), "</span>");
+  if (s.crd) {
+    const stop = crdStop ? "event.stopPropagation();" : "";
+    return '<a class="'.concat(cls ? cls + " " : "", 'crd-open" href="javascript:void(0)" onclick="').concat(stop, "openCrdReader(").concat(jsq(s.id), ')">').concat(inner, "</a>");
+  }
+  return plainTag ? "<".concat(plainTag).concat(cls ? ' class="'.concat(cls, '"') : "", ">").concat(inner, "</").concat(plainTag, ">") : inner;
+}
+function sortBy(col) {
+  sortDir = sortCol === col ? sortDir === "asc" ? "desc" : "asc" : "asc";
+  sortCol = col;
+  renderSongs();
+}
+function renderSongsHeader() {
+  const cls = (c) => sortCol === c ? sortDir === "asc" ? "sort-asc" : "sort-desc" : "sort-ind";
+  document.getElementById("songs-thead").innerHTML = '<tr>\n    <th class="'.concat(cls("title"), '"  data-col="title"  onclick="sortBy(\'title\')">Title</th>\n    <th class="').concat(cls("artist"), '" data-col="artist" onclick="sortBy(\'artist\')" title="Sort by artist (a song\'s first tag)">Artist \xB7 Tags</th>\n    <th title="\u{1F464} My songs">\u{1F464}</th>\n    <th></th>\n  </tr>');
+}
+function setSongsCrdFilter(f) {
+  songsCrdFilter = f;
+  renderSongs();
+}
+function songArtist(s) {
+  return ((s.tags || "").split(",")[0] || "").trim();
+}
+function songTallyRoundAt(kind, saved) {
+  const rs = Object.keys(liveTally()[kind] || {}).map(Number).filter((r) => r <= saved);
+  return rs.length ? Math.max(...rs) : void 0;
+}
+function setSongsOwnerFilter(f) {
+  songsOwnerFilter = f;
+  renderSongs();
+}
+function setSongsScopeFilter(f) {
+  songsScopeFilter = f;
+  renderSongs();
+}
+function setSlCrdFilter(f) {
+  slCrdFilter = f;
+  renderSetDetail();
+}
+function renderSongs() {
+  var _a2, _b2;
+  const q = (document.getElementById("songs-search").value || "").toLowerCase();
+  renderHiddenBtn();
+  let rows = db.songs.filter(
+    (s) => !s.hidden && !s.tmp && (!q || (s.title || "").toLowerCase().includes(q) || (s.tags || "").toLowerCase().includes(q) || (s.key || "").toLowerCase().includes(q)) && (songsCrdFilter === "all" || songsCrdFilter === "with" === !!s.crd) && (songsScopeFilter === "all" || (songsScopeFilter === "tryout" ? !!s.tryOut : !s.tryOut)) && (songsOwnerFilter === "all" || songsOwnerFilter === "mine" === !!s.mine)
+  );
+  {
+    const os = document.getElementById("songs-owner-select");
+    if (os) {
+      if (!db.songs.some((s) => s.mine && !s.hidden) && songsOwnerFilter === "all") os.style.display = "none";
+      else {
+        os.style.display = "";
+        os.value = songsOwnerFilter;
+      }
+    }
+  }
+  (_a2 = document.getElementById("songs-checks-btn")) == null ? void 0 : _a2.classList.toggle("btn-primary", songsShowChecks);
+  (_b2 = document.getElementById("songs-checks-btn")) == null ? void 0 : _b2.classList.toggle("btn-secondary", !songsShowChecks);
+  if (sortCol === "likes" || sortCol === "reqs") sortCol = "title";
+  const val = (s, col) => String(col === "artist" ? songArtist(s) : s[col] || "").toLowerCase();
+  const cmpCol = (a, b, col, dir) => {
+    const av = val(a, col), bv = val(b, col);
+    if (col === "artist" && !av !== !bv) return av ? -1 : 1;
+    return dir === "asc" ? av.localeCompare(bv) : bv.localeCompare(av);
+  };
+  rows.sort((a, b) => cmpCol(a, b, sortCol, sortDir) || (sortCol !== "title" ? val(a, "title").localeCompare(val(b, "title")) : 0));
+  renderSongsHeader();
+  const colCount = 4;
+  const tbody = document.getElementById("songs-tbody");
+  if (!rows.length) {
+    const emptyMsg = q ? "No songs match your search" : songsOwnerFilter === "mine" ? "No \u{1F464} songs of yours here" : songsScopeFilter === "tryout" ? "Every song is \u2713 Ready" : songsScopeFilter === "repertoire" && songsCrdFilter === "with" ? "No \u2713 Ready songs with chords yet" : songsScopeFilter === "repertoire" && songsCrdFilter === "without" ? "No \u2713 Ready songs without chords" : songsScopeFilter === "repertoire" ? "No \u2713 Ready songs yet" : songsCrdFilter === "with" ? "No songs with chords yet" : songsCrdFilter === "without" ? "No songs without chords" : "No songs yet";
+    tbody.innerHTML = '<tr><td colspan="'.concat(colCount, '"><div class="empty">').concat(emptyMsg, "</div></td></tr>");
+    return;
+  }
+  tbody.innerHTML = rows.map(
+    (s) => inlineEditId === s.id ? songEditRow(s) : songDisplayRow(s)
+  ).join("");
+}
+function songDisplayRow(s) {
+  const tagChips = (s.tags || "").split(",").map((t) => t.trim()).filter(Boolean).map((t) => '<span class="tag-chip">'.concat(esc(t), "</span>")).join("");
+  const badges = kchBadges(s, { noMine: true });
+  const mineCol = mineChips(s);
+  const titleEl = songTitleLink(s, { cls: "tbl-title", wrap: "strong" });
+  const checks = songsShowChecks ? '<label class="row-tryout cb" title="Harp (key from the band key)" onclick="event.stopPropagation()">\n        <input type="checkbox" '.concat(s.harp ? "checked" : "", ' onchange="toggleSongHarp(').concat(jsq(s.id), ')"><span class="cb-on">Harp</span><span class="cb-off">No harp</span></label>\n      <label class="row-tryout cb" title="\u{1F3A4} Lyrics only: the chord reader shows the words without chords" onclick="event.stopPropagation()">\n        <input type="checkbox" ').concat(s.lyricsOnly ? "checked" : "", ' onchange="toggleSongLyricsOnly(').concat(jsq(s.id), ')"><span class="cb-on">\u{1F3A4} Lyrics</span><span class="cb-off">\u{1F3B8} Chords</span></label>') : "";
+  const rowCls = readySwap && s.tryOut ? "song-notready-row" : "";
+  return '<tr class="'.concat(rowCls, '" style="cursor:pointer" onclick="handleRowClick(event,').concat(jsq(s.id), ')">\n    <td>\n      ').concat(titleEl, "\n      ").concat(badges ? '<div class="kch-wrap">'.concat(badges, "</div>") : "", "\n    </td>\n    <td>").concat(tagChips, '</td>\n    <td class="mine-col">').concat(mineCol ? '<div class="kch-wrap">'.concat(mineCol, "</div>") : "", '</td>\n    <td><div class="row-actions">\n      <label class="row-tryout cb" title="\u2713 Ready (the audience can request it in Live)" onclick="event.stopPropagation()">\n        <input type="checkbox" ').concat(s.tryOut ? "" : "checked", ' onchange="toggleSongTryOut(').concat(jsq(s.id), ')"><span class="cb-on">\u2713 Ready</span><span class="cb-off">Not ready</span>\n      </label>\n      ').concat(checks, "\n      ").concat(s.mine ? iAmLead() ? '<button class="btn btn-secondary btn-sm" onclick="event.stopPropagation();mineToBand('.concat(jsq(s.id), ')" title="').concat(mineSource(s) ? "Put your version into the band's song (with your next \u2B06 Push)" : "Add this song of yours to the band (with your next \u2B06 Push)", '">\u279C Band</button>') : '<button class="btn btn-secondary btn-sm" onclick="event.stopPropagation();mineProposeToggle('.concat(jsq(s.id), ')" title="').concat(s.propose ? "Withdraw the proposal" : mineSource(s) ? "Propose your changes to the band's song (sent with your next \u2B06 Push)" : "Propose this song to the band (sent with your next \u2B06 Push)", '">').concat(s.propose ? "\u21A9 Withdraw" : "\u{1F4E4} Propose", "</button>") : '<button class="btn btn-secondary btn-sm btn-icon" onclick="event.stopPropagation();songCopyToMine('.concat(jsq(s.id), ')" title="Move to \u{1F464} My songs (the same song), or copy it">\u22EF</button>'), '\n      <button class="btn btn-secondary btn-sm btn-icon" onclick="startInlineEdit(').concat(jsq(s.id), ')" title="Edit">\u270E</button>\n      <button class="btn btn-danger btn-sm btn-icon"    onclick="deleteSong(').concat(jsq(s.id), ')"      title="').concat(s.mine ? "Delete this song of yours" : "Hide from this band (\u{1F648} Hidden songs brings it back)", '">\u2715</button>\n    </div></td>\n  </tr>');
+}
+function songEditRow(s) {
+  const k = 'onkeydown="handleInlineKey(event,'.concat(jsq(s.id), ')"');
+  return '<tr class="editing-row">\n    <td>\n      <input class="inline-fi" id="ie-title" value="'.concat(esc(s.title), '" placeholder="Title" ').concat(k, '>\n      <div class="inline-kch-row">\n        <label class="ie-lbl">Original<input class="inline-fi inline-sm" id="ie-orig" value="').concat(esc(s.origKey || ""), '" onchange="formOrigChanged(\'ie-\')" placeholder="A" title="The key the song was originally recorded in. The chord sheet is saved in this key" ').concat(k, '></label>\n        <label class="ie-lbl">Band key<input class="inline-fi inline-sm" id="ie-key" value="').concat(esc(s.key || ""), '" placeholder="G" title="The band key: the key this band plays the song in (the sounding key). The capo and the half-step tuning give the shapes you play" oninput="formPlayHint(\'ie-\')" ').concat(k, '></label>\n        <label class="ie-lbl">').concat(capoWord(), '<input class="inline-fi inline-sm" id="ie-capo" value="').concat(esc(s.capo || ""), '" placeholder="0" oninput="formPlayHint(\'ie-\')" ').concat(k, '></label>\n        <span class="form-play-hint" id="ie-play">').concat(esc(playHintText(s.key, s.capo)), '</span>\n        <label class="ie-lyr ie-harp cb" title="Harp: its key is the band key, or the relative major for a minor key"><input type="checkbox" id="ie-harp" ').concat(s.harp ? "checked" : "", '><span class="cb-on">Harp</span><span class="cb-off">No harp</span></label>\n        <label class="ie-lyr cb" title="Lyrics only: the chord reader shows the words without chords"><input type="checkbox" id="ie-lyrics" ').concat(s.lyricsOnly ? "checked" : "", '><span class="cb-on">\u{1F3A4} Lyrics only</span><span class="cb-off">\u{1F3B8} Chords</span></label>\n      </div>\n      <div class="ie-checks">\n        <label class="cb"><input type="checkbox" id="ie-tryout" ').concat(s.tryOut ? "" : "checked", '><span class="cb-on">\u2713 Ready</span><span class="cb-off">Not ready</span></label>\n      </div>\n    </td>\n    <td><input class="inline-fi" id="ie-tags" value="').concat(esc(s.tags || ""), '" placeholder="Tags" ').concat(k, '></td>\n    <td></td>\n    <td><div class="row-actions">\n      <button class="btn btn-primary   btn-sm btn-icon" onclick="saveInlineEdit(').concat(jsq(s.id), ')" title="Save">\u2713</button>\n      <button class="btn btn-secondary btn-sm btn-icon" onclick="cancelInlineEdit()"        title="Cancel">\u2715</button>\n    </div></td>\n  </tr>\n  <tr class="editing-row editing-row-crd">\n    <td colspan="4">\n      <label class="crd-edit-label">Chord Sheet (CRD) \u2014 if filled in, this song opens in-app instead of Ultimate Guitar <span style="display:inline-flex;gap:6px"><button type="button" class="crd-expand-btn" onclick="pasteCrdInto(\'ie-crd\')" title="Paste chords copied from the UG app (or anywhere)">\u{1F4CB} Paste</button><button type="button" class="crd-expand-btn" onclick="openCrdEditor(\'ie-crd\')" title="Open full-page editor">\u2922 Full editor</button></span></label>\n      <textarea class="inline-fi fi" id="ie-crd" rows="8" data-key="').concat(esc(sheetKeyFor(s)), '" placeholder="Paste or type a chord/lyric sheet\u2026">').concat(esc(sheetTextFor(s)), "</textarea>\n    </td>\n  </tr>");
+}
+function handleRowClick(e, id) {
+  if (e.target.closest("button, a")) return;
+  startInlineEdit(id);
+}
+function handleInlineKey(e, id) {
+  if (e.key === "Enter") saveInlineEdit(id);
+  if (e.key === "Escape") cancelInlineEdit();
+}
+function startInlineEdit(id) {
+  inlineEditId = id;
+  renderSongs();
+  setTimeout(() => {
+    var _a2;
+    return (_a2 = document.getElementById("ie-title")) == null ? void 0 : _a2.focus();
+  }, 0);
+}
+function saveInlineEdit(id) {
+  var _a2, _b2, _c2, _d, _e, _f, _g, _h, _i;
+  const s = db.songs.find((x) => x.id === id);
+  if (!s) return;
+  const title = (_a2 = document.getElementById("ie-title")) == null ? void 0 : _a2.value.trim();
+  if (!title) {
+    toast("Title is required");
+    return;
+  }
+  s.title = title;
+  s.tags = ((_b2 = document.getElementById("ie-tags")) == null ? void 0 : _b2.value.trim()) || "";
+  s.harp = harpValue(!!((_c2 = document.getElementById("ie-harp")) == null ? void 0 : _c2.checked), s.key, s.harp);
+  s.origKey = ((_d = document.getElementById("ie-orig")) == null ? void 0 : _d.value.trim()) || "";
+  saveBandKeyCapo(
+    s,
+    (_e = document.getElementById("ie-key")) == null ? void 0 : _e.value,
+    (_f = document.getElementById("ie-capo")) == null ? void 0 : _f.value,
+    ((_g = document.getElementById("ie-crd")) == null ? void 0 : _g.value) || "",
+    formSheetKey("ie-")
+  );
+  s.tryOut = !((_h = document.getElementById("ie-tryout")) == null ? void 0 : _h.checked);
+  s.lyricsOnly = !!((_i = document.getElementById("ie-lyrics")) == null ? void 0 : _i.checked);
+  inlineEditId = null;
+  save();
+  renderAll();
+  toast("Song updated");
+}
+function cancelInlineEdit() {
+  inlineEditId = null;
+  renderSongs();
+}
+function resetSongForm() {
+  document.getElementById("song-modal-title").textContent = "Add Song";
+  document.getElementById("f-title").value = "";
+  document.getElementById("f-tags").value = "";
+  document.getElementById("f-key").value = "";
+  document.getElementById("f-orig").value = "";
+  document.getElementById("f-play").textContent = "";
+  document.getElementById("f-capo").value = "";
+  document.getElementById("f-harp").checked = false;
+  document.getElementById("f-crd").value = "";
+  delete document.getElementById("f-crd").dataset.key;
+  document.getElementById("f-tryout").checked = false;
+  document.getElementById("f-lyrics").checked = false;
+  document.getElementById("f-mine").checked = !iAmLead();
+}
+function openSongModal() {
+  resetSongForm();
+  openModal("song-modal");
+  document.getElementById("f-title").focus();
+  catLoad();
+}
+let catCache = null;
+async function catLoad() {
+  const cfg = getGithubConfig();
+  if (!(cfg == null ? void 0 : cfg.token) || catCache && Date.now() - catCache.at < 3e5) return catHitsRender();
+  try {
+    const c = await repoGetFile(cfg, SONGS_FILE);
+    catCache = { at: Date.now(), songs: (c == null ? void 0 : c.songs) || {} };
+  } catch {
+  }
+  catHitsRender();
+}
+function catHitsRender() {
+  const box = document.getElementById("f-cat-hits");
+  if (!box) return;
+  const q = (document.getElementById("f-title").value || "").trim().toLowerCase();
+  if (!catCache || q.length < 2) {
+    box.innerHTML = "";
+    return;
+  }
+  const have = new Map(db.songs.map((x) => [x.id, x]));
+  const hits = Object.entries(catCache.songs).filter(([id, c]) => (c.title || "").toLowerCase().includes(q) && !(have.has(id) && !have.get(id).hidden)).sort((a, b) => (a[1].title || "").localeCompare(b[1].title || "")).slice(0, 6);
+  box.innerHTML = hits.length ? '<div class="cat-hits-h">Already in the catalogue \u2014 use it instead of typing it again:</div>' + hits.map(([id, c]) => {
+    var _a2;
+    return '<button type="button" class="cat-hit" onclick="catPick('.concat(jsq(id), ')"><b>').concat(esc(c.title || ""), "</b>").concat(c.tags ? ' <span class="adm-dim">'.concat(esc(c.tags), "</span>") : "").concat(((_a2 = have.get(id)) == null ? void 0 : _a2.hidden) ? ' <span class="adm-dim">\xB7 \u{1F648} hidden here: bring back</span>' : "").concat(c.crd ? " \u{1F3B8}" : "", "</button>");
+  }).join("") : "";
+}
+function catPick(id, as) {
+  var _a2, _b2, _c2;
+  const pp = !((_a2 = catCache == null ? void 0 : catCache.songs) == null ? void 0 : _a2[id]) ? (_b2 = catPeople == null ? void 0 : catPeople.songs) == null ? void 0 : _b2[id] : null;
+  const c = ((_c2 = catCache == null ? void 0 : catCache.songs) == null ? void 0 : _c2[id]) || (pp == null ? void 0 : pp.e);
+  if (!c) return;
+  const hid = db.songs.find((x) => x.id === id && x.hidden);
+  if (hid) {
+    delete hid.hidden;
+    save();
+    renderAll();
+    closeModal("song-modal");
+    renderCatModal();
+    toast('"'.concat(hid.title, '" is back').concat(iAmLead() ? "" : " \u2014 \u2B06 Push proposes it"));
+    return;
+  }
+  if (db.songs.some((x) => x.id === id)) return;
+  const mine = as ? as === "mine" : document.getElementById("f-mine").checked;
+  const s = catSong(id, c, db.tuneUp, mine);
+  if (pp) {
+    s.land = mineSig(c);
+    if (mine && !iAmLead()) {
+      delete s.ref;
+      s.share = true;
+    }
+  }
+  db.songs.push(s);
+  save();
+  renderAll();
+  closeModal("song-modal");
+  renderCatModal();
+  toast(mine ? '"'.concat(s.title, '" is in \u{1F464} My songs') : iAmLead() ? '"'.concat(s.title, '" added to the band \u2014 \u2B06 Push to share it') : '"'.concat(s.title, '" added \u2014 \u2B06 Push proposes it to the band'), 3500);
+}
+let catBands = null;
+async function openCatModal() {
+  openModal("cat-modal");
+  document.getElementById("cat-q").value = "";
+  document.getElementById("cat-body").innerHTML = '<div class="adm-dim">Loading\u2026</div>';
+  const cfg = getGithubConfig();
+  if (!(cfg == null ? void 0 : cfg.token)) {
+    document.getElementById("cat-body").innerHTML = '<div class="adm-dim">'.concat(esc(NO_TOKEN), "</div>");
+    return;
+  }
+  await catLoad();
+  if (!catBands || Date.now() - catBands.at > 3e5) {
+    try {
+      const h = { "Authorization": "token ".concat(cfg.token), "Accept": "application/vnd.github.v3+json" };
+      const r = await fetch("https://api.github.com/repos/".concat(DATA_OWNER, "/").concat(DATA_REPO, "/contents/?ref=").concat(encodeURIComponent(DATA_BRANCH), "&_=").concat(Date.now()), { headers: h, cache: "no-store" });
+      const ids = r.ok ? (await r.json()).map((f) => {
+        var _a2;
+        return (_a2 = /^band_(.+)\.json$/.exec(f.name)) == null ? void 0 : _a2[1];
+      }).filter(Boolean) : [];
+      const files = await Promise.all(ids.map((id) => repoGetFile(cfg, "band_".concat(id, ".json")).catch(() => null)));
+      catBands = { at: Date.now(), list: ids.map((id, i) => {
+        var _a2, _b2;
+        return { id, name: ((_a2 = files[i]) == null ? void 0 : _a2.name) || id, songs: new Set(Object.entries(((_b2 = files[i]) == null ? void 0 : _b2.songs) || {}).filter(([, b]) => !b.hidden).map(([k]) => k)) };
+      }) };
+    } catch {
+      catBands = { at: Date.now(), list: [] };
+    }
+  }
+  if (!catPeople || Date.now() - catPeople.at > 3e5) catPeople = await catPeopleRead(cfg).catch(() => ({ at: Date.now(), songs: {} }));
+  const sel = document.getElementById("cat-where");
+  sel.innerHTML = '<option value="">Every other song</option><option value="-">No band plays it</option>' + catBands.list.filter((b) => b.id !== PROFILE).map((b) => '<option value="'.concat(esc(b.id), '">In ').concat(esc(b.name), "</option>")).join("");
+  renderCatModal();
+}
+function renderCatModal() {
+  const box = document.getElementById("cat-body");
+  if (!box || document.getElementById("cat-modal").classList.contains("hidden") || !catCache) return;
+  const q = (document.getElementById("cat-q").value || "").trim().toLowerCase(), where = document.getElementById("cat-where").value;
+  const have = new Map(db.songs.map((x) => [x.id, x])), others = ((catBands == null ? void 0 : catBands.list) || []).filter((b) => b.id !== PROFILE);
+  const rows = Object.entries(catCache.songs).filter(([id, c]) => {
+    if (have.has(id) && !have.get(id).hidden) return false;
+    if (q && !((c.title || "") + " " + (c.tags || "")).toLowerCase().includes(q)) return false;
+    const inB = others.filter((b) => b.songs.has(id));
+    return !where || (where === "-" ? !inB.length : inB.some((b) => b.id === where));
+  });
+  if (where === "" || where === "-") for (const [id, p] of Object.entries((catPeople == null ? void 0 : catPeople.songs) || {})) {
+    if (catCache.songs[id] || have.has(id)) continue;
+    if (q && !((p.e.title || "") + " " + (p.e.tags || "")).toLowerCase().includes(q)) continue;
+    rows.push([id, p.e, p.by]);
+  }
+  rows.sort((a, b) => (a[1].title || "").localeCompare(b[1].title || ""));
+  const lead = iAmLead();
+  box.innerHTML = rows.length ? rows.slice(0, 200).map(([id, c, by]) => {
+    var _a2;
+    const inB = others.filter((b) => b.songs.has(id)).map((b) => b.name), hid = (_a2 = have.get(id)) == null ? void 0 : _a2.hidden;
+    return '<div class="cat-row"><div class="cat-row-t"><b>'.concat(esc(c.title || ""), "</b>").concat(c.crd ? " \u{1F3B8}" : "", '<div class="adm-dim">').concat(esc(c.tags || "")).concat(c.tags ? " \xB7 " : "").concat(by ? "\u{1F464} " + esc(by) + "'s" : hid ? "\u{1F648} hidden in this band" : inB.length ? "in " + esc(inB.join(", ")) : "no band", '</div></div>\n      <div class="cat-row-b">').concat(hid ? '<button class="btn btn-secondary btn-sm" onclick="catPick('.concat(jsq(id), ",'band')\">").concat(lead ? "Bring back" : "\u{1F4E4} Propose bringing back", "</button>") : '<button class="btn btn-secondary btn-sm" onclick="catPick('.concat(jsq(id), ",'band')\" title=\"").concat(lead ? "Add it to this band (\u2B06 Push to share)" : "Propose it to this band (sent with your next \u2B06 Push)", '">').concat(lead ? "+ Band" : "\u{1F4E4} Propose", '</button>\n           <button class="btn btn-secondary btn-sm" onclick="catPick(').concat(jsq(id), ',\'mine\')" title="Add it to \u{1F464} My songs: only you see it">\u{1F464} Mine</button>'), "</div></div>");
+  }).join("") + (rows.length > 200 ? '<div class="adm-dim">\u2026and '.concat(rows.length - 200, " more: search to narrow</div>") : "") : '<div class="adm-dim">No songs here</div>';
+}
+let catPeople = null;
+async function catPeopleRead(cfg, withMe) {
+  const headers = { "Authorization": "token ".concat(cfg.token), "Accept": "application/vnd.github.v3+json" };
+  await ghLoginEnsure(cfg);
+  const pre = DATA_NS ? "user-next/" : "user/", me = dataLogin(cfg);
+  const r = await fetch("https://api.github.com/repos/".concat(DATA_OWNER, "/").concat(PERSONAL_REPO, "/git/matching-refs/heads/").concat(pre), { headers, cache: "no-store" });
+  const logins = r.ok ? (await r.json()).map((x) => x.ref.replace(/^refs\/heads\//, "").slice(pre.length)).filter((l) => l && (withMe || l !== me)) : [];
+  const files = await Promise.all(logins.map((l) => repoGetFile(cfg, "mine_".concat(l, ".json"), pre + l, PERSONAL_REPO).catch(() => null)));
+  const songs = {};
+  logins.forEach((by, i) => {
+    var _a2;
+    return Object.entries(((_a2 = files[i]) == null ? void 0 : _a2.songs) || {}).forEach(([id, e]) => {
+      if (!e || e.ref) return;
+      const was = songs[id];
+      if (!was || was.e.share && !e.share) songs[id] = { e, by: e.share ? (was == null ? void 0 : was.by) || by : by, shared: !!((was == null ? void 0 : was.shared) || e.share) };
+      else if (e.share) was.shared = true;
+    });
+  });
+  return { at: Date.now(), songs };
+}
+async function sharePickUp(cfg, catJson) {
+  let people;
+  try {
+    people = await catPeopleRead(cfg, true);
+  } catch {
+    return 0;
+  }
+  catJson.songs = catJson.songs || {};
+  let n = 0;
+  for (const [id, p] of Object.entries(people.songs)) {
+    if (!p.shared || catJson.songs[id]) continue;
+    const e = p.e, c = { origKey: e.origKey || "", crd: e.crd || "", crdKey: e.crd ? e.crdKey || null : null, land: mineSig(e) };
+    V2_CAT_FIELDS.forEach((f) => {
+      c[f] = e[f] || "";
+    });
+    catJson.songs[id] = c;
+    n++;
+  }
+  return n;
+}
+function helpTab(t) {
+  document.querySelectorAll("#help-modal .help-tabs .tab-btn").forEach((b) => b.classList.toggle("active", b.dataset.h === t));
+  document.getElementById("help-mate").classList.toggle("hidden", t !== "mate");
+  document.getElementById("help-lead").classList.toggle("hidden", t !== "lead");
+}
+function catSong(id, c, tuneUp, mine) {
+  const s = { id, title: c.title || "", tags: c.tags || "", origKey: c.origKey || "", key: c.origKey || "", capo: "", harp: "" };
+  const play = playKeyFor(s, tuneUp);
+  s.crd = c.crdKey && play ? crdInKey(c.crd || "", c.crdKey, play) : c.crd || "";
+  if (mine) {
+    s.mine = true;
+    s.ref = true;
+  }
+  return s;
+}
+function saveSong() {
+  const title = document.getElementById("f-title").value.trim();
+  if (!title) {
+    toast("Title is required");
+    return;
+  }
+  db.songs.push({
+    id: uid(),
+    title,
+    tags: document.getElementById("f-tags").value.trim(),
+    key: document.getElementById("f-key").value.trim(),
+    capo: document.getElementById("f-capo").value.trim(),
+    harp: harpValue(document.getElementById("f-harp").checked, document.getElementById("f-key").value.trim()),
+    origKey: document.getElementById("f-orig").value.trim(),
+    crd: formSheetToPlay("f-"),
+    tryOut: !document.getElementById("f-tryout").checked,
+    lyricsOnly: document.getElementById("f-lyrics").checked,
+    ...document.getElementById("f-mine").checked ? { mine: true } : {}
+  });
+  save();
+  renderAll();
+  closeModal("song-modal");
+  toast("Song added");
+}
+function toggleSongTryOut(id) {
+  const s = db.songs.find((x) => x.id === id);
+  if (!s) return;
+  s.tryOut = !s.tryOut;
+  save();
+  renderAll();
+}
+function toggleSongHarp(id) {
+  const s = db.songs.find((x) => x.id === id);
+  if (!s) return;
+  s.harp = harpValue(!s.harp, s.key);
+  save();
+  renderAll();
+}
+function toggleSongLyricsOnly(id) {
+  const s = db.songs.find((x) => x.id === id);
+  if (!s) return;
+  s.lyricsOnly = !s.lyricsOnly;
+  save();
+  renderAll();
+}
+function deleteSong(id) {
+  const s = db.songs.find((x) => x.id === id);
+  if (!s) return;
+  if (s.ref) {
+    if (!confirm('Remove "'.concat(s.title, '" from My songs? The song itself stays in the catalogue (\u{1F4DA} Other songs).'))) return;
+    db.songs = db.songs.filter((x) => x.id !== id);
+    save();
+    renderAll();
+    toast("Removed from My songs");
+    return;
+  }
+  if (s.mine) {
+    if (!confirm('Delete "'.concat(s.title, "\" from My songs? Only you have it, so it's gone for good after your next \u2B06 Push."))) return;
+    db.songs = db.songs.filter((x) => x.id !== id);
+    save();
+    renderAll();
+    toast("Song deleted");
+    return;
+  }
+  if (!confirm('Hide "'.concat(s.title, '" from this band? It stays in the catalogue (and in other bands), setlists that use it show it greyed, and you can bring it back from \u{1F648} Hidden songs.'))) return;
+  s.hidden = true;
+  save();
+  renderAll();
+  toast("Song hidden \u2014 \u{1F648} Hidden songs brings it back");
+  liveSongDeleted(id);
+}
+function visibleSongs() {
+  return db.songs.filter((s) => !s.hidden && !s.tmp);
+}
+function renderHiddenBtn() {
+  const b = document.getElementById("songs-hidden-btn");
+  if (!b) return;
+  const n = db.songs.filter((s) => s.hidden).length;
+  b.textContent = "\u{1F648} Hidden (".concat(n, ")");
+  b.style.display = n ? "" : "none";
+  renderProposalsBtn();
+}
+function openHiddenModal() {
+  const list = db.songs.filter((s) => s.hidden).sort((a, b) => (a.title || "").localeCompare(b.title || ""));
+  document.getElementById("hidden-list").innerHTML = list.length ? list.map((s) => '<div class="hidden-row"><span>'.concat(esc(s.title), "<small>").concat(esc(songArtist(s) || ""), '</small></span>\n      <button class="btn btn-secondary btn-sm" onclick="restoreHiddenSong(').concat(jsq(s.id), ')">Bring back</button></div>')).join("") : '<div class="empty" style="padding:20px">No hidden songs</div>';
+  openModal("hidden-modal");
+}
+function restoreHiddenSong(id) {
+  const s = db.songs.find((x) => x.id === id);
+  if (!s) return;
+  delete s.hidden;
+  save();
+  renderAll();
+  openHiddenModal();
+  toast('"'.concat(s.title, '" is back'));
+}
+function iAmLead() {
+  if (liveSignedIn() && fbIsAdmin === false && fbRole !== null && fbRole !== "lead") return false;
+  if (isAdmin()) return true;
+  const list = myBandList();
+  return list ? myBandRole() === "lead" : true;
+}
+function mineToBand(id) {
+  const s = db.songs.find((x) => x.id === id);
+  if (!(s == null ? void 0 : s.mine)) return;
+  if (s.ref) {
+    if (!confirm('Put "'.concat(s.title, '" ').concat(s.bandHidden ? "back " : "", "in the band? Everyone in the band sees it after your next \u2B06 Push."))) return;
+    if (s.bandEntry) V2_BAND_SONG_FIELDS.forEach((f) => {
+      if (f === "hidden") return;
+      if (s.bandEntry[f] === void 0) delete s[f];
+      else s[f] = s.bandEntry[f];
+    });
+    ["mine", "ref", "bandHidden", "bandEntry", "propose"].forEach((f) => delete s[f]);
+    save();
+    renderAll();
+    toast("In the band now \u2014 \u2B06 Push to share it");
+    return;
+  }
+  const src = mineSource(s);
+  if (src) {
+    if (!confirm("Replace the band's \"".concat(src.title, '" with your version? Everyone gets it after your next \u2B06 Push; your \u{1F464} copy goes.'))) return;
+    mineCopyToBand(s, src);
+    save();
+    renderAll();
+    toast("The band's song has your version now \u2014 \u2B06 Push to share it", 3500);
+    return;
+  }
+  if (!confirm('Add "'.concat(s.title, '" to the band? Everyone in the band sees it after your next \u2B06 Push.'))) return;
+  delete s.mine;
+  delete s.propose;
+  save();
+  renderAll();
+  toast("In the band now \u2014 \u2B06 Push to share it");
+}
+let toMeId = null;
+function songCopyToMine(id) {
+  const s = db.songs.find((x) => x.id === id);
+  if (!s || s.mine) return;
+  toMeId = id;
+  const twin = db.songs.find((x) => x.mine && !x.hidden && (x.title || "").trim().toLowerCase() === (s.title || "").trim().toLowerCase());
+  document.getElementById("tome-title").textContent = s.title || "";
+  document.getElementById("tome-note").textContent = (twin ? "You already have a \u{1F464} song with this title. " : "") + (iAmLead() ? "" : "As a mate, hiding it from the band goes to the leads as a proposal.");
+  openModal("tome-modal");
+}
+function songToMineGo(move) {
+  const s = db.songs.find((x) => x.id === toMeId);
+  closeModal("tome-modal");
+  if (!s || s.mine) return;
+  if (move) songMoveToMine(s);
+  else songMineCopy(s);
+  if (move) liveSongDeleted(s.id);
+  save();
+  renderAll();
+  toast(move ? "Moved to \u{1F464} My songs, out of the band".concat(iAmLead() ? "" : " (proposed)", " \u2014 \u2B06 Push to keep it") : "Copied into \u{1F464} My songs \u2014 \u2B06 Push to keep it", 4e3);
+}
+function songMoveToMine(s) {
+  s.bandEntry = {};
+  V2_BAND_SONG_FIELDS.forEach((f) => {
+    if (s[f] !== void 0) s.bandEntry[f] = s[f];
+  });
+  delete s.hidden;
+  delete s.bandEntry.hidden;
+  s.mine = true;
+  s.ref = true;
+  s.bandHidden = true;
+  return s;
+}
+function songMineCopy(s) {
+  const { hidden, propose, ...rest } = JSON.parse(JSON.stringify(s));
+  const c = { ...rest, id: uid(), mine: true, from: s.id, fromSha: db.baseSha || null, fromSig: followSig(s) };
+  db.songs.push(c);
+  return c;
+}
+function mineSource(s) {
+  return (s == null ? void 0 : s.mine) && s.from ? db.songs.find((x) => x.id === s.from && !x.mine && !x.hidden) || null : null;
+}
+function mineCopyToBand(c, b) {
+  const skip = ["id", "mine", "propose", "hidden", ...MINE_LINK];
+  for (const [f, v] of Object.entries(JSON.parse(JSON.stringify(c)))) if (!skip.includes(f)) b[f] = v;
+  db.songs = db.songs.filter((x) => x !== c);
+}
+function mineProposeToggle(id) {
+  const s = db.songs.find((x) => x.id === id);
+  if (!(s == null ? void 0 : s.mine)) return;
+  if (s.propose) delete s.propose;
+  else s.propose = true;
+  save();
+  renderAll();
+  toast(s.propose ? "Proposed: it goes to the band's leads with your next \u2B06 Push" : "Proposal withdrawn (with your next \u2B06 Push)", 3500);
+}
+const propNorm = (v) => v === void 0 || v === null || v === false ? "" : v;
+const propEq = (a, b) => JSON.stringify(propNorm(a)) === JSON.stringify(propNorm(b));
+function proposalOps(base, cur, refused, fromBase) {
+  var _a2, _b2, _c2, _d, _e, _f, _g, _h, _i;
+  const ops = [], bc = ((_a2 = base.cat) == null ? void 0 : _a2.songs) || {}, bb = ((_b2 = base.band) == null ? void 0 : _b2.songs) || {}, cc = ((_c2 = cur.cat) == null ? void 0 : _c2.songs) || {}, cb = ((_d = cur.band) == null ? void 0 : _d.songs) || {};
+  for (const s of db.songs) {
+    if (s.ref) {
+      const c02 = bc[s.id] || cc[s.id];
+      if (c02 && cc[s.id]) {
+        const op2 = songEditOp(s, s.id, c02, {}, cc, {}, refused, V2_BAND_SONG_FIELDS);
+        if (op2) ops.push({ ...op2, cat: true });
+      }
+      if (cb[s.id]) {
+        const want = s.propose ? "" : s.bandHidden ? true : null, now = propNorm(cb[s.id].hidden), was = propNorm((_e = bb[s.id]) == null ? void 0 : _e.hidden);
+        if (want !== null && !propEq(now, want) && !refused.has("".concat(s.id, "|hidden|").concat(JSON.stringify(want)))) ops.push({ type: "editSong", id: s.id, title: s.title, changes: { hidden: { from: was, to: want } }, ...want === true ? { move: true } : {} });
+      } else if (s.propose) ops.push({ type: "addSong", id: s.id, song: mineEntry(s, db.tuneUp) });
+      continue;
+    }
+    if (s.mine) {
+      if (!s.propose) continue;
+      if (s.from && cb[s.from] && cc[s.from]) {
+        const fb = s.fromSha && (fromBase == null ? void 0 : fromBase[s.fromSha]) || base;
+        const c02 = ((_g = (_f = fb.cat) == null ? void 0 : _f.songs) == null ? void 0 : _g[s.from]) || bc[s.from] || cc[s.from], b02 = ((_i = (_h = fb.band) == null ? void 0 : _h.songs) == null ? void 0 : _i[s.from]) || bb[s.from] || cb[s.from];
+        const op2 = songEditOp(s, s.from, c02, b02, cc, cb, refused, ["hidden"]);
+        if (op2) ops.push({ ...op2, copy: s.id });
+        continue;
+      }
+      if (!cb[s.id]) ops.push({ type: "addSong", id: s.id, song: mineEntry(s, db.tuneUp) });
+      continue;
+    }
+    const c0 = bc[s.id], b0 = bb[s.id];
+    if (!c0 || !b0) {
+      if (!cb[s.id]) ops.push({ type: "addSong", id: s.id, song: mineEntry(s, db.tuneUp) });
+      continue;
+    }
+    const op = songEditOp(s, s.id, c0, b0, cc, cb, refused, []);
+    if (op) ops.push(op);
+  }
+  return [...ops, ...setlistOps(base, cur, refused)];
+}
+function songEditOp(s, id, c0, b0, cc, cb, refused, skip) {
+  var _a2;
+  const changes = {};
+  const add = (f, from, to, now, extra) => {
+    if (propEq(from, to) || propEq(now, to) || refused.has("".concat(id, "|").concat(f, "|").concat(JSON.stringify(propNorm(to))))) return;
+    changes[f] = { from: propNorm(from), to: propNorm(to), ...extra };
+  };
+  [...V2_CAT_FIELDS, "origKey"].forEach((f) => {
+    var _a3;
+    return add(f, c0[f] || "", s[f] || "", ((_a3 = cc[id]) == null ? void 0 : _a3[f]) || "");
+  });
+  const play = playKeyFor(s, db.tuneUp);
+  if (c0.crdKey && play) {
+    if (crdInKey(c0.crd || "", c0.crdKey, play) !== (s.crd || "")) {
+      const to = crdInKey(s.crd || "", play, c0.crdKey), now = cc[id] ? crdInKey(cc[id].crd || "", cc[id].crdKey || c0.crdKey, c0.crdKey) : "";
+      add("crd", c0.crd || "", to, now, { key: c0.crdKey });
+    }
+  } else add("crd", c0.crd || "", s.crd || "", ((_a2 = cc[id]) == null ? void 0 : _a2.crd) || "", { key: play || null });
+  V2_BAND_SONG_FIELDS.filter((f) => !skip.includes(f)).forEach((f) => {
+    var _a3;
+    return add(f, b0[f], s[f], (_a3 = cb[id]) == null ? void 0 : _a3[f]);
+  });
+  return Object.keys(changes).length ? { type: "editSong", id, title: s.title, changes } : null;
+}
+const SL_FIELDS = ["name", "type", "date", "liveType", "img"];
+const SL_ITEM_FIELDS = ["type", "songId", "altSongId", "useAlt", "name"];
+const slItem = (it) => {
+  const o = {};
+  SL_ITEM_FIELDS.forEach((f) => {
+    const v = propNorm(it[f]);
+    if (v !== "") o[f] = v;
+  });
+  return o;
+};
+const slSig = (sl) => JSON.stringify([SL_FIELDS.map((f) => propNorm(sl == null ? void 0 : sl[f])), ((sl == null ? void 0 : sl.items) || []).map((it) => [it.iid, slItem(it)])]);
+function setlistOps(base, cur, refused) {
+  var _a2, _b2;
+  const ops = [], bs = new Map((((_a2 = base.band) == null ? void 0 : _a2.setlists) || []).map((sl) => [sl.id, slIids(JSON.parse(JSON.stringify(sl)))]));
+  const cs = new Map((((_b2 = cur.band) == null ? void 0 : _b2.setlists) || []).map((sl) => [sl.id, slIids(JSON.parse(JSON.stringify(sl)))]));
+  const keep = (op) => {
+    const k = "set|" + JSON.stringify(op);
+    if (!refused.has(k)) ops.push(op);
+  };
+  const band = db.setlists.filter((sl) => !sl.mine);
+  band.forEach((sl) => (sl.items || []).forEach((it) => {
+    if (!it.iid) it.iid = uid();
+  }));
+  for (const sl of band) {
+    const b = bs.get(sl.id), c = cs.get(sl.id);
+    if (c && slSig(c) === slSig(sl)) continue;
+    if (!b) {
+      if (!c) keep({ type: "addSetlist", id: sl.id, name: sl.name, setlist: { ...JSON.parse(JSON.stringify(sl)), items: sl.items.map((it) => ({ iid: it.iid, ...slItem(it) })) } });
+      continue;
+    }
+    if (slSig(b) === slSig(sl)) continue;
+    const fields = {};
+    SL_FIELDS.forEach((f) => {
+      if (!propEq(b[f], sl[f]) && !propEq(c == null ? void 0 : c[f], sl[f])) fields[f] = { from: propNorm(b[f]), to: propNorm(sl[f]) };
+    });
+    const bi = new Map(b.items.map((it) => [it.iid, it])), li = new Set(sl.items.map((it) => it.iid));
+    const items = [];
+    b.items.forEach((it) => {
+      if (!li.has(it.iid)) items.push({ op: "remove", iid: it.iid, item: slItem(it) });
+    });
+    const A = b.items.map((it) => it.iid).filter((x) => li.has(x)), B = sl.items.map((it) => it.iid).filter((x) => bi.has(x));
+    const L = Array.from({ length: A.length + 1 }, () => new Uint16Array(B.length + 1));
+    for (let i = A.length - 1; i >= 0; i--) for (let j = B.length - 1; j >= 0; j--) L[i][j] = A[i] === B[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+    const stay = /* @__PURE__ */ new Set();
+    for (let i = 0, j = 0; i < A.length && j < B.length; ) {
+      if (A[i] === B[j]) {
+        stay.add(A[i]);
+        i++;
+        j++;
+      } else if (L[i + 1][j] >= L[i][j + 1]) i++;
+      else j++;
+    }
+    sl.items.forEach((it, k) => {
+      const after = k ? sl.items[k - 1].iid : null;
+      if (!bi.has(it.iid)) {
+        items.push({ op: "insert", iid: it.iid, after, item: slItem(it) });
+        return;
+      }
+      if (!stay.has(it.iid)) items.push({ op: "move", iid: it.iid, after, item: slItem(it) });
+      const was = slItem(bi.get(it.iid)), now = slItem(it), ch = {};
+      SL_ITEM_FIELDS.forEach((f) => {
+        if (!propEq(was[f], now[f])) ch[f] = { from: propNorm(was[f]), to: propNorm(now[f]) };
+      });
+      if (Object.keys(ch).length) items.push({ op: "set", iid: it.iid, item: now, changes: ch });
+    });
+    if (Object.keys(fields).length || items.length) keep({ type: "editSetlist", id: sl.id, name: sl.name, fields, items });
+  }
+  for (const [id, b] of bs) if (!band.some((sl) => sl.id === id) && cs.has(id)) keep({ type: "deleteSetlist", id, name: b.name });
+  return ops;
+}
+function setlistApply(sl, op, picks = {}) {
+  slIids(sl);
+  const find = (iid) => sl.items.findIndex((it) => it.iid === iid);
+  const place = (it, after) => {
+    const k = after == null ? -1 : find(after);
+    sl.items.splice(k < 0 && after != null ? sl.items.length : k + 1, 0, it);
+  };
+  for (const [f, ch] of Object.entries(op.fields || {})) {
+    if (picks[f] === "now") continue;
+    if (ch.to === "") delete sl[f];
+    else sl[f] = ch.to;
+  }
+  for (const x of op.items || []) {
+    const k = find(x.iid);
+    if (x.op === "remove") {
+      if (k >= 0) sl.items.splice(k, 1);
+      continue;
+    }
+    if (x.op === "insert") {
+      if (k < 0) place({ iid: x.iid, ...x.item }, x.after);
+      continue;
+    }
+    if (x.op === "move") {
+      if (k >= 0) {
+        const [it] = sl.items.splice(k, 1);
+        place(it, x.after);
+      }
+      continue;
+    }
+    if (x.op === "set" && k >= 0) {
+      const it = sl.items[k];
+      for (const [f, ch] of Object.entries(x.changes || {})) {
+        if (picks[x.iid + "." + f] === "now") continue;
+        if (ch.to === "") delete it[f];
+        else it[f] = ch.to;
+      }
+    }
+  }
+}
+function propDir(branch) {
+  return "proposals/".concat(PROFILE);
+}
+async function propList(cfg, branch, headers, sub = "") {
+  const r = await fetch("https://api.github.com/repos/".concat(DATA_OWNER, "/").concat(PERSONAL_REPO, "/contents/").concat(propDir()).concat(sub, "?ref=").concat(encodeURIComponent(branch), "&_=").concat(Date.now()), { headers, cache: "no-store" });
+  if (r.status === 404) return [];
+  if (!r.ok) throw new Error("proposals ".concat(r.status));
+  const files = (await r.json()).filter((f) => /\.json$/.test(f.name));
+  return Promise.all(files.map(async (f) => ({ branch, path: f.path, sha: f.sha, data: await repoGetFile(cfg, f.path, branch, PERSONAL_REPO).catch(() => null) })));
+}
+async function proposalWrite(cfg, ucfg, headers, curCat, curBand) {
+  if (!db.baseSha) {
+    toast("To propose changes, \u2B07 Pull once first (edits not pushed yet are replaced)", 6e3);
+    return 0;
+  }
+  const [bc, bb] = await Promise.all([repoGetFile(cfg, SONGS_FILE, db.baseSha).catch(() => null), repoGetFile(cfg, BAND_FILE, db.baseSha).catch(() => null)]);
+  if (!bc || !bb) {
+    toast("Couldn't read the version this copy came from \u2014 \u2B07 Pull, then push again", 6e3);
+    return 0;
+  }
+  const base = { cat: bc, band: bb }, fromBase = { [db.baseSha]: base };
+  for (const sha of new Set(db.songs.filter((s) => s.mine && s.propose && s.fromSha && !fromBase[s.fromSha]).map((s) => s.fromSha))) {
+    const [c, b] = await Promise.all([repoGetFile(cfg, SONGS_FILE, sha).catch(() => null), repoGetFile(cfg, BAND_FILE, sha).catch(() => null)]);
+    if (c && b) fromBase[sha] = { cat: c, band: b };
+  }
+  const mine = [...await propList(cfg, ucfg.branch, headers), ...await propList(cfg, ucfg.branch, headers, "/done")].filter((p) => p.data);
+  const open = mine.find((p) => p.data.status === "open");
+  const refused = /* @__PURE__ */ new Set();
+  mine.filter((p) => p.data.status !== "open").forEach((p) => (p.data.ops || []).forEach((op, i) => {
+    var _a2;
+    if ((((_a2 = p.data.decided) == null ? void 0 : _a2.ops) || []).includes(i)) return;
+    if (op.type === "editSong") Object.entries(op.changes || {}).forEach(([f, ch]) => refused.add("".concat(op.id, "|").concat(f, "|").concat(JSON.stringify(ch.to))));
+    else if (/Setlist$/.test(op.type)) refused.add("set|" + JSON.stringify(op));
+  }));
+  const ops = proposalMerge(proposalOps(base, { cat: curCat, band: curBand }, refused, fromBase), (open == null ? void 0 : open.data.ops) || [], curBand);
+  if (!ops.length) {
+    if (open) {
+      await repoPutFile(ucfg, open.path.replace(/\/([^/]+)$/, "/done/$1"), JSON.stringify({ ...open.data, status: "withdrawn", at: (/* @__PURE__ */ new Date()).toISOString() }, null, 1), null, headers);
+      await fetch("https://api.github.com/repos/".concat(DATA_OWNER, "/").concat(PERSONAL_REPO, "/contents/").concat(open.path), { method: "DELETE", headers, body: JSON.stringify({ message: "Proposal withdrawn", sha: open.sha, branch: ucfg.branch }) }).catch(() => {
+      });
+    }
+    return 0;
+  }
+  if (open && JSON.stringify(open.data.ops) === JSON.stringify(ops)) return ops.length;
+  const id = open ? open.path.split("/").pop().replace(/\.json$/, "") : (/* @__PURE__ */ new Date()).toISOString().replace(/[:.]/g, "-");
+  const data = { v: 1, by: dataLogin(cfg), at: (/* @__PURE__ */ new Date()).toISOString(), band: PROFILE, baseSha: db.baseSha || null, status: "open", ops };
+  await repoPutFile(ucfg, "".concat(propDir(), "/").concat(id, ".json"), JSON.stringify(data, null, 1), open == null ? void 0 : open.sha, headers);
+  setTimeout(() => proposalsRefresh(true), 0);
+  return ops.length;
+}
+async function proposalAuthor(cfg, p, headers) {
+  var _a2;
+  const r = await fetch("https://api.github.com/repos/".concat(DATA_OWNER, "/").concat(PERSONAL_REPO, "/commits?sha=").concat(encodeURIComponent(p.branch), "&path=").concat(encodeURIComponent(p.path), "&per_page=1&_=").concat(Date.now()), { headers, cache: "no-store" });
+  if (!r.ok) return null;
+  const c = (await r.json())[0];
+  return ((_a2 = c == null ? void 0 : c.author) == null ? void 0 : _a2.login) || null;
+}
+function proposalMerge(ops, old, curBand) {
+  var _a2;
+  const out = ops.map((o) => JSON.parse(JSON.stringify(o)));
+  for (const o of old) {
+    if (o.type === "addSong") {
+      const s = db.songs.find((x) => x.id === o.id);
+      if ((s == null ? void 0 : s.mine) && !s.propose || ((_a2 = curBand == null ? void 0 : curBand.songs) == null ? void 0 : _a2[o.id])) continue;
+    }
+    if (o.copy) {
+      const c = db.songs.find((x) => x.id === o.copy);
+      if (!(c == null ? void 0 : c.mine) || !c.propose) continue;
+    }
+    const n = out.find((x) => x.type === o.type && x.id === o.id && !x.cat === !o.cat && !x.copy === !o.copy);
+    if (!n) {
+      out.push(o);
+      continue;
+    }
+    if (o.type === "editSong") {
+      for (const [f, ch] of Object.entries(o.changes || {})) if (!(f in n.changes)) n.changes[f] = ch;
+    }
+  }
+  return out;
+}
+let propItems = [], propCur = null, propBusy = false, propErr = "";
+async function proposalsRefresh(quiet) {
+  var _a2;
+  const cfg = getGithubConfig();
+  if (!(cfg == null ? void 0 : cfg.token)) return;
+  const headers = { "Authorization": "token ".concat(cfg.token), "Accept": "application/vnd.github.v3+json" };
+  try {
+    await ghLoginEnsure(cfg);
+    let branches = [userBranch(cfg)];
+    if (iAmLead()) {
+      const r = await fetch("https://api.github.com/repos/".concat(DATA_OWNER, "/").concat(PERSONAL_REPO, "/git/matching-refs/heads/").concat(DATA_NS ? "user-next/" : "user/"), { headers, cache: "no-store" });
+      if (r.ok) branches = (await r.json()).map((x) => x.ref.replace(/^refs\/heads\//, ""));
+    }
+    const lists = branches.map((b) => propList(cfg, b, headers).catch(() => []));
+    if (!iAmLead()) lists.push(propList(cfg, branches[0], headers, "/done").catch(() => []));
+    const all = (await Promise.all(lists)).flat().filter((p) => p.data && p.data.band === PROFILE);
+    propItems = all.sort((a, b) => String(b.data.at).localeCompare(String(a.data.at)));
+    propErr = "";
+  } catch (e) {
+    propErr = e.message;
+    if (!quiet) toast("Couldn't read proposals: " + e.message, 4e3);
+  }
+  renderProposalsBtn();
+  if (!((_a2 = document.getElementById("prop-modal")) == null ? void 0 : _a2.classList.contains("hidden"))) renderProposals();
+}
+function propOpenForMe() {
+  return propItems.filter((p) => p.data.status === "open");
+}
+function renderProposalsBtn() {
+  var _a2, _b2;
+  renderAdminBadge();
+  renderMateProposalsBtn();
+  if ((_a2 = document.getElementById("tab-proposals")) == null ? void 0 : _a2.classList.contains("active")) renderMateProposalsTab();
+  if (isAdmin() && ((_b2 = document.getElementById("tab-admin")) == null ? void 0 : _b2.classList.contains("active"))) renderAdminTab();
+  const b = document.getElementById("songs-prop-btn");
+  if (!b) return;
+  if (isAdmin()) {
+    b.style.display = "none";
+    return;
+  }
+  if (iAmLead()) {
+    const n = propOpenForMe().length;
+    b.textContent = "\u{1F4E5} Proposals (".concat(n, ")");
+    b.style.display = n ? "" : "none";
+  } else b.style.display = "none";
+}
+async function openProposalsModal() {
+  document.getElementById("prop-title").textContent = iAmLead() ? "\u{1F4E5} Proposals" : "\u{1F4E4} My proposals";
+  openModal("prop-modal");
+  propCur = null;
+  renderProposals();
+  await proposalsRefresh();
+  if (iAmLead()) {
+    const cfg = getGithubConfig();
+    const [cat, band] = await Promise.all([repoGetFile(cfg, SONGS_FILE).catch(() => null), repoGetFile(cfg, BAND_FILE).catch(() => null)]);
+    propCur = { cat: cat || { songs: {} }, band: band || { songs: {} } };
+  }
+  renderProposals();
+}
+function propLineDiff(a, b) {
+  const A = String(a || "").split("\n"), B = String(b || "").split("\n");
+  if (A.length * B.length > 25e4) return '<span class="del">'.concat(esc(a), '</span><span class="add">').concat(esc(b), "</span>");
+  const L = Array.from({ length: A.length + 1 }, () => new Uint16Array(B.length + 1));
+  for (let i2 = A.length - 1; i2 >= 0; i2--) for (let j2 = B.length - 1; j2 >= 0; j2--) L[i2][j2] = A[i2] === B[j2] ? L[i2 + 1][j2 + 1] + 1 : Math.max(L[i2 + 1][j2], L[i2][j2 + 1]);
+  const out = [];
+  let i = 0, j = 0;
+  while (i < A.length || j < B.length) {
+    if (i < A.length && j < B.length && A[i] === B[j]) {
+      out.push('<span class="ctx"> '.concat(esc(A[i]) || " ", "</span>"));
+      i++;
+      j++;
+    } else if (i < A.length && (j >= B.length || L[i + 1][j] >= L[i][j + 1])) {
+      out.push('<span class="del">-'.concat(esc(A[i]), "</span>"));
+      i++;
+    } else {
+      out.push('<span class="add">+'.concat(esc(B[j]), "</span>"));
+      j++;
+    }
+  }
+  return out.join("");
+}
+function lcsMap(o, x) {
+  const L = Array.from({ length: o.length + 1 }, () => new Uint32Array(x.length + 1));
+  for (let i = o.length - 1; i >= 0; i--) for (let j = x.length - 1; j >= 0; j--) L[i][j] = o[i] === x[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+  const m = new Array(o.length).fill(-1);
+  for (let i = 0, j = 0; i < o.length && j < x.length; ) {
+    if (o[i] === x[j]) {
+      m[i] = j;
+      i++;
+      j++;
+    } else if (L[i + 1][j] >= L[i][j + 1]) i++;
+    else j++;
+  }
+  return m;
+}
+function diff3(base, cur, prop) {
+  const o = String(base || "").split("\n"), a = String(cur || "").split("\n"), b = String(prop || "").split("\n");
+  if (o.length * Math.max(a.length, b.length) > 4e5) return { ok: false, text: cur };
+  const ma = lcsMap(o, a), mb = lcsMap(o, b), out = [], same = (x, y) => x.length === y.length && x.every((v, k) => v === y[k]);
+  let i = 0, ia = 0, ib = 0, ok = true;
+  for (let guard = 0; guard < 1e5; guard++) {
+    while (i < o.length && ma[i] === ia && mb[i] === ib) {
+      out.push(o[i]);
+      i++;
+      ia++;
+      ib++;
+    }
+    if (i >= o.length && ia >= a.length && ib >= b.length) break;
+    let j = i;
+    while (j < o.length && (ma[j] < 0 || mb[j] < 0)) j++;
+    const ea = j < o.length ? ma[j] : a.length, eb = j < o.length ? mb[j] : b.length;
+    const O = o.slice(i, j), A = a.slice(ia, ea), B = b.slice(ib, eb);
+    if (same(A, O)) out.push(...B);
+    else if (same(B, O) || same(A, B)) out.push(...A);
+    else {
+      ok = false;
+      out.push(...A);
+    }
+    i = j;
+    ia = ea;
+    ib = eb;
+  }
+  return { ok, text: out.join("\n") };
+}
+const PROP_FIELD = { title: "Title", tags: "Artist \xB7 tags", ugLink: "UG link", origKey: "Original key", crd: "Chords", key: "Band key", harp: "Harp", tryOut: "Not ready", attrs: "Attributes", hidden: "Hidden" };
+const propShow = (v) => v === "" ? '<span style="color:var(--text-dim)">\u2014</span>' : v === true ? "yes" : esc(typeof v === "string" ? v : JSON.stringify(v));
+function propNow(op, f) {
+  var _a2, _b2, _c2, _d;
+  const c = (_b2 = (_a2 = propCur == null ? void 0 : propCur.cat) == null ? void 0 : _a2.songs) == null ? void 0 : _b2[op.id], b = (_d = (_c2 = propCur == null ? void 0 : propCur.band) == null ? void 0 : _c2.songs) == null ? void 0 : _d[op.id];
+  if (f === "crd") return c ? op.changes.crd.key && c.crdKey ? crdInKey(c.crd || "", c.crdKey, op.changes.crd.key) : c.crd || "" : "";
+  return propNorm(V2_BAND_SONG_FIELDS.includes(f) ? b == null ? void 0 : b[f] : c == null ? void 0 : c[f]);
+}
+function renderMateProposalsBtn() {
+  var _a2;
+  const b = document.getElementById("proposals-tab-btn"), g = document.getElementById("proposals-badge");
+  if (!b || !g) return;
+  const on = !!((_a2 = getGithubConfig()) == null ? void 0 : _a2.token) && !isAdmin() && !iAmLead();
+  b.style.display = on ? "" : "none";
+  const n = on ? propItems.filter((p) => propShownToMate(p) && p.data.status !== "open").length : 0;
+  g.textContent = n;
+  g.classList.toggle("hidden", !n);
+}
+function renderMateProposalsTab() {
+  var _a2;
+  const root = document.getElementById("proposals-root");
+  if (!root) return;
+  root.innerHTML = '<div class="live-bar"><h3 class="live-req-h">\u{1F4E4} My proposals</h3>\n      <span class="live-status">'.concat(esc(((_a2 = getProfiles().find((p) => p.id === PROFILE)) == null ? void 0 : _a2.name) || PROFILE), '</span>\n      <span class="live-bar-right"><button class="btn btn-secondary btn-sm btn-icon" onclick="proposalsRefresh()" title="Check for answers">\u21BB</button></span></div>\n    ').concat(propMateHtml());
+}
+function propShownToMate(p) {
+  return p.data.status !== "withdrawn" && !p.data.cleared;
+}
+async function proposalClear(k) {
+  const p = propItems[k];
+  if (!p || p.data.status === "open") return;
+  if (!confirm("Clear this proposal from your list? It can't be brought back here.")) return;
+  const cfg = getGithubConfig();
+  try {
+    await repoPutFile({ ...cfg, owner: DATA_OWNER, repo: PERSONAL_REPO, branch: p.branch }, p.path, JSON.stringify({ ...p.data, cleared: (/* @__PURE__ */ new Date()).toISOString() }, null, 1), p.sha, adminHeaders(cfg));
+    p.data.cleared = true;
+    toast("Proposal cleared");
+  } catch (e) {
+    toast("Couldn't clear it: " + e.message, 5e3);
+  }
+  await proposalsRefresh(true);
+}
+function propOpLine(op) {
+  var _a2;
+  return op.type === "addSong" ? "\u2795 " + esc(((_a2 = op.song) == null ? void 0 : _a2.title) || "") : op.type === "addSetlist" ? "\u2795 Setlist " + esc(op.name || "") : op.type === "deleteSetlist" ? "\u{1F5D1} Setlist " + esc(op.name || "") : op.type === "editSetlist" ? "\u270E Setlist " + esc(op.name || "") : op.move ? "\u279C " + esc(op.title || "") + ": out of the band (to their \u{1F464} songs)" : "\u270E " + esc(op.title || "") + ": " + Object.keys(op.changes || {}).map((f) => PROP_FIELD[f] || f).join(", ");
+}
+function renderProposals() {
+  const el = document.getElementById("prop-body");
+  if (!el) return;
+  const lead = iAmLead();
+  if (propErr) {
+    el.innerHTML = '<div class="live-err">'.concat(esc(propErr), "</div>");
+    return;
+  }
+  if (!lead) {
+    el.innerHTML = propMateHtml();
+    return;
+  }
+  propLeadRender(el);
+}
+function propMateHtml() {
+  if (propErr) return '<div class="live-err">'.concat(esc(propErr), "</div>");
+  {
+    return propItems.filter(propShownToMate).map((p) => {
+      var _a2;
+      const d = p.data, st = { open: "\u23F3 Waiting for a lead", accepted: "\u2713 Accepted", partly: "\u25D0 Partly accepted", rejected: "\u2715 Not accepted" }[d.status] || d.status;
+      return '<div class="prop-card"><div class="prop-h">'.concat(esc(new Date(d.at).toLocaleString()), " \xB7 ").concat(st, "</div>\n        ").concat((d.ops || []).map((op, i) => '<div class="prop-op">'.concat(propOpLine(op)).concat(d.decided ? (d.decided.ops || []).includes(i) ? ' <span class="prop-st ok">\u2713</span>' : ' <span class="prop-st cf">\u2715</span>' : "", "</div>")).join(""), "\n        ").concat(d.reply ? '<div style="margin-top:6px">\u{1F4AC} '.concat(esc(d.reply)).concat(((_a2 = d.decided) == null ? void 0 : _a2.by) ? " \u2014 " + esc(d.decided.by) : "", "</div>") : "", "\n        ").concat(d.status !== "open" ? '<div class="adm-dim" style="margin-top:4px">\u2B07 Pull brings in what was accepted. <button class="btn btn-secondary btn-sm" onclick="proposalClear('.concat(propItems.indexOf(p), ')" title="Take it off this list">\u{1F5D1} Clear</button></div>') : "", "</div>");
+    }).join("") || '<div class="empty" style="padding:20px">No proposals yet \u2014 a \u2B06 Push sends your song and setlist changes here</div>';
+  }
+}
+function propLeadRender(el) {
+  const list = propOpenForMe();
+  if (!propCur) {
+    el.innerHTML = '<div class="empty" style="padding:20px">Reading\u2026</div>';
+    return;
+  }
+  el.innerHTML = list.map((p) => {
+    const k = propItems.indexOf(p), d = p.data;
+    return '<div class="prop-card"><div class="prop-h">'.concat(esc(d.by), " \xB7 ").concat(esc(new Date(d.at).toLocaleString()), " \xB7 ").concat(d.ops.length, " change").concat(d.ops.length > 1 ? "s" : "", "</div>\n      ").concat(d.ops.map((op, j) => {
+      var _a2, _b2, _c2;
+      const id = "pp-".concat(k, "-").concat(j);
+      if (/Setlist$/.test(op.type) && !propCur) return "";
+      if (op.type === "addSong") {
+        const have = !!((_a2 = propCur.band.songs) == null ? void 0 : _a2[op.id]), m = op.song || {};
+        return '<div class="prop-op'.concat(have ? " dis" : "", '"><label class="cb"><input type="checkbox" id="').concat(id, '" ').concat(have ? "disabled" : "checked", '><span class="cb-on">\u2713 Accept</span><span class="cb-off">Skip</span></label> <label>\u2795 <b>').concat(esc(m.title || ""), '</b> <span class="adm-dim">').concat(esc(m.tags || "")).concat(m.key ? " \xB7 key " + esc(m.key) : "").concat(m.origKey ? " \xB7 original " + esc(m.origKey) : "", "</span></label>").concat(have ? ' <span class="prop-st same">already in the band</span>' : "", "\n            ").concat(m.crd ? '<details><summary class="adm-dim">Chords</summary><div class="prop-diff">'.concat(esc(m.crd), "</div></details>") : "", "</div>");
+      }
+      if (/Setlist$/.test(op.type)) return propSetlistHtml(op, id);
+      const gone = !((_b2 = propCur.cat.songs) == null ? void 0 : _b2[op.id]) || !op.cat && !((_c2 = propCur.band.songs) == null ? void 0 : _c2[op.id]);
+      const rows = Object.entries(op.changes || {}).map(([f, ch]) => {
+        const now = gone ? "" : propNow(op, f), same = propEq(now, ch.to), clean = propEq(now, ch.from);
+        const mg = f === "crd" && !same && !clean ? diff3(ch.from, now, ch.to) : null;
+        const st = same ? '<span class="prop-st same">already</span>' : clean ? '<span class="prop-st ok">\u2713 applies</span>' : '<span class="prop-st cf">\u26A0 changed meanwhile'.concat((mg == null ? void 0 : mg.ok) ? " \u2014 the edits combine" : "", '</span><br><select class="fi" id="').concat(id, "-").concat(f, '" style="font-size:.75rem;padding:2px">').concat((mg == null ? void 0 : mg.ok) ? '<option value="merge">combine both</option>' : "", '<option value="to">use proposed</option><option value="now">keep current</option></select>');
+        if (f === "crd") return "<tr><td>".concat(PROP_FIELD.crd, '</td><td colspan="2"><div class="prop-diff">').concat(propLineDiff(now, (mg == null ? void 0 : mg.ok) ? mg.text : ch.to), "</div>").concat((mg == null ? void 0 : mg.ok) ? '<div class="adm-dim" style="font-size:.72rem">Shown: current \u2192 both combined</div>' : "", "</td><td>").concat(st, "</td></tr>");
+        return "<tr><td>".concat(PROP_FIELD[f] || esc(f), "</td><td>").concat(propShow(ch.to), "</td><td>").concat(propShow(now), "</td><td>").concat(st, "</td></tr>");
+      }).join("");
+      return '<div class="prop-op'.concat(gone ? " dis" : "", '"><label class="cb"><input type="checkbox" id="').concat(id, '" ').concat(gone ? "disabled" : "checked", '><span class="cb-on">\u2713 Accept</span><span class="cb-off">Skip</span></label> <label>\u270E <b>').concat(esc(op.title || op.id), "</b></label>").concat(op.cat ? ' <span class="adm-dim">\xB7 the song itself: every band that plays it sees this</span>' : "").concat(gone ? ' <span class="prop-st same">no longer in the band</span>' : "", '\n          <table class="prop-tbl"><tr><th></th><th>Proposed</th><th>Now</th><th></th></tr>').concat(rows, "</table></div>");
+    }).join(""), '\n      <textarea class="fi" id="pp-').concat(k, '-reply" rows="2" placeholder="Reply (optional)" style="margin-top:8px"></textarea>\n      <div class="acc-row" style="margin-top:6px"><button class="btn btn-primary btn-sm" onclick="proposalDecide(').concat(k, ', true)">\u2713 Accept ticked</button>\n        <button class="btn btn-secondary btn-sm" onclick="proposalDecide(').concat(k, ', false)">\u2715 Reject all</button></div></div>');
+  }).join("") || '<div class="empty" style="padding:20px">No open proposals</div>';
+}
+async function proposalDecide(k, accept) {
+  var _a2, _b2;
+  const p = propItems[k];
+  if (!p || propBusy) return;
+  const cfg = getGithubConfig(), d = p.data;
+  const headers = { "Authorization": "token ".concat(cfg.token), "Content-Type": "application/json", "Accept": "application/vnd.github.v3+json" };
+  const reply = (((_a2 = document.getElementById("pp-".concat(k, "-reply"))) == null ? void 0 : _a2.value) || "").trim().slice(0, 500);
+  const picked = accept ? d.ops.map((op, j) => {
+    var _a3;
+    return ((_a3 = document.getElementById("pp-".concat(k, "-").concat(j))) == null ? void 0 : _a3.checked) ? j : -1;
+  }).filter((j) => j >= 0) : [];
+  if (accept && !picked.length) {
+    toast("Tick at least one song, or Reject all");
+    return;
+  }
+  if (!accept && !confirm("Reject ".concat(d.by, "'s proposal?"))) return;
+  propBusy = true;
+  try {
+    if (accept) {
+      const who = await proposalAuthor(cfg, p, headers);
+      if (who !== d.by || p.branch !== (DATA_NS ? "user-next/" : "user/") + d.by) throw new Error("it says it's from ".concat(d.by, " but ").concat(who ? "was written by " + who : "its author can't be checked", " \u2014 not applied"));
+    }
+    const done = [];
+    if (picked.length) {
+      const [cat, band] = await Promise.all([repoGetWithSha(cfg, SONGS_FILE, headers), repoGetWithSha(cfg, BAND_FILE, headers)]);
+      const C = cat.json, B = band.json;
+      C.songs = C.songs || {};
+      B.songs = B.songs || {};
+      for (const j of picked) {
+        const op = d.ops[j];
+        if (op.type === "addSong") {
+          if (B.songs[op.id]) continue;
+          const m = op.song || {}, c = { origKey: m.origKey || "", crd: m.crd || "", crdKey: m.crd ? m.crdKey || null : null }, be = {};
+          if (m.land && !C.songs[op.id]) c.land = m.land;
+          V2_CAT_FIELDS.forEach((f) => {
+            c[f] = m[f] || "";
+          });
+          V2_BAND_SONG_FIELDS.forEach((f) => {
+            if (m[f] !== void 0) be[f] = m[f];
+          });
+          if (be.key === void 0) be.key = "";
+          C.songs[op.id] = { ...C.songs[op.id] || {}, ...c };
+          B.songs[op.id] = be;
+          done.push(j);
+          propApplyLocal(op, null);
+          continue;
+        }
+        if (/Setlist$/.test(op.type)) {
+          B.setlists = B.setlists || [];
+          if (op.type === "addSetlist") {
+            if (B.setlists.some((sl) => sl.id === op.id)) continue;
+            B.setlists.push(JSON.parse(JSON.stringify(op.setlist)));
+            if (!db.setlists.some((sl) => sl.id === op.id)) db.setlists.push(JSON.parse(JSON.stringify(op.setlist)));
+          } else if (op.type === "deleteSetlist") {
+            if (!B.setlists.some((sl) => sl.id === op.id)) continue;
+            B.setlists = B.setlists.filter((sl) => sl.id !== op.id);
+            db.setlists = db.setlists.filter((sl) => sl.id !== op.id || sl.mine);
+            if (activeSetId === op.id) activeSetId = null;
+          } else {
+            const sl = B.setlists.find((x) => x.id === op.id);
+            if (!sl) continue;
+            const picks = propSetlistPicks("pp-".concat(k, "-").concat(j), op);
+            setlistApply(sl, op, picks);
+            const mineSl = db.setlists.find((x) => x.id === op.id && !x.mine);
+            if (mineSl) {
+              setlistApply(mineSl, op, picks);
+              for (const key of Object.keys(picks)) {
+                const [iid, f] = key.includes(".") ? key.split(".") : [null, key];
+                const src = iid ? sl.items.find((it) => it.iid === iid) : sl, dst = iid ? mineSl.items.find((it) => it.iid === iid) : mineSl;
+                if (src && dst) {
+                  if (src[f] === void 0) delete dst[f];
+                  else dst[f] = src[f];
+                }
+              }
+            }
+          }
+          done.push(j);
+          continue;
+        }
+        if (!C.songs[op.id] || !B.songs[op.id] && !op.cat) continue;
+        const set = {};
+        for (const [f, ch] of Object.entries(op.changes || {})) {
+          const sel = document.getElementById("pp-".concat(k, "-").concat(j, "-").concat(f));
+          if (sel && sel.value === "merge" && f === "crd") {
+            const c = C.songs[op.id], now = ch.key && c.crdKey ? crdInKey(c.crd || "", c.crdKey, ch.key) : c.crd || "";
+            const mg = diff3(ch.from, now, ch.to);
+            const m = { ...ch, to: mg.ok ? mg.text : now };
+            C.songs[op.id].crd = m.to;
+            C.songs[op.id].crdKey = m.to ? ch.key : null;
+            set[f] = m;
+            continue;
+          }
+          if (sel && sel.value === "now") {
+            const c = C.songs[op.id], b = B.songs[op.id] || {};
+            set[f] = f === "crd" ? { to: c.crd || "", key: c.crdKey || null } : { to: propNorm(V2_BAND_SONG_FIELDS.includes(f) ? b[f] : c[f]) };
+            continue;
+          }
+          set[f] = ch;
+          if (f === "crd") {
+            C.songs[op.id].crd = ch.to;
+            C.songs[op.id].crdKey = ch.to ? ch.key : null;
+          } else if (V2_BAND_SONG_FIELDS.includes(f)) {
+            if (!B.songs[op.id]) continue;
+            if (ch.to === "") delete B.songs[op.id][f];
+            else B.songs[op.id][f] = ch.to;
+          } else C.songs[op.id][f] = ch.to;
+        }
+        if (op.move && ((_b2 = set.hidden) == null ? void 0 : _b2.to) === true) delete B.songs[op.id];
+        done.push(j);
+        propApplyLocal(op, set);
+      }
+      if (done.length) {
+        const songsToo = done.some((j) => !/Setlist$/.test(d.ops[j].type));
+        B.rev = (B.rev || 0) + 1;
+        if (songsToo) {
+          C.rev = (C.rev || 0) + 1;
+          await repoPutFile(cfg, SONGS_FILE, JSON.stringify(C, null, 1), cat.sha, headers);
+        }
+        await repoPutFile(cfg, BAND_FILE, JSON.stringify(B, null, 1), band.sha, headers);
+      }
+    }
+    const status = !accept ? "rejected" : done.length === d.ops.length ? "accepted" : done.length ? "partly" : "rejected";
+    const out = { ...d, status, reply, decided: { by: dataLogin(cfg), at: (/* @__PURE__ */ new Date()).toISOString(), ops: done } };
+    const doneCfg = { ...cfg, repo: PERSONAL_REPO, branch: p.branch }, donePath = p.path.replace(/\/([^/]+)$/, "/done/$1");
+    await repoPutFile(doneCfg, donePath, JSON.stringify(out, null, 1), null, headers);
+    await fetch("https://api.github.com/repos/".concat(DATA_OWNER, "/").concat(PERSONAL_REPO, "/contents/").concat(p.path), {
+      method: "DELETE",
+      headers,
+      body: JSON.stringify({ message: "Proposal decided: ".concat(status), sha: p.sha, branch: p.branch })
+    }).catch(() => {
+    });
+    save();
+    renderAll();
+    toast(status === "rejected" ? "Proposal rejected" : "Accepted ".concat(done.length, " song").concat(done.length > 1 ? "s" : "", " \u2014 in the band now"), 3500);
+  } catch (e) {
+    toast("Couldn't decide: " + e.message + " \u2014 try again", 5e3);
+  }
+  propBusy = false;
+  propCur = null;
+  renderProposals();
+  openProposalsModal();
+}
+const propItemTitle = (it) => {
+  var _a2;
+  return it.type === "section" ? "\xA7 ".concat(it.name || "Section") : it.type === "section-end" ? "(end of section)" : ((_a2 = db.songs.find((s) => s.id === (it.useAlt && it.altSongId ? it.altSongId : it.songId))) == null ? void 0 : _a2.title) || "missing song";
+};
+function propSetlistHtml(op, id) {
+  var _a2;
+  const cur = (propCur.band.setlists || []).find((sl) => sl.id === op.id);
+  if (op.type === "addSetlist") {
+    const have = !!cur;
+    return '<div class="prop-op'.concat(have ? " dis" : "", '"><label class="cb"><input type="checkbox" id="').concat(id, '" ').concat(have ? "disabled" : "checked", '><span class="cb-on">\u2713 Accept</span><span class="cb-off">Skip</span></label> <label>\u2795 New setlist <b>').concat(esc(op.name || ""), "</b></label>").concat(have ? ' <span class="prop-st same">already in the band</span>' : "", '\n      <div class="adm-dim" style="font-size:.78rem">').concat((((_a2 = op.setlist) == null ? void 0 : _a2.items) || []).map(propItemTitle).map(esc).join(" \xB7 "), "</div></div>");
+  }
+  if (op.type === "deleteSetlist") return '<div class="prop-op'.concat(cur ? "" : " dis", '"><label class="cb"><input type="checkbox" id="').concat(id, '" ').concat(cur ? "" : "disabled", '><span class="cb-on">\u2713 Accept</span><span class="cb-off">Skip</span></label> <label>\u{1F5D1} Delete setlist <b>').concat(esc(op.name || ""), "</b></label>").concat(cur ? ' <span class="prop-st cf">not ticked by default</span>' : ' <span class="prop-st same">already gone</span>', "</div>");
+  if (!cur) return '<div class="prop-op dis"><label class="cb"><input type="checkbox" id="'.concat(id, '" disabled><span class="cb-on">\u2713 Accept</span><span class="cb-off">Skip</span></label> <label>\u270E Setlist <b>').concat(esc(op.name || ""), '</b></label> <span class="prop-st same">no longer in the band</span></div>');
+  slIids(cur);
+  const has = (iid) => cur.items.some((it) => it.iid === iid), curItem = (iid) => slItem(cur.items.find((it) => it.iid === iid) || {});
+  const rows = Object.entries(op.fields || {}).map(([f, ch]) => {
+    const now = propNorm(cur[f]), same = propEq(now, ch.to), clean = propEq(now, ch.from);
+    const st = same ? '<span class="prop-st same">already</span>' : clean ? '<span class="prop-st ok">\u2713 applies</span>' : '<span class="prop-st cf">\u26A0 changed meanwhile</span><br><select class="fi" id="'.concat(id, "-f-").concat(f, '" style="font-size:.75rem;padding:2px"><option value="to">use proposed</option><option value="now">keep current</option></select>');
+    return "<tr><td>".concat({ name: "Name", type: "Type", date: "Date", liveType: "Kind", img: "Image" }[f] || esc(f), "</td><td>").concat(f === "img" ? ch.to ? "new image" : "removed" : propShow(ch.to), "</td><td>").concat(f === "img" ? now ? "an image" : "\u2014" : propShow(now), "</td><td>").concat(st, "</td></tr>");
+  }).join("");
+  const lines = (op.items || []).map((x) => {
+    var _a3;
+    const t = esc(propItemTitle(x.item)), after = x.after == null ? "at the top" : "after " + esc(propItemTitle(curItem(x.after).type ? curItem(x.after) : ((_a3 = op.items.find((y) => y.iid === x.after)) == null ? void 0 : _a3.item) || {}));
+    if (x.op === "remove") return "<div>\u2212 ".concat(t, " ").concat(has(x.iid) ? '<span class="prop-st ok">\u2713</span>' : '<span class="prop-st same">already gone</span>', "</div>");
+    if (x.op === "insert") return "<div>+ ".concat(t, ", ").concat(after, " ").concat(has(x.iid) ? '<span class="prop-st same">already there</span>' : '<span class="prop-st ok">\u2713</span>', "</div>");
+    if (x.op === "move") return "<div>\u2195 ".concat(t, " moved ").concat(after, " ").concat(has(x.iid) ? '<span class="prop-st ok">\u2713</span>' : '<span class="prop-st same">no longer there</span>', "</div>");
+    return Object.entries(x.changes || {}).map(([f, ch]) => {
+      var _a4, _b2;
+      const now = has(x.iid) ? propNorm(curItem(x.iid)[f]) : "", clean = propEq(now, ch.from), same = propEq(now, ch.to);
+      const what = f === "useAlt" ? ch.to ? "plays the alternate" : "plays the main song" : f === "altSongId" ? ch.to ? "alternate: ".concat(esc(((_a4 = db.songs.find((s) => s.id === ch.to)) == null ? void 0 : _a4.title) || "a song")) : "no alternate" : f === "songId" ? "song: ".concat(esc(((_b2 = db.songs.find((s) => s.id === ch.to)) == null ? void 0 : _b2.title) || "a song")) : "".concat(esc(f), ": ").concat(propShow(ch.to));
+      return "<div>\u270E ".concat(t, " \u2014 ").concat(what, " ").concat(!has(x.iid) ? '<span class="prop-st same">no longer there</span>' : same ? '<span class="prop-st same">already</span>' : clean ? '<span class="prop-st ok">\u2713</span>' : '<span class="prop-st cf">\u26A0 changed meanwhile</span> <select class="fi" id="'.concat(id, "-i-").concat(x.iid.replace(/[^\w-]/g, "_"), "-").concat(f, '" style="font-size:.75rem;padding:2px"><option value="to">use proposed</option><option value="now">keep current</option></select>'), "</div>");
+    }).join("");
+  }).join("");
+  return '<div class="prop-op"><label class="cb"><input type="checkbox" id="'.concat(id, '" checked><span class="cb-on">\u2713 Accept</span><span class="cb-off">Skip</span></label> <label>\u270E Setlist <b>').concat(esc(op.name || ""), "</b></label>\n    ").concat(rows ? '<table class="prop-tbl"><tr><th></th><th>Proposed</th><th>Now</th><th></th></tr>'.concat(rows, "</table>") : "", '\n    <div style="font-size:.8rem;margin-top:6px">').concat(lines, "</div></div>");
+}
+function propSetlistPicks(id, op) {
+  const picks = {};
+  Object.keys(op.fields || {}).forEach((f) => {
+    var _a2;
+    if (((_a2 = document.getElementById("".concat(id, "-f-").concat(f))) == null ? void 0 : _a2.value) === "now") picks[f] = "now";
+  });
+  (op.items || []).forEach((x) => Object.keys(x.changes || {}).forEach((f) => {
+    var _a2;
+    if (((_a2 = document.getElementById("".concat(id, "-i-").concat(x.iid.replace(/[^\w-]/g, "_"), "-").concat(f))) == null ? void 0 : _a2.value) === "now") picks[x.iid + "." + f] = "now";
+  }));
+  return picks;
+}
+let slMoveId = null;
+function openSlMove(id) {
+  const sl = db.setlists.find((x) => x.id === id);
+  if (!sl) return;
+  slMoveId = id;
+  const others = (myBandList() || []).filter((b) => b.id !== PROFILE && (isAdmin() || b.role === "lead"));
+  const opts = [["band", sl.mine ? "This band's setlists" : "This band (a duplicate)"], ["mine", "\u{1F464} My setlists"], ...others.map((b) => ["band:" + b.id, b.name])];
+  document.getElementById("slmove-body").innerHTML = '<div class="fg"><label>\u201C'.concat(esc(sl.name), '\u201D to</label>\n    <select class="fi" id="slmove-to">').concat(opts.map(([v, t]) => '<option value="'.concat(esc(v), '">').concat(esc(t), "</option>")).join(""), '</select></div>\n    <div class="adm-dim" style="font-size:.78rem">Other bands are listed where you\'re a lead. Move removes it from here').concat(sl.mine ? "" : iAmLead() ? "" : " (as a proposal to the leads)", ".</div>");
+  openModal("slmove-modal");
+}
+function slCopyFor(sl, toMine) {
+  const c = JSON.parse(JSON.stringify(sl));
+  c.id = uid();
+  (c.items || []).forEach((it) => {
+    it.iid = uid();
+  });
+  if (toMine) c.mine = true;
+  else delete c.mine;
+  let dropped = 0;
+  if (!toMine) c.items = (c.items || []).filter((it) => {
+    var _a2, _b2;
+    const bad = it.type === "song" && ((_a2 = db.songs.find((s) => s.id === it.songId)) == null ? void 0 : _a2.mine);
+    if (bad) {
+      dropped++;
+      return false;
+    }
+    if (it.altSongId && ((_b2 = db.songs.find((s) => s.id === it.altSongId)) == null ? void 0 : _b2.mine)) {
+      delete it.altSongId;
+      delete it.useAlt;
+    }
+    return true;
+  });
+  return { c, dropped };
+}
+async function slMoveGo(move) {
+  var _a2;
+  const sl = db.setlists.find((x) => x.id === slMoveId);
+  if (!sl) return;
+  const to = document.getElementById("slmove-to").value;
+  const sameKind = to === "mine" && !!sl.mine || to === "band" && !sl.mine;
+  if (move && sameKind) {
+    toast("It's already there");
+    return;
+  }
+  if (move && !confirm("Move \u201C".concat(sl.name, "\u201D? It's removed from ").concat(sl.mine ? "My setlists" : "this band").concat(!sl.mine && !iAmLead() ? " (your next \u2B06 Push proposes that)" : "", "."))) return;
+  const note = (d) => d ? " (".concat(d, " \u{1F464} song").concat(d > 1 ? "s" : "", " left out: propose them to the band first)") : "";
+  if (to === "band" || to === "mine") {
+    const { c, dropped } = slCopyFor(sl, to === "mine");
+    if (sameKind) c.name = sl.name + " (copy)";
+    db.setlists.push(c);
+    if (move) db.setlists = db.setlists.filter((x) => x.id !== sl.id);
+    activeSetId = c.id;
+    save();
+    renderSets();
+    renderSetDetail();
+    closeModal("slmove-modal");
+    toast("".concat(move ? "Moved" : "Copied", " to ").concat(to === "mine" ? "My setlists" : "this band").concat(note(dropped)).concat(to === "band" ? " \u2014 \u2B06 Push to share it" : ""), 4500);
+    return;
+  }
+  const target = to.slice(5), cfg = getGithubConfig();
+  if (!(cfg == null ? void 0 : cfg.token)) {
+    toast(NO_TOKEN, 4e3);
+    return;
+  }
+  const headers = { "Authorization": "token ".concat(cfg.token), "Content-Type": "application/json", "Accept": "application/vnd.github.v3+json" };
+  try {
+    const f = await repoGetWithSha(cfg, "band_".concat(target, ".json"), headers);
+    if (!f.json) throw new Error("that band has no file yet");
+    const T = f.json;
+    T.songs = T.songs || {};
+    T.setlists = T.setlists || [];
+    const { c, dropped } = slCopyFor(sl, false);
+    let added = 0;
+    (c.items || []).forEach((it) => [it.songId, it.altSongId].filter(Boolean).forEach((id) => {
+      if (T.songs[id]) return;
+      const s = db.songs.find((x) => x.id === id);
+      if (!s) return;
+      const be = { key: s.key || "" };
+      if (s.harp) be.harp = s.harp;
+      T.songs[id] = be;
+      added++;
+    }));
+    T.setlists.push(c);
+    T.rev = (T.rev || 0) + 1;
+    await repoPutFile(cfg, "band_".concat(target, ".json"), JSON.stringify(T, null, 1), f.sha, headers);
+    if (move) {
+      db.setlists = db.setlists.filter((x) => x.id !== sl.id);
+      if (activeSetId === sl.id) activeSetId = null;
+      save();
+      renderSets();
+      renderSetDetail();
+    }
+    closeModal("slmove-modal");
+    const name = ((_a2 = (myBandList() || []).find((b) => b.id === target)) == null ? void 0 : _a2.name) || target;
+    toast("".concat(move ? "Moved" : "Copied", " to ").concat(name).concat(added ? ", ".concat(added, " song").concat(added > 1 ? "s" : "", " added to its list") : "").concat(note(dropped), ". Its devices get it on \u2B07 Pull."), 5e3);
+  } catch (e) {
+    toast("Couldn't copy: " + e.message, 5e3);
+  }
+}
+function propApplyLocal(op, set) {
+  var _a2;
+  if (op.type === "addSong") {
+    const m = op.song || {};
+    let s2 = db.songs.find((x) => x.id === op.id);
+    if (s2 && !s2.mine) return;
+    if (!s2) {
+      s2 = { id: op.id };
+      db.songs.push(s2);
+    }
+    delete s2.mine;
+    delete s2.propose;
+    V2_CAT_FIELDS.forEach((f) => {
+      s2[f] = m[f] || "";
+    });
+    s2.origKey = m.origKey || "";
+    V2_BAND_SONG_FIELDS.forEach((f) => {
+      if (m[f] !== void 0) s2[f] = m[f];
+    });
+    if (s2.key === void 0) s2.key = "";
+    if (s2.capo === void 0) s2.capo = "";
+    const play = playKeyFor(s2, db.tuneUp);
+    s2.crd = m.crdKey && play ? crdInKey(m.crd || "", m.crdKey, play) : m.crd || "";
+    return;
+  }
+  const s = db.songs.find((x) => x.id === op.id && (!x.mine || x.ref));
+  if (!s) return;
+  if (op.move && ((_a2 = set == null ? void 0 : set.hidden) == null ? void 0 : _a2.to) === true && !s.ref) {
+    db.songs = db.songs.filter((x) => x !== s);
+    return;
+  }
+  for (const [f, ch] of Object.entries(set || {})) {
+    if (s.ref && V2_BAND_SONG_FIELDS.includes(f)) continue;
+    if (f === "crd") {
+      const play = playKeyFor(s, db.tuneUp);
+      s.crd = ch.key && play ? crdInKey(ch.to, ch.key, play) : ch.to;
+    } else if (ch.to === "") delete s[f];
+    else s[f] = ch.to;
+  }
+}
+const MY_BANDS_KEY = "rep_my_bands" + DATA_NS;
+function myBands() {
+  try {
+    return JSON.parse(localStorage.getItem(MY_BANDS_KEY) || "null");
+  } catch {
+    return null;
+  }
+}
+async function myBandsRefresh(quiet) {
+  const cfg = getGithubConfig();
+  if (!(cfg == null ? void 0 : cfg.token)) return null;
+  try {
+    await ghLoginEnsure(cfg);
+    const h = { "Authorization": "token ".concat(cfg.token), "Accept": "application/vnd.github.v3+json" };
+    const r = await fetch("https://api.github.com/repos/".concat(DATA_OWNER, "/").concat(DATA_REPO, "/contents/?ref=").concat(encodeURIComponent(DATA_BRANCH), "&_=").concat(Date.now()), { headers: h, cache: "no-store" });
+    if (!r.ok) throw new Error("list ".concat(r.status));
+    const ids = (await r.json()).map((f) => {
+      var _a2;
+      return (_a2 = /^band_(.+)\.json$/.exec(f.name)) == null ? void 0 : _a2[1];
+    }).filter(Boolean);
+    const bands = await Promise.all(ids.map(async (id) => {
+      var _a2, _b2;
+      const b = await repoGetFile(cfg, "band_".concat(id, ".json")).catch(() => null);
+      return { id, name: (b == null ? void 0 : b.name) || ((_a2 = getProfiles().find((p) => p.id === id)) == null ? void 0 : _a2.name) || id, role: ((_b2 = b == null ? void 0 : b.members) == null ? void 0 : _b2[cfg.login]) || "" };
+    }));
+    const v = { login: cfg.login, at: Date.now(), admin: isAdmin(), bands };
+    localStorage.setItem(MY_BANDS_KEY, JSON.stringify(v));
+    renderProfileSelect();
+    renderAccount();
+    renderLiveTabs();
+    identityCheck();
+    renderAll();
+    return v;
+  } catch (e) {
+    if (!quiet) toast("Couldn't read your bands: " + e.message, 4e3);
+    return null;
+  }
+}
+function myBandList() {
+  var _a2;
+  const v = myBands(), login = (_a2 = getGithubConfig()) == null ? void 0 : _a2.login;
+  if (!v || !login || v.login !== login) return null;
+  return v.bands.filter((b) => isAdmin() || v.admin || b.role).map((b) => ({ id: b.id, name: b.name, role: b.role }));
+}
+function myBandRole(id = PROFILE) {
+  var _a2, _b2;
+  return ((_b2 = (_a2 = myBandList()) == null ? void 0 : _a2.find((b) => b.id === id)) == null ? void 0 : _b2.role) || "";
+}
+function openAccountModal() {
+  renderAccount();
+  openModal("account-modal");
+  myBandsRefresh(true);
+}
+function renderAccount() {
+  const el = document.getElementById("account-body");
+  if (!el) return;
+  const gh = getGithubConfig(), fb = getFbConfig();
+  const bands = myBandList();
+  const roleWord = (r) => r === "lead" ? "Lead" : r === "mate" ? "Mate" : "\u2014";
+  const clash = identityClash();
+  el.innerHTML = (clash ? '<div class="acc-warn">\u26A0 <b>These sign-ins look like two different people.</b> '.concat(esc(clash), '<br>Until they match, the app uses the lower role.\n      <div class="acc-row" style="margin-top:6px"><button class="btn btn-secondary btn-sm" onclick="closeModal(\'account-modal\');liveSignOut()">Sign out of Firebase</button>\n      <button class="btn btn-secondary btn-sm" onclick="closeModal(\'account-modal\');openGithubConfigModal(\'none\')">Change token</button>\n      ').concat(fbLogin && fbLogin !== (gh == null ? void 0 : gh.login) ? '<button class="btn btn-secondary btn-sm" onclick="identityLink()">Link to '.concat(esc((gh == null ? void 0 : gh.login) || ""), "</button>") : "", "</div></div>") : "") + '\n    <div class="acc-sec"><div class="acc-h">GitHub <span class="adm-dim">(songs and setlists, private repo '.concat(esc(DATA_OWNER), "/").concat(esc(DATA_REPO), ")</span></div>\n      ").concat((gh == null ? void 0 : gh.token) ? "<div>Signed in as <b>".concat(esc(gh.login || "\u2026"), "</b> <button class=\"btn btn-secondary btn-sm\" onclick=\"closeModal('account-modal');openGithubConfigModal('none')\">Change token</button></div>") : "<div>No token yet. <button class=\"btn btn-primary btn-sm\" onclick=\"closeModal('account-modal');openGithubConfigModal('none')\">Add your token</button></div>", '</div>\n    <div class="acc-sec"><div class="acc-h">Firebase <span class="adm-dim">(Live: audience page, requests)</span></div>\n      ').concat(liveSignedIn() ? "<div>Signed in as <b>".concat(esc(fb.email || ""), "</b>").concat(fbIsAdmin ? " \xB7 <b>admin</b>" : "", ' <button class="btn btn-secondary btn-sm" onclick="closeModal(\'account-modal\');liveSignOut()">Sign out</button></div>') : (fb == null ? void 0 : fb.apiKey) ? '<div class="acc-row"><input class="fi" id="acc-email" type="email" autocomplete="username" autocapitalize="off" placeholder="Email" value="'.concat(esc(fb.email || ""), '">\n            <input class="fi" id="acc-password" type="password" autocomplete="current-password" placeholder="Password" onkeydown="if(event.key===\'Enter\')accountSignIn()">\n            <button class="btn btn-primary btn-sm" onclick="accountSignIn()">Sign in</button></div><div class="live-err" id="acc-err"></div>') : "<div>Not set up on this device \u2014 the <a href=\"#\" onclick=\"event.preventDefault();closeModal('account-modal');document.querySelector('.tab-btn[data-tab=live]').click()\">Live</a> tab sets it up.</div>", '</div>\n    <div class="acc-sec"><div class="acc-h">Your bands</div>\n      ').concat(bands ? bands.length ? bands.map((b) => '<div class="acc-band">'.concat(b.id === PROFILE ? "\u25B8 " : "", '<a href="?profile=').concat(encodeURIComponent(b.id), '">').concat(esc(b.name), '</a> <span class="adm-dim">').concat(roleWord(b.role)).concat(b.id === PROFILE && fbRole ? " \xB7 Live: " + roleWord(fbRole) : "", "</span></div>")).join("") : '<div class="adm-dim">You aren\'t in any band yet \u2014 ask the admin.</div>' : '<div class="adm-dim">'.concat((gh == null ? void 0 : gh.token) ? "Reading your bands\u2026" : "Add your GitHub token to see your bands.", "</div>"), "</div>");
+}
+async function accountSignIn() {
+  const email = document.getElementById("acc-email").value.trim(), pw = document.getElementById("acc-password").value;
+  const err = document.getElementById("acc-err");
+  if (!email || !pw) {
+    err.textContent = "Enter your email and password";
+    return;
+  }
+  err.textContent = "Signing in\u2026";
+  try {
+    await fbSignIn(email, pw);
+  } catch (e) {
+    err.textContent = e.message;
+    return;
+  }
+  liveForgetAccount();
+  toast("Signed in to Firebase");
+  renderLive();
+  await liveWhoAmI();
+  if (liveCanRun()) liveStateRefresh();
+  renderAccount();
+  myBandsRefresh(true);
+}
+const ADMIN_LOGINS = ["andreabarsanti-alt"];
+const ADMIN_ORG_PEOPLE = "https://github.com/orgs/".concat(DATA_OWNER, "/people");
+const ADMIN_FB_USERS = "https://console.firebase.google.com/project/two-of-us-live/authentication/users";
+function isAdmin() {
+  var _a2;
+  if (liveSignedIn()) return fbIsAdmin === true;
+  const l = (_a2 = getGithubConfig()) == null ? void 0 : _a2.login;
+  return !!l && ADMIN_LOGINS.includes(l);
+}
+function renderAdminTabBtn() {
+  const b = document.getElementById("admin-tab-btn");
+  if (b) b.style.display = isAdmin() ? "" : "none";
+  renderAdminBadge();
+  renderMateProposalsBtn();
+  renderGleadToggle();
+}
+function renderAdminBadge() {
+  const b = document.getElementById("admin-badge");
+  if (!b) return;
+  const n = isAdmin() ? propOpenForMe().length : 0;
+  b.textContent = n;
+  b.classList.toggle("hidden", !n);
+}
+function adminPropsHtml() {
+  const list = propOpenForMe();
+  const rows = list.map((p) => {
+    const d = p.data;
+    return '<div class="prop-card"><div class="prop-h">'.concat(esc(d.by), " \xB7 ").concat(esc(new Date(d.at).toLocaleString()), " \xB7 ").concat((d.ops || []).length, " change").concat((d.ops || []).length === 1 ? "" : "s", "</div>\n      ").concat((d.ops || []).map((op) => '<div class="prop-op">'.concat(propOpLine(op), "</div>")).join(""), "</div>");
+  }).join("");
+  return '<div class="adm-sec"><div class="adm-sec-h">\u{1F4E5} Proposals <span class="adm-dim">'.concat(esc(adminBandName(PROFILE)), " \xB7 ").concat(list.length, " open</span>\n      ").concat(list.length ? '<button class="btn btn-primary btn-sm" onclick="openProposalsModal()">Review</button>' : "", '\n      <button class="btn btn-secondary btn-sm btn-icon" onclick="proposalsRefresh()" title="Check for new proposals">\u21BB</button></div>\n    ').concat(propErr ? '<div class="adm-warn">'.concat(esc(propErr), "</div>") : "").concat(rows || '<div class="adm-dim">No open proposals for this band</div>', "</div>");
+}
+let adminData = null, adminErr = "", adminBusy = false, adminQ = "", adminOrphans = false;
+const adminOpen = /* @__PURE__ */ new Set();
+function adminHeaders(cfg) {
+  return { "Authorization": "token ".concat(cfg.token), "Content-Type": "application/json", "Accept": "application/vnd.github.v3+json" };
+}
+async function adminLoad() {
+  const cfg = getGithubConfig();
+  if (!(cfg == null ? void 0 : cfg.token)) {
+    adminErr = NO_TOKEN;
+    renderAdminTab();
+    return;
+  }
+  adminBusy = true;
+  renderAdminTab();
+  try {
+    const h = adminHeaders(cfg);
+    const r = await fetch("https://api.github.com/repos/".concat(DATA_OWNER, "/").concat(DATA_REPO, "/contents/?ref=").concat(encodeURIComponent(DATA_BRANCH), "&_=").concat(Date.now()), { headers: h, cache: "no-store" });
+    if (!r.ok) throw new Error("list ".concat(r.status));
+    const names = (await r.json()).map((f) => f.name);
+    const bandIds = names.map((n) => {
+      var _a2;
+      return (_a2 = /^band_(.+)\.json$/.exec(n)) == null ? void 0 : _a2[1];
+    }).filter(Boolean);
+    const users = names.filter((n) => /^user_.+\.json$/.test(n));
+    const [cat, ...bands] = await Promise.all([repoGetWithSha(cfg, SONGS_FILE, h), ...bandIds.map((id) => repoGetWithSha(cfg, "band_".concat(id, ".json"), h))]);
+    adminData = { cat, bands: Object.fromEntries(bandIds.map((id, i) => [id, bands[i]])), users, people: {}, fbMembers: {}, fbErr: "" };
+    adminErr = "";
+    if (liveSignedIn()) {
+      try {
+        const [people, members, admins] = await Promise.all([fbRoot("GET", "people"), fbRoot("GET", "members"), fbRoot("GET", "admins")]);
+        adminData.people = people || {};
+        adminData.fbMembers = members || {};
+        adminData.admins = admins || {};
+      } catch (e) {
+        adminData.fbErr = /permission/i.test(e.message) ? "Firebase: paste the new rules (accounts by uid)" : "Firebase: " + e.message;
+      }
+    } else adminData.fbErr = "Sign in to Firebase (Live tab) to manage Firebase members too";
+    const reg = getProfiles().slice();
+    let changed = false;
+    bandIds.forEach((id) => {
+      var _a2;
+      const name = (_a2 = adminData.bands[id].json) == null ? void 0 : _a2.name, p = reg.find((x) => x.id === id);
+      if (!p) {
+        reg.push({ id, name: name || id });
+        changed = true;
+      } else if (name && p.name !== name) {
+        p.name = name;
+        changed = true;
+      }
+    });
+    if (changed) {
+      saveProfiles(reg);
+      renderProfileSelect();
+    }
+  } catch (e) {
+    adminErr = e.message;
+  }
+  adminBusy = false;
+  renderAdminTab();
+}
+async function adminPut(path, obj, sha, what) {
+  const cfg = getGithubConfig();
+  try {
+    await repoPutFile(cfg, path, JSON.stringify(obj, null, 1), sha, adminHeaders(cfg));
+  } catch (e) {
+    toast(/does not match|expected|409|conflict/i.test(e.message) ? "Changed meanwhile \u2014 reloaded, try again" : "".concat(what, " failed: ").concat(e.message), 5e3);
+    await adminLoad();
+    return false;
+  }
+  return true;
+}
+function adminBandName(id) {
+  var _a2, _b2, _c2;
+  return ((_b2 = (_a2 = adminData == null ? void 0 : adminData.bands[id]) == null ? void 0 : _a2.json) == null ? void 0 : _b2.name) || ((_c2 = getProfiles().find((p) => p.id === id)) == null ? void 0 : _c2.name) || id;
+}
+function renderAdminTab() {
+  var _a2;
+  const root = document.getElementById("admin-root");
+  if (!root) return;
+  if (!isAdmin()) {
+    root.innerHTML = '<div class="empty" style="padding:40px 10px">Admins only</div>';
+    return;
+  }
+  if (!adminData) {
+    root.innerHTML = '<div class="empty" style="padding:40px 10px">'.concat(adminErr ? esc(adminErr) : adminBusy ? "Loading the data repo\u2026" : "", "</div>");
+    if (!adminBusy && !adminErr) adminLoad();
+    return;
+  }
+  const bands = Object.entries(adminData.bands);
+  const bandRows = bands.map(([id, b]) => {
+    const j = b.json || {}, members = adminMemberRows(id);
+    const open = adminOpen.has(id);
+    return '<div class="adm-band">\n      <div class="adm-band-h">\n        <button class="btn btn-secondary btn-sm btn-icon" onclick="adminToggle('.concat(jsq(id), ')">').concat(open ? "\u25BE" : "\u25B8", "</button>\n        <b>").concat(esc(adminBandName(id)), "</b> <code>").concat(esc(id), '</code>\n        <span class="adm-dim">').concat(Object.keys(j.songs || {}).length, " songs \xB7 ").concat(members.length, " member").concat(members.length === 1 ? "" : "s", '</span>\n        <span class="adm-btns"><button class="btn btn-secondary btn-sm" onclick="adminRenameBand(').concat(jsq(id), ')">\u270E Rename</button>\n        <a class="btn btn-secondary btn-sm" href="?profile=').concat(encodeURIComponent(id), '">Open</a></span>\n      </div>\n      ').concat(open ? '<div class="adm-members">\n        '.concat(members.map((m) => '<div class="adm-member"><span>\u{1F464} '.concat(esc(m.email || m.login)).concat(m.email && m.login ? ' <span class="adm-dim">@'.concat(esc(m.login), "</span>") : "", "\n            ").concat(m.admin ? '<span class="adm-dim">\xB7 admin</span>' : "", "\n            ").concat(!m.uid ? '<span class="adm-warn" title="No Firebase account linked yet: they sign in once in the Live tab">hasn\'t signed in</span>' : !m.inFb && !m.admin ? '<span class="adm-warn" title="Signed in, but not on this band\'s Firebase list yet: change the role (or remove and add) to put them there">not on Firebase yet</span>' : "", "\n            ").concat(!m.login ? '<span class="adm-warn" title="No GitHub login yet: they enter their token once">no GitHub</span>' : "", "\n            ").concat(m.dupLogin ? '<span class="adm-warn" title="Another Firebase account recorded the same GitHub login: someone signed in to Firebase as one person with another person\'s GitHub token on the same device">same GitHub login as another account</span>' : "", '</span>\n          <select class="profile-select" onchange="adminSetRole(').concat(jsq(id), ", ").concat(jsq(m.key), ', this.value)">\n            <option value="lead" ').concat(m.role === "lead" ? "selected" : "", '>Lead</option><option value="mate" ').concat(m.role !== "lead" ? "selected" : "", '>Mate</option></select>\n          <button class="btn btn-secondary btn-sm btn-icon" onclick="adminRemoveMember(').concat(jsq(id), ", ").concat(jsq(m.key), ')" title="Remove from this band">\u2715</button></div>')).join("") || '<div class="adm-dim">No members yet</div>', '\n        <div class="adm-member">\n          <select class="profile-select" id="adm-person-').concat(esc(id), '"><option value="">Add a person\u2026</option>').concat(Object.entries(adminData.people || {}).filter(([uid2]) => !members.some((m) => m.uid === uid2)).map(([uid2, p]) => '<option value="'.concat(esc(uid2), '">').concat(esc(p.email || uid2)).concat(p.login ? " \xB7 @" + esc(p.login) : "", "</option>")).join(""), '</select>\n          <span class="adm-dim">or</span><input class="fi" id="adm-add-').concat(esc(id), '" placeholder="GitHub login" style="max-width:160px">\n          <select class="profile-select" id="adm-role-').concat(esc(id), '"><option value="mate">Mate</option><option value="lead">Lead</option></select>\n          <button class="btn btn-primary btn-sm" onclick="adminAddMember(').concat(jsq(id), ')">+ Add</button></div>\n        ').concat(adminData.fbErr ? '<div class="adm-warn">'.concat(esc(adminData.fbErr), "</div>") : "", '\n        <div class="adm-dim">Invite them to the organization on <a href="').concat(ADMIN_ORG_PEOPLE, '" target="_blank" rel="noopener">GitHub</a> and make their sign-in in the <a href="').concat(ADMIN_FB_USERS, '" target="_blank" rel="noopener">Firebase console</a> first.</div>\n      </div>') : "", "\n    </div>");
+  }).join("");
+  const cat = ((_a2 = adminData.cat.json) == null ? void 0 : _a2.songs) || {};
+  const use = (id) => bands.filter(([, b]) => {
+    var _a3, _b2;
+    return (_b2 = (_a3 = b.json) == null ? void 0 : _a3.songs) == null ? void 0 : _b2[id];
+  }).map(([bid, b]) => ({
+    bid,
+    hidden: !!b.json.songs[id].hidden,
+    sets: (b.json.setlists || []).filter((sl) => (sl.items || []).some((it) => it.songId === id || it.altSongId === id)).map((sl) => sl.name)
+  }));
+  const q = adminQ.trim().toLowerCase();
+  const songs = Object.entries(cat).map(([id, c]) => ({ id, c, u: use(id) })).filter((x) => !adminOrphans || !x.u.length || x.u.every((u) => u.hidden)).filter((x) => !q || (x.c.title || "").toLowerCase().includes(q) || (x.c.tags || "").toLowerCase().includes(q)).sort((a, b) => (a.c.title || "").localeCompare(b.c.title || ""));
+  const songRows = songs.slice(0, 200).map(({ id, c, u }) => '<div class="adm-song">\n      <span class="adm-song-t">'.concat(esc(c.title || id), "<small>").concat(esc((c.tags || "").split(",")[0] || ""), '</small></span>\n      <span class="adm-dim">').concat(u.length ? u.map((x) => "".concat(esc(adminBandName(x.bid))).concat(x.hidden ? " \u{1F648}" : "")).join(" \xB7 ") : "no band", '</span>\n      <button class="btn btn-danger btn-sm" onclick="adminDeleteSong(').concat(jsq(id), ')" title="Remove from the catalogue and every band, for good">\u{1F5D1} Delete for good</button></div>')).join("");
+  root.innerHTML = '<div class="live-bar">\n      <h3 class="live-req-h">Admin</h3>\n      <span class="live-status">'.concat(esc(DATA_OWNER), "/").concat(esc(DATA_REPO), " \xB7 ").concat(esc(DATA_BRANCH), '</span>\n      <span class="live-bar-right"><button class="btn btn-secondary btn-sm btn-icon" onclick="adminData=null;adminLoad()" title="Reload">\u21BB</button></span>\n    </div>\n    ').concat(adminFollowHtml(), "\n    ").concat(adminPropsHtml(), "\n    ").concat(adminReviewHtml(), '\n    <div class="adm-sec"><div class="adm-sec-h">Bands <button class="btn btn-primary btn-sm" onclick="adminCreateBand()">+ New band</button></div>').concat(bandRows, '</div>\n    <div class="adm-sec"><div class="adm-sec-h">').concat(adminSecHead("cat", "Catalogue"), ' <span class="adm-dim">').concat(Object.keys(cat).length, " songs</span></div>\n      ").concat(adminSecOpen("cat") ? '<div class="adm-member"><input class="fi" id="adm-cat-q" placeholder="Search title or artist" value="'.concat(esc(adminQ), '" oninput="adminSearch(this.value)" style="max-width:280px">\n        <label class="tune-toggle cb"><input type="checkbox" ').concat(adminOrphans ? "checked" : "", ' onchange="adminOrphans=this.checked;renderAdminTab()"><span class="cb-on">Only songs no band plays or hidden everywhere</span><span class="cb-off">All songs</span></label></div>\n      ').concat(songRows || '<div class="adm-dim">No songs match</div>').concat(songs.length > 200 ? '<div class="adm-dim">\u2026 '.concat(songs.length - 200, " more \u2014 search to narrow</div>") : "") : "", "</div>\n    ").concat(adminTotHtml());
+}
+let adminReview = null;
+const CRD_FLAG_SHORT = { tab: "tab block", words: "chords with words", wide: "wide line", nochords: "no chords", empty: "empty" };
+function adminReviewScan() {
+  var _a2;
+  const cat = ((_a2 = adminData.cat.json) == null ? void 0 : _a2.songs) || {}, rows = [];
+  for (const [id, c] of Object.entries(cat)) {
+    if (!c.crd) continue;
+    const a = crdAutoFix(c.crd), changed = a.text !== c.crd;
+    const flags = crdReviewFlags(a.text, c.crdKey || c.origKey);
+    if (changed || flags.length) rows.push({ id, title: c.title || id, fixed: changed ? a.text : null, sum: changed ? crdFixSummary(a.notes) || "tidied spacing" : "", flags });
+  }
+  rows.sort((a, b) => a.title.localeCompare(b.title));
+  const spl = crdSpeedCalib(db.songs);
+  const speeds = db.songs.filter((s) => s.crd && (s.autoSpeed == null || s.autoSpeed === CRD_AUTO_SPEED_DEFAULT)).map((s) => {
+    var _a3;
+    return { id: s.id, title: s.title, now: (_a3 = s.autoSpeed) != null ? _a3 : CRD_AUTO_SPEED_DEFAULT, guess: crdGuessSpeed(s.crd, spl) };
+  }).filter((x) => x.guess && x.guess !== x.now).sort((a, b) => a.title.localeCompare(b.title));
+  adminReview = { rows, speeds, spl, learned: spl !== CRD_SECS_PER_LINE };
+  renderAdminTab();
+}
+function adminReviewHtml() {
+  const r = adminReview;
+  const head = '<div class="adm-sec-h">\u{1F50D} Review chord sheets <button class="btn btn-secondary btn-sm" onclick="adminReviewScan()">'.concat(r ? "\u21BB Scan again" : "Scan", "</button></div>");
+  if (!r) return '<div class="adm-sec">'.concat(head, '<div class="adm-dim">Checks every sheet in songs.json (labels, UG header lines, spelling, spacing, tab blocks, wide lines, key) and guesses scroll speeds. Nothing changes until you fix.</div></div>');
+  const nFix = r.rows.filter((x) => x.fixed).length;
+  const rows = r.rows.slice(0, 200).map((x) => '<div class="adm-song"><span class="adm-song-t">'.concat(esc(x.title), "<small>").concat(esc(x.sum), '</small></span>\n      <span class="adm-dim">').concat(x.flags.map((f) => esc(f.type === "key" ? f.msg : CRD_FLAG_SHORT[f.type])).join(" \xB7 "), "</span></div>")).join("");
+  const sp = r.speeds.slice(0, 200).map((x) => '<div class="adm-song"><span class="adm-song-t">'.concat(esc(x.title), '</span><span class="adm-dim">').concat(x.now, " \u2192 ").concat(x.guess, "</span></div>")).join("");
+  return '<div class="adm-sec">'.concat(head, '\n    <div class="adm-member"><b>').concat(r.rows.length, '</b>&nbsp;<span class="adm-dim">songs with something to fix or check \xB7 ').concat(nFix, " can be tidied</span>\n      ").concat(nFix ? '<button class="btn btn-primary btn-sm" onclick="adminReviewFixAll()">Fix all ('.concat(nFix, ")</button>") : "", "</div>\n    ").concat(rows || '<div class="adm-dim">Every sheet looks fine</div>').concat(r.rows.length > 200 ? '<div class="adm-dim">\u2026 '.concat(r.rows.length - 200, " more</div>") : "", '\n    <div class="adm-dim">Fix all only makes the safe fixes. Flagged lines are fixed per song: \u270E \u2192 \u2922 Full editor \u2192 \u{1F50D} Review.</div>\n    <div class="adm-sec-h" style="margin-top:12px">\u23E9 Scroll speed guesses <span class="adm-dim">').concat(esc(adminBandName(PROFILE)), " \xB7 your own speeds \xB7 ").concat(Math.round(r.spl * 10) / 10, " s per line").concat(r.learned ? ", learned from your speeds" : "", "</span>\n      ").concat(r.speeds.length ? '<button class="btn btn-primary btn-sm" onclick="adminApplySpeeds()">Apply guesses ('.concat(r.speeds.length, ")</button>") : "", "</div>\n    ").concat(sp || '<div class="adm-dim">No song without a speed of its own needs one</div>', "</div>");
+}
+async function adminReviewFixAll() {
+  const fix = adminReview.rows.filter((x) => x.fixed);
+  if (!fix.length || !confirm("Tidy ".concat(fix.length, " chord sheet").concat(fix.length === 1 ? "" : "s", " in songs.json? Every band that plays them sees the change (labels, UG header lines, spelling, spacing). Flagged lines aren't touched.\n\nOther devices should \u2B07 Pull before their next \u2B06 Push."))) return;
+  const old = adminData.cat.json, cat = JSON.parse(JSON.stringify(old));
+  fix.forEach((x) => {
+    cat.songs[x.id].crd = x.fixed;
+  });
+  cat.rev = (cat.rev || 0) + 1;
+  if (!await adminPut(SONGS_FILE, cat, adminData.cat.sha, "Fix")) return;
+  let local = 0;
+  fix.forEach((x) => {
+    const s = db.songs.find((y) => y.id === x.id && (!y.mine || y.ref)), o = old.songs[x.id];
+    if (!s) return;
+    const play = playKeyFor(s, db.tuneUp), inKey = (t) => o.crdKey && play ? crdInKey(t, o.crdKey, play) : t;
+    if (inKey(o.crd || "") !== (s.crd || "")) return;
+    s.crd = inKey(x.fixed);
+    local++;
+  });
+  if (local) {
+    save();
+    renderAll();
+  }
+  toast("".concat(fix.length, " sheet").concat(fix.length === 1 ? "" : "s", " tidied in songs.json"));
+  adminReview = null;
+  await adminLoad();
+  adminReviewScan();
+}
+function adminApplySpeeds() {
+  const list = adminReview.speeds;
+  if (!list.length || !confirm("Set the guessed scroll speed on ".concat(list.length, " song").concat(list.length === 1 ? "" : "s", " of ").concat(adminBandName(PROFILE), "? Only your own copy, only songs with no speed of their own. They go out with your next \u2B06 Push."))) return;
+  list.forEach((x) => {
+    const s = db.songs.find((y) => y.id === x.id);
+    if (s) s.autoSpeed = x.guess;
+  });
+  save();
+  renderAll();
+  toast("Scroll speed set on ".concat(list.length, " song").concat(list.length === 1 ? "" : "s"));
+  adminReviewScan();
+}
+function adminSearch(v) {
+  adminQ = v;
+  renderAdminTab();
+  const el = document.getElementById("adm-cat-q");
+  if (el) {
+    el.focus();
+    el.setSelectionRange(v.length, v.length);
+  }
+}
+function adminToggle(id) {
+  adminOpen.has(id) ? adminOpen.delete(id) : adminOpen.add(id);
+  renderAdminTab();
+}
+const ADMIN_SECS_KEY = "rep_admin_secs";
+function adminSecOpen(id) {
+  try {
+    return !!(JSON.parse(localStorage.getItem(ADMIN_SECS_KEY) || "{}") || {})[id];
+  } catch {
+    return false;
+  }
+}
+function adminSecToggle(id) {
+  let st = {};
+  try {
+    st = JSON.parse(localStorage.getItem(ADMIN_SECS_KEY) || "{}") || {};
+  } catch {
+  }
+  st[id] = !st[id];
+  try {
+    localStorage.setItem(ADMIN_SECS_KEY, JSON.stringify(st));
+  } catch {
+  }
+  if (id === "tot" && st[id] && !adminTot && !adminTotBusy) adminTotLoad();
+  renderAdminTab();
+}
+function adminSecHead(id, title) {
+  const open = adminSecOpen(id);
+  return '<button class="btn btn-secondary btn-sm btn-icon" onclick="adminSecToggle('.concat(jsq(id), ')" title="').concat(open ? "Collapse" : "Expand", '">').concat(open ? "\u25BE" : "\u25B8", "</button>").concat(title);
+}
+let adminTot = null, adminTotErr = "", adminTotBusy = false, adminTotQ = "", adminTotKind = "all";
+const adminTotOpenSongs = /* @__PURE__ */ new Set();
+async function adminTotLoad() {
+  if (!liveSignedIn()) {
+    adminTotErr = "Sign in to Firebase (Live tab) to see the likes and requests";
+    renderAdminTab();
+    return;
+  }
+  adminTotBusy = true;
+  renderAdminTab();
+  try {
+    const [reqs, likes] = await Promise.all(["requests", "likes"].map((n) => fbReq("GET", n)));
+    adminTot = { reqs: fbObj(reqs), likes: fbObj(likes) };
+    liveLikes = adminTot.likes;
+    adminTotErr = "";
+  } catch (e) {
+    adminTotErr = /permission/i.test(e.message) ? "Firebase: permission denied (admin or lead sign-in needed)" : "Firebase: " + e.message;
+  }
+  adminTotBusy = false;
+  renderAdminTab();
+}
+function adminTotWhen(t) {
+  const d = /* @__PURE__ */ new Date(+t);
+  if (!+t || isNaN(d)) return "?";
+  return d.toLocaleString(appLang === "it" ? "it-IT" : "en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+}
+function adminTotEntries(d) {
+  const out = [];
+  Object.entries(d.reqs || {}).forEach(([id, r]) => {
+    if (!r || typeof r !== "object" || !(r.songId || r.text)) return;
+    const who = (r.name || "no name") + (r.msg ? ' \u2014 "' + r.msg + '"' : "") + (r.status ? " \xB7 " + r.status : "");
+    const del = { ["requests/".concat(id)]: null };
+    if (!r.songId) out.push({ kind: "text", key: "_text", id, label: '\u{1F4AC} "'.concat(r.text, '" \xB7 ').concat(who), when: +r.at || 0, edit: "req", del });
+    else out.push({ kind: "reqs", key: fbKey(r.songId), id, label: "".concat(adminTotWhen(r.at), " \xB7 ").concat(who), when: +r.at || 0, edit: "req", move: true, del });
+  });
+  Object.entries(d.likes || {}).forEach(([k, phones]) => Object.keys(fbObj(phones)).forEach((ph) => {
+    var _a2, _b2;
+    const seen = (_b2 = (_a2 = d.visits) == null ? void 0 : _a2[ph]) == null ? void 0 : _b2.last;
+    out.push({ kind: "likes", key: k, id: ph, label: liveLikeLoaded(ph) ? "loaded from a snapshot" : seen ? "a phone last on the page " + adminTotWhen(seen) : "a phone", when: +seen || 0, del: { ["likes/".concat(k, "/").concat(ph)]: null } });
+  }));
+  return out;
+}
+function adminTotRows() {
+  if (!adminTot) return [];
+  return adminTotEntries({ ...adminTot, visits: { ...liveVisits || {}, ...liveLiveVisits || {} } });
+}
+function adminTotHtml() {
+  const head = '<div class="adm-sec-h">'.concat(adminSecHead("tot", "\u2764 Likes &amp; \u{1F64B} Requests"), ' <span class="adm-dim">').concat(esc(adminBandName(PROFILE)), "</span>\n    ").concat(adminSecOpen("tot") ? '<button class="btn btn-secondary btn-sm btn-icon" onclick="adminTotLoad()" title="Reload">\u21BB</button>' : "", "</div>");
+  if (!adminSecOpen("tot")) return '<div class="adm-sec">'.concat(head, "</div>");
+  if (!adminTot && !adminTotBusy && !adminTotErr) setTimeout(adminTotLoad, 0);
+  if (!adminTot) return '<div class="adm-sec">'.concat(head, '<div class="adm-dim">').concat(adminTotBusy || !adminTotErr ? "Loading\u2026" : esc(adminTotErr), "</div></div>");
+  const rows = adminTotRows();
+  const idOf = {};
+  db.songs.forEach((s) => {
+    idOf[fbKey(s.id)] = s;
+  });
+  const q = adminTotQ.trim().toLowerCase();
+  const groups = {};
+  rows.forEach((e, i) => {
+    if (adminTotKind === "likes" && e.kind !== "likes") return;
+    if (adminTotKind === "reqs" && e.kind === "likes") return;
+    e.i = i;
+    (groups[e.key] = groups[e.key] || []).push(e);
+  });
+  const titleOf = (k) => {
+    var _a2;
+    return k === "_text" ? "\u{1F4AC} Messages and other requests" : ((_a2 = idOf[k]) == null ? void 0 : _a2.title) || "(not a song of this band: ".concat(k, ")");
+  };
+  const list = Object.entries(groups).filter(([k]) => {
+    var _a2;
+    return !q || titleOf(k).toLowerCase().includes(q) || (((_a2 = idOf[k]) == null ? void 0 : _a2.tags) || "").toLowerCase().includes(q);
+  }).sort((a, b) => (a[0] === "_text") - (b[0] === "_text") || titleOf(a[0]).localeCompare(titleOf(b[0])));
+  const songOpts = (sel) => db.songs.filter((s) => !s.tmp).slice().sort((a, b) => (a.title || "").localeCompare(b.title || "")).map((s) => '<option value="'.concat(esc(s.id), '" ').concat(s.id === sel ? "selected" : "", ">").concat(esc(s.title), "</option>")).join("");
+  const entry = (e) => {
+    var _a2;
+    const sid = (_a2 = idOf[e.key]) == null ? void 0 : _a2.id;
+    return '<div class="adm-tot-e"><span class="adm-tot-l">'.concat(e.kind === "likes" ? "<span>\u2764</span> " : e.kind === "reqs" ? "<span>\u{1F64B}</span> " : "", "<span>").concat(esc(e.label), "</span></span>\n      ").concat(e.edit === "req" ? '<button class="btn btn-secondary btn-sm" onclick="adminTotEditReq('.concat(e.i, ')">\u270E Edit</button>') : "", "\n      ").concat(e.move ? '<select class="profile-select adm-tot-move" onchange="adminTotMove('.concat(e.i, ', this.value)" title="Move to another song">').concat(sid ? "" : '<option value="">?</option>').concat(songOpts(sid), "</select>") : "", '\n      <button class="btn btn-secondary btn-sm btn-icon" onclick="adminTotDel(').concat(e.i, ')" title="Remove">\u{1F5D1}</button></div>');
+  };
+  const html = list.map(([k, es]) => {
+    const open = adminTotOpenSongs.has(k), s = idOf[k];
+    const nl = es.filter((e) => e.kind === "likes").length, nr = es.length - nl;
+    es.sort((a, b) => b.when - a.when);
+    return '<div class="adm-song">\n      <button class="btn btn-secondary btn-sm btn-icon" onclick="adminTotToggleSong('.concat(jsq(k), ')">').concat(open ? "\u25BE" : "\u25B8", '</button>\n      <span class="adm-song-t">').concat(esc(k === "_text" ? tr(titleOf(k)) : titleOf(k)), '</span>\n      <span class="adm-dim">').concat(k === "_text" ? "<span>".concat(nr === 1 ? "1 entry" : "".concat(nr, " entries"), "</span>") : "\u2764 ".concat(nl, " \xB7 \u{1F64B} ").concat(nr), "</span>\n      ").concat(open ? '<div class="adm-tot-list">'.concat(es.map(entry).join(""), "</div>") : "", "</div>");
+  }).join("");
+  return '<div class="adm-sec">'.concat(head, '\n    <div class="adm-member"><input class="fi" id="adm-tot-q" placeholder="Search title or artist" value="').concat(esc(adminTotQ), '" oninput="adminTotSearch(this.value)" style="max-width:280px">\n      <select class="profile-select" onchange="adminTotKind=this.value;renderAdminTab()">\n        <option value="all" ').concat(adminTotKind === "all" ? "selected" : "", '>\u2764 and \u{1F64B}</option>\n        <option value="likes" ').concat(adminTotKind === "likes" ? "selected" : "", '>\u2764 Likes only</option>\n        <option value="reqs" ').concat(adminTotKind === "reqs" ? "selected" : "", '>\u{1F64B} Requests only</option></select></div>\n    <div class="adm-dim">The audience\'s requests and likes in Firebase now. Tap \u25B8 on a song to see, edit or remove them.</div>\n    ').concat(html || '<div class="adm-dim">No entries</div>', "</div>");
+}
+function adminTotToggleSong(k) {
+  adminTotOpenSongs.has(k) ? adminTotOpenSongs.delete(k) : adminTotOpenSongs.add(k);
+  renderAdminTab();
+}
+function adminTotSearch(v) {
+  adminTotQ = v;
+  renderAdminTab();
+  const el = document.getElementById("adm-tot-q");
+  if (el) {
+    el.focus();
+    el.setSelectionRange(v.length, v.length);
+  }
+}
+async function adminTotWrite(upd, done) {
+  try {
+    await fbReq("PATCH", "", upd);
+  } catch (e) {
+    toast("Failed: " + (/permission/i.test(e.message) ? "permission denied" : e.message), 4500);
+    await adminTotLoad();
+    return false;
+  }
+  let reqsChanged = false;
+  Object.entries(upd).forEach(([p, v]) => {
+    const m = /^requests\/([^/]+)(?:\/(\w+))?$/.exec(p);
+    if (!m || !liveReqs[m[1]]) return;
+    if (!m[2]) {
+      if (v === null) {
+        delete liveReqs[m[1]];
+        reqsChanged = true;
+      }
+    } else {
+      if (v === null) delete liveReqs[m[1]][m[2]];
+      else liveReqs[m[1]][m[2]] = v;
+      reqsChanged = true;
+    }
+  });
+  if (reqsChanged) liveOnReqsChanged();
+  if (done) toast(done);
+  await adminTotLoad();
+  renderLiveLikes();
+  renderLiveLists();
+  return true;
+}
+function adminTotSongTitle(e) {
+  var _a2;
+  return e.key === "_text" ? "" : ((_a2 = db.songs.find((s) => fbKey(s.id) === e.key)) == null ? void 0 : _a2.title) || e.key;
+}
+async function adminTotEditReq(i) {
+  const e = adminTotRows()[i];
+  if (!e || e.edit !== "req") return;
+  const r = adminTot.reqs[e.id];
+  if (!r) return;
+  const upd = {}, p = "requests/".concat(e.id);
+  if (!r.songId) {
+    const t = prompt(tr("Text (up to 200 characters):"), r.text || "");
+    if (t === null) return;
+    if (!t.trim()) {
+      toast("The text can't be empty: use \u{1F5D1} to remove it");
+      return;
+    }
+    if (t.trim().slice(0, 200) !== r.text) upd[p + "/text"] = t.trim().slice(0, 200);
+  }
+  const name = prompt(tr("Name (empty = no name):"), r.name || "");
+  if (name === null) return;
+  const nn = name.trim().slice(0, 40);
+  if (nn !== (r.name || "")) upd[p + "/name"] = nn || null;
+  const msg = prompt(tr("Message (empty = none):"), r.msg || "");
+  if (msg === null) return;
+  const nm = msg.trim().slice(0, 200);
+  if (nm !== (r.msg || "")) upd[p + "/msg"] = nm || null;
+  if (!Object.keys(upd).length) return;
+  await adminTotWrite(upd, "Request changed");
+}
+async function adminTotMove(i, songId) {
+  var _a2;
+  const e = adminTotRows()[i];
+  if (!e || !e.move || !songId) return;
+  const k = fbKey(songId);
+  if (k === e.key) return;
+  const upd = { ["requests/".concat(e.id, "/songId")]: songId };
+  await adminTotWrite(upd, 'Moved to "' + (((_a2 = db.songs.find((s) => s.id === songId)) == null ? void 0 : _a2.title) || songId) + '"');
+}
+async function adminTotDel(i) {
+  const e = adminTotRows()[i];
+  if (!e) return;
+  const t = adminTotSongTitle(e);
+  const extra = e.kind === "likes" ? "" : "\n\n" + tr("The request goes from the Gigs tab's list too.");
+  const q = e.kind === "likes" ? "Remove this \u2764 like?" : e.kind === "reqs" ? "Remove this \u{1F64B} request?" : "Remove this message?";
+  if (!confirm("".concat(tr(q), "\n\n").concat(t ? '"'.concat(t, '"\n') : "").concat(tr(e.label)).concat(extra, "\n\n").concat(tr("This can't be undone.")))) return;
+  await adminTotWrite(e.del, "Removed");
+}
+async function adminCreateBand() {
+  var _a2;
+  const name = (prompt("New band name:") || "").trim();
+  if (!name) return;
+  let id = slugifyProfile(name);
+  const taken = /* @__PURE__ */ new Set([...Object.keys(adminData.bands), ...getProfiles().map((p) => p.id)]);
+  for (let n = 2; taken.has(id); n++) id = slugifyProfile(name) + "_" + n;
+  const login = (_a2 = getGithubConfig()) == null ? void 0 : _a2.login;
+  const band = { name, tuneUp: false, songs: {}, members: login ? { [login]: "lead" } : {}, rev: 1, setlists: [], tagMeta: {} };
+  if (!await adminPut("band_".concat(id, ".json"), band, void 0, "Create")) return;
+  const reg = getProfiles().slice();
+  if (!reg.some((p) => p.id === id)) {
+    reg.push({ id, name });
+    saveProfiles(reg);
+    renderProfileSelect();
+  }
+  toast('Band "'.concat(name, '" created (').concat(id, ")"));
+  adminOpen.add(id);
+  await adminLoad();
+}
+async function adminRenameBand(id) {
+  const b = adminData.bands[id];
+  const cur = adminBandName(id);
+  const name = (prompt('New name for "'.concat(cur, '":'), cur) || "").trim();
+  if (!name || name === cur) return;
+  if (!await adminPut("band_".concat(id, ".json"), { ...b.json, name }, b.sha, "Rename")) return;
+  const reg = getProfiles().slice();
+  const p = reg.find((x) => x.id === id);
+  if (p) p.name = name;
+  else reg.push({ id, name });
+  saveProfiles(reg);
+  renderProfileSelect();
+  toast("Band renamed");
+  await adminLoad();
+}
+function adminGig(id) {
+  return id + DATA_NS;
+}
+function adminMemberRows(id) {
+  var _a2, _b2, _c2;
+  const file = ((_b2 = (_a2 = adminData.bands[id]) == null ? void 0 : _a2.json) == null ? void 0 : _b2.members) || {}, fb = ((_c2 = adminData.fbMembers) == null ? void 0 : _c2[adminGig(id)]) || {}, people = adminData.people || {};
+  const rows = Object.entries(fb).map(([uid2, role]) => {
+    var _a3, _b3;
+    return { uid: uid2, role, inFb: true, email: ((_a3 = people[uid2]) == null ? void 0 : _a3.email) || "", login: ((_b3 = people[uid2]) == null ? void 0 : _b3.login) || "" };
+  });
+  const pick = (list) => list.length === 1 ? list[0] : list.find((u) => {
+    var _a3;
+    return ((_a3 = adminData.admins) == null ? void 0 : _a3[u]) === true;
+  }) || "";
+  Object.entries(file).forEach(([login, role]) => {
+    const ru = pick(rows.filter((x) => x.login === login).map((x) => x.uid));
+    const r = ru && rows.find((x) => x.uid === ru);
+    if (r) {
+      if (role === "lead") r.role = "lead";
+      return;
+    }
+    const uid2 = pick(Object.entries(people).filter(([, p]) => p.login === login).map(([u]) => u));
+    rows.push({ uid: uid2, role, inFb: false, login, email: uid2 ? people[uid2].email || "" : "" });
+  });
+  rows.forEach((r) => {
+    var _a3;
+    r.admin = !!(r.uid && ((_a3 = adminData.admins) == null ? void 0 : _a3[r.uid]) === true);
+    r.dupLogin = !!(r.login && Object.entries(people).some(([u, p]) => p.login === r.login && u !== r.uid && r.uid));
+  });
+  rows.forEach((r) => {
+    r.key = r.uid ? "uid:" + r.uid : "login:" + r.login;
+  });
+  return rows.sort((a, b) => (a.role !== "lead") - (b.role !== "lead") || (a.email || a.login).localeCompare(b.email || b.login));
+}
+async function adminWriteMember(id, m, role, what) {
+  if (m.login) {
+    const b = adminData.bands[id];
+    const members = { ...b.json.members || {} };
+    if (role) members[m.login] = role;
+    else delete members[m.login];
+    if (JSON.stringify(members) !== JSON.stringify(b.json.members || {}) && !await adminPut("band_".concat(id, ".json"), { ...b.json, members }, b.sha, what)) return;
+  }
+  if (m.uid && liveSignedIn()) {
+    try {
+      await fbRoot(role ? "PUT" : "DELETE", "members/".concat(adminGig(id), "/").concat(m.uid), role || void 0);
+    } catch (e) {
+      toast("".concat(what, ": the band file is done, Firebase failed (").concat(/permission/i.test(e.message) ? "paste the new rules" : e.message, ")"), 5e3);
+      await adminLoad();
+      return;
+    }
+  }
+  toast(what);
+  await adminLoad();
+  myBandsRefresh(true);
+}
+function adminAddMember(id) {
+  var _a2, _b2, _c2, _d;
+  const role = ((_a2 = document.getElementById("adm-role-" + id)) == null ? void 0 : _a2.value) === "lead" ? "lead" : "mate";
+  const uid2 = ((_b2 = document.getElementById("adm-person-" + id)) == null ? void 0 : _b2.value) || "";
+  const typed = (((_c2 = document.getElementById("adm-add-" + id)) == null ? void 0 : _c2.value) || "").trim().replace(/^@/, "");
+  const rows = adminMemberRows(id);
+  if (uid2) {
+    const p = adminData.people[uid2] || {};
+    if (rows.some((r) => r.uid === uid2 || p.login && r.login === p.login)) {
+      toast("Already in this band");
+      return;
+    }
+    return adminWriteMember(id, { uid: uid2, login: p.login || "" }, role, "".concat(p.email || p.login || "Person", " added as ").concat(role));
+  }
+  if (!/^[A-Za-z0-9-]{1,39}$/.test(typed)) {
+    toast("Pick a person or type a GitHub login");
+    return;
+  }
+  if (rows.some((r) => r.login === typed)) {
+    toast("".concat(typed, " is already in this band"));
+    return;
+  }
+  const puid = ((_d = Object.entries(adminData.people || {}).find(([, p]) => p.login === typed)) == null ? void 0 : _d[0]) || "";
+  return adminWriteMember(id, { uid: puid, login: typed }, role, "".concat(typed, " added as ").concat(role));
+}
+function adminFindRow(id, key) {
+  return adminMemberRows(id).find((r) => r.key === key);
+}
+function adminSetRole(id, key, role) {
+  const m = adminFindRow(id, key);
+  if (!m) return;
+  role = role === "lead" ? "lead" : "mate";
+  if (m.role === "lead" && role !== "lead" && adminMemberRows(id).filter((r) => r.role === "lead").length === 1) {
+    toast("A band needs at least one lead");
+    renderAdminTab();
+    return;
+  }
+  return adminWriteMember(id, m, role, "".concat(m.email || m.login, " is now ").concat(role));
+}
+function adminRemoveMember(id, key) {
+  const m = adminFindRow(id, key);
+  if (!m) return;
+  if (m.role === "lead" && adminMemberRows(id).filter((r) => r.role === "lead").length === 1) {
+    toast("A band needs at least one lead");
+    return;
+  }
+  if (!confirm("Remove ".concat(m.email || m.login, " from ").concat(adminBandName(id), "? Their own file in the repo stays (their capo and settings)."))) return;
+  return adminWriteMember(id, m, null, "".concat(m.email || m.login, " removed"));
+}
+async function adminDeleteSong(id) {
+  var _a2, _b2, _c2, _d, _e;
+  const c = (_b2 = (_a2 = adminData.cat.json) == null ? void 0 : _a2.songs) == null ? void 0 : _b2[id];
+  if (!c) return;
+  const bands = Object.entries(adminData.bands).filter(([, b]) => {
+    var _a3, _b3, _c3;
+    return ((_b3 = (_a3 = b.json) == null ? void 0 : _a3.songs) == null ? void 0 : _b3[id]) || (((_c3 = b.json) == null ? void 0 : _c3.setlists) || []).some((sl) => (sl.items || []).some((it) => it.songId === id || it.altSongId === id));
+  });
+  const detail = bands.map(([bid, b]) => {
+    var _a3, _b3;
+    const sets = (b.json.setlists || []).filter((sl) => (sl.items || []).some((it) => it.songId === id || it.altSongId === id)).map((sl) => sl.name);
+    return "\u2022 ".concat(adminBandName(bid)).concat(((_b3 = (_a3 = b.json.songs) == null ? void 0 : _a3[id]) == null ? void 0 : _b3.hidden) ? " (hidden there)" : "").concat(sets.length ? " \u2014 setlists: " + sets.join(", ") : "");
+  }).join("\n");
+  if (!confirm('Delete "'.concat(c.title, "\" for good? It goes from the catalogue, every band and every setlist, and can't be brought back from the app.").concat(detail ? "\n\nStill used by:\n" + detail : "\n\nNo band uses it."))) return;
+  const cfg = getGithubConfig(), h = adminHeaders(cfg);
+  for (const [bid, b] of bands) {
+    const j = JSON.parse(JSON.stringify(b.json));
+    (_c2 = j.songs) == null ? true : delete _c2[id];
+    (j.setlists || []).forEach((sl) => {
+      sl.items = (sl.items || []).filter((it) => it.type !== "song" || it.songId !== id);
+      sl.items.forEach((it) => {
+        if (it.altSongId === id) {
+          delete it.altSongId;
+          delete it.useAlt;
+        }
+      });
+    });
+    if (!await adminPut("band_".concat(bid, ".json"), j, b.sha, "Delete")) return;
+  }
+  for (const name of adminData.users) {
+    let u;
+    try {
+      u = await repoGetWithSha(cfg, name, h);
+    } catch {
+      continue;
+    }
+    if (!((_e = (_d = u.json) == null ? void 0 : _d.songs) == null ? void 0 : _e[id])) continue;
+    const j = JSON.parse(JSON.stringify(u.json));
+    delete j.songs[id];
+    if (!await adminPut(name, j, u.sha, "Delete")) return;
+  }
+  const cat = JSON.parse(JSON.stringify(adminData.cat.json));
+  delete cat.songs[id];
+  cat.rev = (cat.rev || 0) + 1;
+  if (!await adminPut(SONGS_FILE, cat, adminData.cat.sha, "Delete")) return;
+  if (db.songs.some((s) => s.id === id)) {
+    db.songs = db.songs.filter((s) => s.id !== id);
+    db.setlists.forEach((sl) => {
+      sl.items = (sl.items || []).filter((it) => it.type !== "song" || it.songId !== id);
+      sl.items.forEach((it) => {
+        if (it.altSongId === id) {
+          delete it.altSongId;
+          delete it.useAlt;
+        }
+      });
+    });
+    save();
+    renderAll();
+    liveSongDeleted(id);
+  }
+  toast('"'.concat(c.title, '" deleted for good'));
+  await adminLoad();
+}
+const NOTE_SHARP = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+const NOTE_FLAT = ["C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", "B"];
+const NOTE_CANON = ["C", "C#", "D", "Eb", "E", "F", "F#", "G", "G#", "A", "Bb", "B"];
+const CHORD_MOD_ALTS = "sus[24]?|add(?:2|4|9|11|13)|[#b+\\-](?:5|9|11|13)|no3|alt";
+const CHORD_MOD = "(?:" + CHORD_MOD_ALTS + ")";
+const CHORD_PAREN_ATOM = "(?:" + CHORD_MOD_ALTS + "|maj7|M7|[#b+\\-]?(?:2|4|5|6|7|9|11|13))";
+const CHORD_BODY = "(?:mmaj|mMaj|mM|maj|Maj|min|m|M|dim|\xB0|\xF8|aug|\\+)?(?:(?:6\\/9|69|13|11|9|7|6|5|4|2)M?)?(?:" + CHORD_MOD + "|\\+|\\(" + CHORD_PAREN_ATOM + "(?:[,\\s]?" + CHORD_PAREN_ATOM + ")*\\))*";
+const CHORD_RE = new RegExp("^[A-G][#b]?" + CHORD_BODY + "(?:\\/[A-G][#b]?)?$");
+const CHORD_DECOR_RE = /^(\|+:?|:?\|+|%{1,2}|N\.?C\.?|\/+|[x×]\d+|\d+[x×])$/i;
+const SECTION_RE = /^(chorus|verse|pre-chorus|prechorus|bridge|intro|outro|hook|solo|interlude|tag|refrain|coda|instrumental|break|finale|ending|fade[\s-]?(?:in|out))\s*\d*\.?$/i;
+function normalizeChordSpacing(text) {
+  return text.replace(/([A-G][#b]?[A-Za-z0-9+]*)\s*\/\s*([A-G][#b]?)(?=[\s)\]|,.;:]|$)/g, "$1/$2");
+}
+function tokenParts(tok) {
+  const m = tok.match(/^([(\[]*)(.*?)([)\],.;:]*)$/);
+  let core = m[2] || "", post = m[3] || "";
+  if (post[0] === ")" && core.includes("(") && !core.includes(")")) {
+    core += ")";
+    post = post.slice(1);
+  }
+  return { pre: m[1] || "", core, post };
+}
+const NOTE_ENHARM = { "Cb": 11, "Fb": 4, "E#": 5, "B#": 0 };
+function noteIndex(note) {
+  let i = NOTE_SHARP.indexOf(note);
+  if (i !== -1) return i;
+  i = NOTE_FLAT.indexOf(note);
+  return i !== -1 ? i : note in NOTE_ENHARM ? NOTE_ENHARM[note] : -1;
+}
+let spellKey = null;
+function spelledNote(ni, key) {
+  const k = parseKeyName(key);
+  if (!k) return NOTE_CANON[ni];
+  const maj = k.qual ? (k.idx + 3) % 12 : k.idx;
+  if ([5, 10, 3, 8, 1].includes(maj)) return NOTE_FLAT[ni];
+  const many = [4, 11, 6].includes(maj);
+  if (ni === 10) return many ? "A#" : "Bb";
+  if (ni === 3) return many || maj === 9 ? "D#" : "Eb";
+  if ([7, 2, 9, 4, 11, 6].includes(maj)) return NOTE_SHARP[ni];
+  return NOTE_CANON[ni];
+}
+function withSpelling(key, fn) {
+  const prev = spellKey;
+  spellKey = key || null;
+  try {
+    return fn();
+  } finally {
+    spellKey = prev;
+  }
+}
+function transposeNote(note, semis) {
+  const i = noteIndex(note);
+  if (i === -1) return note;
+  if (!semis) return note;
+  const ni = ((i + semis) % 12 + 12) % 12;
+  return spellKey ? spelledNote(ni, spellKey) : NOTE_CANON[ni];
+}
+function transposeToken(tok, semis) {
+  if (!semis) return tok;
+  const m = tok.match(/^([A-G][#b]?)(.*?)(?:\/([A-G][#b]?))?$/);
+  if (!m) return tok;
+  const [, root, rest, bass] = m;
+  return transposeNote(root, semis) + rest + (bass ? "/" + transposeNote(bass, semis) : "");
+}
+const CHORD_PRAGMA_RE = /^(\s*)!/;
+function isForcedChordLine(line) {
+  return CHORD_PRAGMA_RE.test(line);
+}
+function isChordLine(line) {
+  if (isForcedChordLine(line)) return true;
+  const trimmed = line.trim();
+  if (!trimmed) return false;
+  const tokens = trimmed.split(/\s+/);
+  let hasChord = false;
+  const ok = tokens.every((t) => {
+    const { core } = tokenParts(t);
+    if (!core) return true;
+    if (CHORD_RE.test(core)) {
+      hasChord = true;
+      return true;
+    }
+    return CHORD_DECOR_RE.test(core);
+  });
+  return ok && hasChord;
+}
+function renderChordLineHTML(line, semis) {
+  let out = "";
+  const forced = line.match(CHORD_PRAGMA_RE);
+  if (forced) {
+    out = esc(forced[1]) + " ";
+    line = line.slice(forced[0].length);
+  }
+  const parts = line.split(/(\s+)/);
+  for (let i = 0; i < parts.length; i++) {
+    const p = parts[i];
+    if (p === "") continue;
+    if (/^\s+$/.test(p)) {
+      out += esc(p);
+      continue;
+    }
+    const { pre, core, post } = tokenParts(p);
+    if (!CHORD_RE.test(core)) {
+      out += forced ? '<span class="crd-chordtext">'.concat(esc(p), "</span>") : esc(p);
+      continue;
+    }
+    const t = transposeToken(core, semis);
+    const newTok = pre + t + post;
+    const delta = p.length - newTok.length;
+    if (delta !== 0 && i + 1 < parts.length && /^\s+$/.test(parts[i + 1])) {
+      parts[i + 1] = " ".repeat(Math.max(1, parts[i + 1].length + delta));
+    }
+    out += esc(pre) + '<span class="crd-chord">'.concat(esc(t), "</span>") + esc(post);
+  }
+  return out;
+}
+function renderInlineLineHTML(line, semis) {
+  let out = "", last = 0, m;
+  const re = /\[([^\]]*)\]/g;
+  while (m = re.exec(line)) {
+    out += esc(line.slice(last, m.index));
+    const raw = m[1].trim();
+    if (SECTION_RE.test(raw) || !CHORD_RE.test(raw) && line.trim() === m[0]) {
+      out += '<span class="crd-section">'.concat(esc(raw), "</span>");
+    } else if (CHORD_RE.test(raw)) {
+      const t = transposeToken(raw, semis);
+      out += '<span class="crd-chord">'.concat(esc(t), "</span>");
+    } else {
+      out += esc(m[0]);
+    }
+    last = re.lastIndex;
+  }
+  out += esc(line.slice(last));
+  return out;
+}
+function lyricsOnlyText(text) {
+  const out = [];
+  for (const line of normalizeChordSpacing(text).split("\n")) {
+    if (isChordLine(line)) continue;
+    let had = false;
+    const stripped = line.replace(/\[([^\]]*)\]/g, (whole, raw) => {
+      const t = raw.trim();
+      if (!SECTION_RE.test(t) && CHORD_RE.test(t)) {
+        had = true;
+        return "";
+      }
+      return whole;
+    });
+    if (had && !stripped.trim()) continue;
+    out.push(had ? stripped.replace(/ {2,}/g, " ") : line);
+  }
+  return out.join("\n");
+}
+const CRD_WIDE = 48;
+const CRD_ENHARM_FIX = { "E#": "F", "B#": "C", "Fb": "E", "Cb": "B" };
+const CRD_JUNK_RES = [
+  /^capo\b.{0,40}$/i,
+  /^no capo$/i,
+  /^standard tuning$/i,
+  /^(?:tuning|key|difficulty|author|tabbed by|tab by|transcribed by|submitted by|strumming|tempo|bpm|rating|level|last update[ds]?|chords used)\s*:.{0,80}$/i,
+  /^page\s*\d+\s*\/\s*\d+$/i,
+  /^x$/i
+];
+const CRD_TAB_RE = /^\s*(?:[A-Ga-g][#b]?\s*)?\|.*-.*-.*-.*-/;
+const crdIsChord = (line) => isChordLine(normalizeChordSpacing(line));
+const crdLead = (s) => (s.match(/^ */) || [""])[0].length;
+function crdLabelLine(line) {
+  const t = line.trim();
+  let m = t.match(/^\[([^\]]+)\]$/);
+  if (m) return !CHORD_RE.test(m[1].trim());
+  m = t.match(/^\(([^)]+)\)$/) || t.match(/^([^:]+):$/) || [t, t];
+  return SECTION_RE.test(m[1].trim());
+}
+function crdLabelPrefix(line) {
+  const m = line.match(/^(\s*\[([^\]]+)\]\s*)(\S.*)$/) || line.match(/^(\s*([A-Za-z][A-Za-z -]*?\d*)\s*:\s*)(\S.*)$/);
+  if (!m || !crdIsChord(m[3]) || isForcedChordLine(m[3])) return null;
+  const lbl = m[2].trim();
+  if (m[1].trim().startsWith("[") ? CHORD_RE.test(lbl) : !SECTION_RE.test(lbl)) return null;
+  return m[1].length;
+}
+function crdRespell(core) {
+  return core.replace(/^(E#|B#|Fb|Cb)/, (x) => CRD_ENHARM_FIX[x]).replace(/\/(E#|B#|Fb|Cb)$/, (x, n) => "/" + CRD_ENHARM_FIX[n]);
+}
+function crdRespellLine(line) {
+  let n = 0;
+  if (crdIsChord(line)) {
+    line = line.replace(/\S+/g, (tok) => {
+      const { pre, core, post } = tokenParts(tok);
+      if (!CHORD_RE.test(core)) return tok;
+      const c = crdRespell(core);
+      if (c === core) return tok;
+      n++;
+      return pre + c + post + " ".repeat(core.length - c.length);
+    });
+  } else {
+    line = line.replace(/\[([^\]]+)\]/g, (w, raw) => {
+      const t = raw.trim();
+      if (!CHORD_RE.test(t)) return w;
+      const c = crdRespell(t);
+      if (c === t) return w;
+      n++;
+      return "[" + c + "]";
+    });
+  }
+  return [line, n];
+}
+function crdExpandTabs(line) {
+  let out = "";
+  for (const ch of line) out += ch === "	" ? " ".repeat(8 - out.length % 8) : ch;
+  return out;
+}
+function crdPairs(lines) {
+  const out = [];
+  for (let i = 0; i < lines.length; i++) {
+    if (!crdIsChord(lines[i])) continue;
+    const n = lines[i + 1];
+    const lyr = n !== void 0 && n.trim() && !crdIsChord(n) && !/^\s*\[[^\]]*\]\s*$/.test(n);
+    out.push([i, lyr ? i + 1 : -1]);
+    if (lyr) i++;
+  }
+  return out;
+}
+function crdSqueeze(a, b) {
+  const W = Math.max(a.length, b == null ? 0 : b.length);
+  const blank = (c) => (a[c] === void 0 || a[c] === " ") && (b == null || b[c] === void 0 || b[c] === " ");
+  let first = 0, last = W - 1;
+  while (first < W && blank(first)) first++;
+  while (last > first && blank(last)) last--;
+  const drop = /* @__PURE__ */ new Set();
+  for (let c = first; c <= last; c++) {
+    if (!blank(c)) continue;
+    let e = c;
+    while (e + 1 <= last && blank(e + 1)) e++;
+    for (let k = c + 2; k <= e; k++) drop.add(k);
+    c = e;
+  }
+  if (!drop.size) return null;
+  const cut = (s) => [...s].filter((ch, i) => !drop.has(i)).join("").replace(/\s+$/, "");
+  return [cut(a), b == null ? null : cut(b)];
+}
+function crdAutoFix(text) {
+  const notes = { labels: 0, junk: 0, spell: 0, spacing: false };
+  let capo = "";
+  const src = String(text || "").replace(/\r\n?/g, "\n").replace(/\[\/?(ch|tab)\]/g, "").replace(/ /g, " ");
+  let lines = src.split("\n").map((l) => crdExpandTabs(l).replace(/\s+$/, ""));
+  if (lines.join("\n") !== src) notes.spacing = true;
+  lines = lines.map((l) => {
+    const t = l.trim();
+    if (!t || !CRD_JUNK_RES.some((re) => re.test(t))) return l;
+    const c = /^capo\D*(\d{1,2})/i.exec(t);
+    if (c && !capo) capo = String(+c[1]);
+    notes.junk++;
+    return null;
+  }).filter((l) => l !== null);
+  lines = lines.map((l, i) => {
+    if (crdLabelLine(l) && !isForcedChordLine(l)) {
+      notes.labels++;
+      return "";
+    }
+    const p = crdLabelPrefix(l);
+    if (p == null) return l;
+    notes.labels++;
+    const n = lines[i + 1], lyric = n !== void 0 && n.trim() && !crdIsChord(n);
+    return lyric ? " ".repeat(p) + l.slice(p) : l.slice(p);
+  });
+  const nb = lines.map((l, i) => i).filter((i) => lines[i].trim() && i < lines.length - 1);
+  if (nb.length >= 4 && nb.filter((i) => !lines[i + 1].trim()).length / nb.length >= 0.75) {
+    const out = [];
+    for (let i = 0; i < lines.length; i++) {
+      if (lines[i].trim()) {
+        out.push(lines[i]);
+        continue;
+      }
+      let e = i;
+      while (e + 1 < lines.length && !lines[e + 1].trim()) e++;
+      if (e > i) out.push("");
+      i = e;
+    }
+    lines = out;
+    notes.spacing = true;
+  }
+  lines = lines.filter((l, i) => l.trim() || i > 0 && lines[i - 1].trim());
+  while (lines.length && !lines[0].trim()) lines.shift();
+  while (lines.length && !lines[lines.length - 1].trim()) lines.pop();
+  const nB = lines.length;
+  lines = lines.filter((l, i) => !(!l.trim() && i > 0 && crdIsChord(lines[i - 1]) && lines[i + 1] !== void 0 && lines[i + 1].trim() && !crdIsChord(lines[i + 1]) && !crdLabelLine(lines[i + 1])));
+  if (lines.length !== nB) notes.spacing = true;
+  const ind = Math.min(...lines.filter((l) => l.trim()).map(crdLead));
+  if (ind > 0 && ind !== Infinity) {
+    lines = lines.map((l) => l.slice(ind));
+    notes.spacing = true;
+  }
+  lines = lines.map((l) => {
+    const [x, n] = crdRespellLine(l);
+    notes.spell += n;
+    return n ? x.replace(/\s+$/, "") : x;
+  });
+  for (const [i, j] of crdPairs(lines)) {
+    const r = crdSqueeze(lines[i], j < 0 ? null : lines[j]);
+    if (r) {
+      lines[i] = r[0];
+      if (j >= 0) lines[j] = r[1];
+      notes.spacing = true;
+    }
+  }
+  return { text: lines.join("\n"), notes, capo };
+}
+function crdFixSummary(notes) {
+  const p = (n, w) => "".concat(n, " ").concat(w).concat(n === 1 ? "" : "s");
+  return [
+    notes.labels ? "removed " + p(notes.labels, "label") : "",
+    notes.junk ? "removed " + p(notes.junk, "header line") : "",
+    notes.spell ? "respelled " + p(notes.spell, "chord") : "",
+    notes.spacing ? "tidied spacing" : ""
+  ].filter(Boolean).join(", ");
+}
+function crdChordRoots(text) {
+  const out = [];
+  for (const l of normalizeChordSpacing(text).split("\n")) {
+    if (isChordLine(l)) {
+      l.replace(CHORD_PRAGMA_RE, " ").split(/\s+/).forEach((t) => {
+        const { core } = tokenParts(t);
+        if (CHORD_RE.test(core)) out.push(noteIndex(core.match(/^[A-G][#b]?/)[0]));
+      });
+    } else l.replace(/\[([^\]]+)\]/g, (w, raw) => {
+      const t = raw.trim();
+      if (CHORD_RE.test(t) && !SECTION_RE.test(t)) out.push(noteIndex(t.match(/^[A-G][#b]?/)[0]));
+      return w;
+    });
+  }
+  return out;
+}
+function crdWordsLine(line) {
+  if (!line.trim() || crdIsChord(line) || /\[/.test(line)) return false;
+  const toks = line.trim().split(/\s+/);
+  const n = toks.filter((t) => CHORD_RE.test(tokenParts(t).core)).length;
+  return toks.length >= 2 && n >= 2 && n / toks.length >= 0.5;
+}
+function crdReviewFlags(text, key) {
+  const t = String(text || "");
+  if (!t.trim()) return [{ type: "empty", line: 0, msg: "Empty sheet", fix: false }];
+  const lines = t.split("\n"), flags = [];
+  const roots = crdChordRoots(t);
+  if (!roots.length) flags.push({ type: "nochords", line: 0, msg: "No chords found", fix: false });
+  for (let i = 0; i < lines.length; i++) {
+    if (!CRD_TAB_RE.test(lines[i])) continue;
+    let e = i;
+    while (e + 1 < lines.length && CRD_TAB_RE.test(lines[e + 1])) e++;
+    flags.push({ type: "tab", line: i, end: e, msg: "Tab block (".concat(e - i + 1, " line").concat(e > i ? "s" : "", ")"), fix: true });
+    i = e;
+  }
+  lines.forEach((l, i) => {
+    if (crdWordsLine(l) && !CRD_TAB_RE.test(l)) flags.push({ type: "words", line: i, msg: "Chords with words, shown as lyrics: \u201C".concat(l.trim().slice(0, 40), "\u201D"), fix: true });
+  });
+  for (const [i, j] of crdPairs(lines)) {
+    const w = Math.max(lines[i].length, j < 0 ? 0 : lines[j].length);
+    if (w > CRD_WIDE) flags.push({ type: "wide", line: i, msg: "".concat(w, " characters wide, shrinks on screen: \u201C").concat((j < 0 ? lines[i] : lines[j]).trim().slice(0, 30), "\u2026\u201D"), fix: true });
+  }
+  const k = parseKeyName(key);
+  if (k && roots.length) {
+    const rel = k.qual ? (k.idx + 3) % 12 : (k.idx + 9) % 12, ok = (r) => r === k.idx || r === rel;
+    const cnt = {};
+    roots.forEach((r) => {
+      cnt[r] = (cnt[r] || 0) + 1;
+    });
+    const most = +Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a])[0];
+    if (!ok(roots[0]) && !ok(roots[roots.length - 1]) && !ok(most))
+      flags.push({ type: "key", line: 0, msg: "May not be in ".concat(String(key).trim(), ": starts on ").concat(NOTE_CANON[roots[0]], ", ends on ").concat(NOTE_CANON[roots[roots.length - 1]], ", mostly ").concat(NOTE_CANON[most]), fix: false });
+  }
+  return flags.sort((a, b) => a.line - b.line);
+}
+function crdSplitPair(c, l) {
+  const W = Math.max(c.length, l == null ? 0 : l.length), body = l == null ? c : l;
+  const forced = isForcedChordLine(c);
+  let best = -1;
+  for (let k = 1; k < W - 1; k++) {
+    if (body[k] !== " " || c[k] !== void 0 && c[k] !== " ") continue;
+    if (l == null && c[k - 1] === " ") continue;
+    const left = body.slice(0, k).replace(/^\s*!/, "").trim(), right = body.slice(k + 1).trim();
+    if (!left || !right) continue;
+    if (best < 0 || Math.abs(k - W / 2) < Math.abs(best - W / 2)) best = k;
+  }
+  if (best < 0) return null;
+  let c1 = c.slice(0, best).replace(/\s+$/, ""), c2 = c.slice(best + 1);
+  if (l == null) {
+    c2 = c2.replace(/^\s+/, "");
+    if (forced) c2 = "!" + c2;
+    return [c1, c2];
+  }
+  let l1 = l.slice(0, best).replace(/\s+$/, ""), l2 = l.slice(best + 1);
+  const lead = Math.min(c2.trim() ? crdLead(c2) : Infinity, crdLead(l2));
+  c2 = c2.slice(lead).replace(/\s+$/, "");
+  l2 = l2.slice(lead).replace(/\s+$/, "");
+  if (forced && c2.trim()) {
+    if (c2[0] === " ") c2 = "!" + c2.slice(1);
+    else {
+      c2 = "!" + c2;
+      l2 = " " + l2;
+    }
+  }
+  const out = [];
+  if (c1.replace(/^\s*!/, "").trim()) out.push(c1);
+  out.push(l1);
+  if (c2.trim()) out.push(c2);
+  out.push(l2);
+  return out;
+}
+function crdFixFlag(text, f) {
+  const lines = String(text).split("\n");
+  if (f.type === "tab") {
+    lines.splice(f.line, f.end - f.line + 1);
+    return lines.filter((l, i) => l.trim() || i > 0 && lines[i - 1].trim()).join("\n").replace(/^\n+|\n+$/g, "");
+  }
+  if (f.type === "words") {
+    const l = lines[f.line], n = lines[f.line + 1];
+    if (l[0] === " ") lines[f.line] = "!" + l.slice(1);
+    else {
+      lines[f.line] = "!" + l;
+      if (n !== void 0 && n.trim() && !crdIsChord(n)) lines[f.line + 1] = " " + n;
+    }
+    return lines.join("\n");
+  }
+  if (f.type === "wide") {
+    const p = crdPairs(lines).find(([i]) => i === f.line);
+    if (!p) return text;
+    const r = crdSplitPair(lines[p[0]], p[1] < 0 ? null : lines[p[1]]);
+    if (!r) return text;
+    lines.splice(p[0], p[1] < 0 ? 1 : 2, ...r);
+    return lines.join("\n");
+  }
+  return text;
+}
+function crdFixAllFlags(text, key) {
+  for (let n = 0; n < 300; n++) {
+    const next = crdReviewFlags(text, key).filter((f) => f.fix).map((f) => crdFixFlag(text, f)).find((t) => t !== text);
+    if (next === void 0) break;
+    text = next;
+  }
+  return text;
+}
+function crdSongUnits(text) {
+  const lines = String(text || "").split("\n");
+  const rep = (l) => {
+    const m = l.match(/(?:^|[\s(])(?:[x×](\d)|(\d)[x×])(?=$|[\s)])/i);
+    return m ? +(m[1] || m[2]) : 1;
+  };
+  let u = 0;
+  for (let i = 0; i < lines.length; i++) {
+    const l = lines[i];
+    if (!l.trim() || crdLabelLine(l) || CRD_TAB_RE.test(l)) continue;
+    if (crdIsChord(l)) {
+      const n = lines[i + 1];
+      if (n !== void 0 && n.trim() && !crdIsChord(n) && !crdLabelLine(n)) {
+        u += Math.max(rep(l), rep(n));
+        i++;
+        continue;
+      }
+      const chords = l.replace(CHORD_PRAGMA_RE, " ").trim().split(/\s+/).filter((t) => CHORD_RE.test(tokenParts(t).core)).length;
+      u += Math.max(0.5, chords / 2) * rep(l);
+    } else u += rep(l);
+  }
+  return u;
+}
+const CRD_SECS_PER_LINE = 4;
+function crdSpeedCalib(songs) {
+  const k = (songs || []).filter((s) => s.crd && typeof s.autoSpeed === "number" && s.autoSpeed !== CRD_AUTO_SPEED_DEFAULT).map((s) => ({ u: crdSongUnits(s.crd), sp: s.autoSpeed })).filter((x) => x.u >= 4).map((x) => CRD_AUTO_FULL_SECS_AT_15 * 15 / x.sp / x.u).sort((a, b) => a - b);
+  return k.length >= 5 ? k[k.length >> 1] : CRD_SECS_PER_LINE;
+}
+function crdGuessSpeed(text, secsPerLine) {
+  const u = crdSongUnits(text);
+  if (u < 4) return null;
+  const lvl = CRD_AUTO_FULL_SECS_AT_15 * 15 / (u * (secsPerLine || CRD_SECS_PER_LINE));
+  return Math.min(CRD_AUTO_SPEED_MAX, Math.max(CRD_AUTO_SPEED_MIN, Math.round(lvl / CRD_AUTO_SPEED_STEP) * CRD_AUTO_SPEED_STEP));
+}
+function renderCrdHTML(text, semis, lyricsOnly, hl) {
+  if (lyricsOnly) text = lyricsOnlyText(text);
+  const lines = normalizeChordSpacing(text).split("\n"), out = [];
+  const marks = hl && hl.length ? hlLineMarks(lines, hl) : null;
+  const plainHTML = (line) => /\[[^\]]*\]/.test(line) ? renderInlineLineHTML(line, semis) : esc(line);
+  const lineHTML = (line, i) => {
+    const mk = marks && marks.get(i);
+    if (!mk) return plainHTML(line);
+    let h = "", pos = 0;
+    for (const [a, b] of mk) {
+      h += plainHTML(line.slice(pos, a)) + '<mark class="crd-hl">' + plainHTML(line.slice(a, b)) + "</mark>";
+      pos = b;
+    }
+    return h + plainHTML(line.slice(pos));
+  };
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (isChordLine(line)) {
+      let html = renderChordLineHTML(line, semis);
+      const next = lines[i + 1];
+      if (next !== void 0 && next.trim() && !isChordLine(next) && !/^\s*\[[^\]]*\]\s*$/.test(next)) {
+        html += "\n" + lineHTML(next, i + 1);
+        i++;
+      }
+      out.push('<span class="crd-pair">'.concat(html, "</span>"));
+    } else out.push(lineHTML(line, i));
+  }
+  return out.join("\n");
+}
+const HL_LABEL_RE = /^\s*\[[^\]]*\]\s*$/;
+function hlLyricLine(line) {
+  if (!line.trim() || isChordLine(line) || HL_LABEL_RE.test(line)) return null;
+  let text = "", last = 0, m;
+  const map = [], re = /\[([^\]]*)\]/g;
+  const take = (a2, b2) => {
+    for (let k = a2; k < b2; k++) {
+      text += line[k];
+      map.push(k);
+    }
+  };
+  while (m = re.exec(line)) {
+    const raw = m[1].trim();
+    if (!SECTION_RE.test(raw) && CHORD_RE.test(raw)) {
+      take(last, m.index);
+      last = re.lastIndex;
+    }
+  }
+  take(last, line.length);
+  let a = 0, b = text.length;
+  while (a < b && /\s/.test(text[a])) a++;
+  while (b > a && /\s/.test(text[b - 1])) b--;
+  return a < b ? { text: text.slice(a, b), map: map.slice(a, b) } : null;
+}
+function hlModel(lines) {
+  const out = [];
+  let off = 0;
+  lines.forEach((line, i) => {
+    const l = hlLyricLine(line);
+    if (!l) return;
+    if (out.length) off++;
+    out.push({ i, off, text: l.text, map: l.map });
+    off += l.text.length;
+  });
+  return { plain: out.map((l) => l.text).join("\n"), lines: out };
+}
+function hlMerge(r) {
+  const s = r.filter(([a, b]) => b > a).sort((x, y) => x[0] - y[0]), out = [];
+  for (const [a, b] of s) {
+    const last = out[out.length - 1];
+    if (last && a <= last[1]) last[1] = Math.max(last[1], b);
+    else out.push([a, b]);
+  }
+  return out;
+}
+function hlResolve(plain, hl) {
+  const r = [];
+  for (const h of Array.isArray(hl) ? hl : []) {
+    const t = h && typeof h.t === "string" ? h.t : "";
+    if (!t) continue;
+    let at = Math.max(0, +h.at || 0);
+    if (plain.substr(at, t.length) !== t) {
+      let best = -1;
+      for (let k = plain.indexOf(t); k >= 0; k = plain.indexOf(t, k + 1)) if (best < 0 || Math.abs(k - at) < Math.abs(best - at)) best = k;
+      if (best < 0) continue;
+      at = best;
+    }
+    r.push([at, at + t.length]);
+  }
+  return hlMerge(r);
+}
+function hlTrim(plain, a, b) {
+  while (a < b && /\s/.test(plain[a])) a++;
+  while (b > a && /\s/.test(plain[b - 1])) b--;
+  return [a, b];
+}
+function hlAdd(r, plain, a, b) {
+  [a, b] = hlTrim(plain, a, b);
+  return hlMerge([...r, [a, b]]);
+}
+function hlRemove(r, a, b) {
+  const out = [];
+  for (const [x, y] of r) {
+    if (y <= a || x >= b) {
+      out.push([x, y]);
+      continue;
+    }
+    if (x < a) out.push([x, a]);
+    if (y > b) out.push([b, y]);
+  }
+  return out;
+}
+function hlStore(plain, r) {
+  return r.map(([a, b]) => ({ at: a, t: plain.slice(a, b) }));
+}
+function hlLineMarks(lines, hl) {
+  const { plain, lines: ls } = hlModel(lines), r = hlResolve(plain, hl), out = /* @__PURE__ */ new Map();
+  for (const l of ls) {
+    const end = l.off + l.text.length;
+    for (const [a, b] of r) {
+      const x = Math.max(a, l.off) - l.off, y = Math.min(b, end) - l.off;
+      if (x < y) {
+        if (!out.has(l.i)) out.set(l.i, []);
+        out.get(l.i).push([l.map[x], l.map[y - 1] + 1]);
+      }
+    }
+  }
+  return out;
+}
+function crdFitPairs(container) {
+  if (!container || !container.offsetParent) return;
+  const cs = getComputedStyle(container);
+  const avail = container.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+  const pairs = container.querySelectorAll(".crd-pair");
+  pairs.forEach((el) => {
+    el.style.fontSize = "";
+  });
+  if (avail <= 0) return;
+  const base = parseFloat(cs.fontSize);
+  pairs.forEach((el) => {
+    const w = el.scrollWidth;
+    if (w > avail) el.style.fontSize = Math.max(6, Math.floor(base * avail / w * 10) / 10) + "px";
+  });
+}
+const CHORD_PARSE_RE = new RegExp("^([A-G][#b]?)(mmaj|mMaj|mM|maj|Maj|min|m|M|dim|\xB0|\xF8|aug|\\+)?((?:6\\/9|69|13|11|9|7|6|5|4|2)M?)?(.*?)(?:\\/([A-G][#b]?))?$");
+function chordNotes(name) {
+  if (!CHORD_RE.test(name)) return null;
+  const m = name.match(CHORD_PARSE_RE);
+  if (!m) return null;
+  const [, root, qual = "", extRaw = "", mods = "", bass] = m;
+  const iv = /* @__PURE__ */ new Map([["1", 0], ["3", 4], ["5", 7]]);
+  let maj7 = false, dim = false;
+  if (/^(m|min)$/.test(qual)) iv.set("3", 3);
+  else if (/^(mmaj|mMaj|mM)$/.test(qual)) {
+    iv.set("3", 3);
+    maj7 = true;
+  } else if (/^(maj|Maj|M)$/.test(qual)) maj7 = true;
+  else if (qual === "dim" || qual === "\xB0") {
+    iv.set("3", 3);
+    iv.set("5", 6);
+    dim = true;
+  } else if (qual === "\xF8") {
+    iv.set("3", 3);
+    iv.set("5", 6);
+    iv.set("7", 10);
+  } else if (qual === "aug" || qual === "+") iv.set("5", 8);
+  const ext = extRaw.replace(/M$/, "");
+  if (/M$/.test(extRaw)) maj7 = true;
+  const seventh = () => dim ? 9 : maj7 ? 11 : 10;
+  const addDeg = (d) => {
+    if (d === 2) iv.set("2", 2);
+    else if (d === 4) iv.set("4", 5);
+    else if (d === 6) iv.set("6", 9);
+    else if (d === 7) iv.set("7", seventh());
+    else if (d === 9) iv.set("9", 14);
+    else if (d === 11) iv.set("11", 17);
+    else if (d === 13) iv.set("13", 21);
+  };
+  if (ext === "5") iv.delete("3");
+  else if (ext === "2") iv.set("2", 2);
+  else if (ext === "4") {
+    iv.delete("3");
+    iv.set("4", 5);
+  } else if (ext === "6") iv.set("6", 9);
+  else if (ext === "6/9" || ext === "69") {
+    iv.set("6", 9);
+    iv.set("9", 14);
+  } else if (ext) {
+    const n = +ext;
+    if (!iv.has("7")) iv.set("7", seventh());
+    if (n >= 9) iv.set("9", 14);
+    if (n >= 11 && (n === 11 || iv.get("3") === 3)) iv.set("11", 17);
+    if (n >= 13) iv.set("13", 21);
+  } else if (maj7 && /^(mmaj|mMaj|mM)$/.test(qual)) iv.set("7", 11);
+  const toks = mods.replace(/[(),\s]/g, " ").match(/sus[24]?|add(?:2|4|9|11|13)|[#b+\-](?:5|9|11|13)|no3|alt|maj7|M7|\+|\d+/g) || [];
+  for (const t of toks) {
+    let a;
+    if (t === "sus" || t === "sus4") {
+      iv.delete("3");
+      iv.set("4", 5);
+    } else if (t === "sus2") {
+      iv.delete("3");
+      iv.set("2", 2);
+    } else if (a = t.match(/^add(\d+)$/)) addDeg(+a[1]);
+    else if (t === "maj7" || t === "M7") iv.set("7", 11);
+    else if (t === "+") iv.set("5", 8);
+    else if (t === "no3") iv.delete("3");
+    else if (t === "alt") {
+      iv.set("5", 8);
+      iv.delete("9");
+      iv.set("b9", 13);
+      iv.set("#9", 15);
+    } else if (a = t.match(/^([#b+\-])(\d+)$/)) {
+      const d = a[2], sh = a[1] === "#" || a[1] === "+" ? 1 : -1;
+      const base = { 5: 7, 9: 14, 11: 17, 13: 21 }[d];
+      if (d === "5") iv.set("5", base + sh);
+      else {
+        iv.delete(d);
+        iv.set(a[1] + d, base + sh);
+      }
+      if (d !== "5" && !iv.has("7")) iv.set("7", seventh());
+    } else if (/^\d+$/.test(t)) addDeg(+t);
+  }
+  const rootIdx = noteIndex(root);
+  const intervals = [...new Set(iv.values())].sort((x, y) => x - y);
+  return {
+    root,
+    rootIdx,
+    bass: bass || null,
+    bassIdx: bass ? noteIndex(bass) : null,
+    intervals,
+    pcs: [...new Set(intervals.map((i) => (rootIdx + i) % 12))]
+  };
+}
+const GUITAR_SHAPES = {
+  "C": "x32010",
+  "C7": "x32310",
+  "Cmaj7": "x32000",
+  "Cadd9": "x32030",
+  "Csus2": "x30013",
+  "Csus4": "x33011",
+  "C/G": "332010",
+  "C/B": "x22010",
+  "D": "xx0232",
+  "Dm": "xx0231",
+  "D7": "xx0212",
+  "Dm7": "xx0211",
+  "Dmaj7": "xx0222",
+  "Dsus2": "xx0230",
+  "Dsus4": "xx0233",
+  "D/F#": "200232",
+  "D6": "xx0202",
+  "E": "022100",
+  "Em": "022000",
+  "E7": "020100",
+  "Em7": "022030",
+  "Emaj7": "021100",
+  "Esus4": "022200",
+  "E7sus4": "020200",
+  "F": "133211",
+  "Fm": "133111",
+  "Fmaj7": "xx3210",
+  "F7": "131211",
+  "G": "320003",
+  "G7": "320001",
+  "Gmaj7": "320002",
+  "G6": "320000",
+  "Gsus4": "330013",
+  "G/B": "x20003",
+  "G/F#": "200003",
+  "A": "x02220",
+  "Am": "x02210",
+  "A7": "x02020",
+  "Am7": "x02010",
+  "Amaj7": "x02120",
+  "Asus2": "x02200",
+  "Asus4": "x02230",
+  "A7sus4": "x02030",
+  "Am/G": "3x2210",
+  "Am/F#": "2x2210",
+  "B7": "x21202",
+  "Bm": "x24432",
+  "Bm7": "x20202",
+  "B": "x24442"
+};
+const GUITAR_OPEN = [40, 45, 50, 55, 59, 64];
+function guitarVoicing(name, info) {
+  var _a2;
+  const fixed = GUITAR_SHAPES[name] || GUITAR_SHAPES[name.replace(/^([A-G][#b]?)(?:maj|M)$/, "$1")];
+  if (fixed) return [...fixed].map((c) => c === "x" ? -1 : +c);
+  const bassPc = (_a2 = info.bassIdx) != null ? _a2 : info.rootIdx, P = /* @__PURE__ */ new Set([...info.pcs, bassPc]);
+  const fifth = (info.rootIdx + 7) % 12;
+  const required = [...P].filter((pc) => !(P.size >= 4 && pc === fifth && pc !== bassPc));
+  let best = null, bestScore = Infinity;
+  for (let b = 0; b <= 11; b++) {
+    const opts = GUITAR_OPEN.map((o) => {
+      const fr = [-1];
+      if (P.has(o % 12)) fr.push(0);
+      for (let f = Math.max(1, b); f <= b + 3; f++) if (P.has((o + f) % 12)) fr.push(f);
+      return fr;
+    });
+    const cur = new Array(6);
+    (function rec(si) {
+      if (si < 6) {
+        for (const f of opts[si]) {
+          cur[si] = f;
+          rec(si + 1);
+        }
+        return;
+      }
+      const sounded = cur.map((f, i) => f < 0 ? null : GUITAR_OPEN[i] + f);
+      const first = sounded.findIndex((x) => x !== null);
+      if (first < 0 || sounded[first] % 12 !== bassPc) return;
+      const nSound = sounded.filter((x) => x !== null).length;
+      if (nSound < Math.min(4, P.size + 1)) return;
+      const have = new Set(sounded.filter((x) => x !== null).map((x) => x % 12));
+      if (!required.every((pc) => have.has(pc))) return;
+      const fretted = cur.filter((f) => f > 0);
+      const lo = fretted.length ? Math.min(...fretted) : 0, hi = fretted.length ? Math.max(...fretted) : 0;
+      if (hi - lo > 3) return;
+      const bar = guitarBarre(cur);
+      const fingers = fretted.filter((f) => !(bar && f === bar.fret)).length + (bar ? 1 : 0);
+      if (fingers > 4) return;
+      let last = 5;
+      while (cur[last] < 0) last--;
+      let inner = 0;
+      for (let i = first; i < last; i++) if (cur[i] < 0) inner++;
+      const score = (hi - lo) * 1.5 + lo * 0.8 + first * 1.2 + inner * 4 + (5 - last) * 1.2 + fingers * 0.6 - (bar ? 0.8 : 0) + cur.filter((f) => f === 0).length * (hi > 4 ? 1.5 : -0.4) - nSound * 0.3;
+      if (score < bestScore) {
+        bestScore = score;
+        best = cur.slice();
+      }
+    })(0);
+  }
+  return best;
+}
+function guitarBarre(fr) {
+  const fretted = fr.filter((f) => f > 0);
+  if (!fretted.length) return null;
+  const lo = Math.min(...fretted);
+  const at = fr.map((f, i) => f === lo ? i : -1).filter((i) => i >= 0);
+  if (at.length < 2) return null;
+  const from = at[0];
+  for (let i = from; i < 6; i++) if (fr[i] === 0) return null;
+  return { fret: lo, from, to: 5 };
+}
+function guitarDiagramSVG(fr) {
+  const W = 150, H = 170, x0 = 22, y0 = 34, sw = 21, fh = 26, nF = 5;
+  const fretted = fr.filter((f) => f > 0);
+  const hi = fretted.length ? Math.max(...fretted) : 0;
+  const base = hi <= nF ? 1 : Math.min(...fretted);
+  const bar = guitarBarre(fr);
+  let s = '<svg viewBox="0 0 '.concat(W, " ").concat(H, '" width="').concat(W, '" height="').concat(H, '" class="chd-svg">');
+  for (let i = 0; i <= nF; i++) {
+    const y = y0 + i * fh, w = i === 0 && base === 1 ? 4 : 1;
+    s += '<line x1="'.concat(x0, '" y1="').concat(y, '" x2="').concat(x0 + 5 * sw, '" y2="').concat(y, '" stroke="currentColor" stroke-width="').concat(w, '" opacity=".7"/>');
+  }
+  for (let i = 0; i < 6; i++) s += '<line x1="'.concat(x0 + i * sw, '" y1="').concat(y0, '" x2="').concat(x0 + i * sw, '" y2="').concat(y0 + nF * fh, '" stroke="currentColor" opacity=".7"/>');
+  if (base > 1) s += '<text x="'.concat(x0 + 5 * sw + 8, '" y="').concat(y0 + fh * 0.65, '" font-size="12" fill="currentColor">').concat(base, "fr</text>");
+  if (bar) {
+    const y = y0 + (bar.fret - base + 0.5) * fh;
+    s += '<rect x="'.concat(x0 + bar.from * sw - 7, '" y="').concat(y - 7, '" width="').concat((5 - bar.from) * sw + 14, '" height="14" rx="7" fill="var(--accent)"/>');
+  }
+  fr.forEach((f, i) => {
+    const x = x0 + i * sw;
+    if (f < 0) s += '<text x="'.concat(x, '" y="').concat(y0 - 10, '" text-anchor="middle" font-size="13" fill="currentColor" opacity=".7">\xD7</text>');
+    else if (f === 0) s += '<circle cx="'.concat(x, '" cy="').concat(y0 - 14, '" r="5" fill="none" stroke="currentColor" stroke-width="1.5"/>');
+    else if (!(bar && f === bar.fret)) s += '<circle cx="'.concat(x, '" cy="').concat(y0 + (f - base + 0.5) * fh, '" r="8" fill="var(--accent)"/>');
+  });
+  return s + "</svg>";
+}
+function keyboardDiagramSVG(info) {
+  const notes = info.intervals.map((i) => 12 + info.rootIdx + i);
+  let bassN = null;
+  if (info.bassIdx !== null && info.bassIdx !== info.rootIdx) bassN = info.bassIdx + (info.bassIdx < info.rootIdx ? 12 : 0);
+  const lo = Math.min(...notes, bassN != null ? bassN : 99), hiN = Math.max(...notes);
+  const start = Math.floor(lo / 12) * 12, octs = Math.max(2, Math.ceil((hiN + 1 - start) / 12));
+  const isBlack = (n) => [1, 3, 6, 8, 10].includes(n % 12);
+  const ww = 14, wh = 64, bw = 9, bh = 40, nWhite = octs * 7;
+  const on = new Set(notes), W = nWhite * ww + 2;
+  let s = '<svg viewBox="0 0 '.concat(W, " ").concat(wh + 2, '" width="').concat(Math.min(W, 300), '" class="chd-svg chd-keys">');
+  const fill = (n) => n === bassN ? "var(--accent3)" : on.has(n) ? "var(--accent)" : null;
+  let wi = 0;
+  const whiteX = {};
+  for (let n = start; n < start + octs * 12; n++) {
+    if (isBlack(n)) continue;
+    whiteX[n] = 1 + wi * ww;
+    s += '<rect x="'.concat(whiteX[n], '" y="1" width="').concat(ww, '" height="').concat(wh, '" fill="').concat(fill(n) || "#e8eef4", '" stroke="#0b0f16"/>');
+    wi++;
+  }
+  for (let n = start; n < start + octs * 12; n++) {
+    if (!isBlack(n)) continue;
+    const x = whiteX[n - 1] + ww - bw / 2;
+    s += '<rect x="'.concat(x, '" y="1" width="').concat(bw, '" height="').concat(bh, '" fill="').concat(fill(n) || "#121821", '" stroke="#0b0f16"/>');
+  }
+  return s + "</svg>";
+}
+function chordDiagramHTML(name) {
+  const info = chordNotes(name);
+  if (!info) return null;
+  const sharp = NOTE_CANON;
+  let names = info.intervals.map((i) => sharp[(info.rootIdx + i) % 12]);
+  if (info.bassIdx !== null && info.bassIdx !== info.rootIdx) names = [sharp[info.bassIdx], ...names];
+  names = [...new Set(names)];
+  let pic;
+  if (keyboardMode) pic = keyboardDiagramSVG(info);
+  else {
+    const v = guitarVoicing(name, info);
+    pic = v ? guitarDiagramSVG(v) : '<div class="chd-none">No guitar shape found</div>';
+  }
+  return '<div class="chd-title">'.concat(esc(name), "</div>").concat(pic, '<div class="chd-notes">').concat(esc(names.join(" \xB7 ")), "</div>");
+}
+function showChordDiagram(el) {
+  const html = chordDiagramHTML(el.textContent.trim());
+  if (!html) return false;
+  const pop = document.getElementById("crd-chord-pop");
+  pop.innerHTML = html;
+  pop.style.display = "block";
+  const r = el.getBoundingClientRect(), pw = pop.offsetWidth, ph = pop.offsetHeight;
+  let left = Math.min(Math.max(8, r.left + r.width / 2 - pw / 2), window.innerWidth - pw - 8);
+  let top = r.bottom + 8;
+  if (top + ph > window.innerHeight - 8) top = Math.max(8, r.top - ph - 8);
+  pop.style.left = left + "px";
+  pop.style.top = top + "px";
+  return true;
+}
+function hideChordDiagram() {
+  const pop = document.getElementById("crd-chord-pop");
+  if (!pop || pop.style.display === "none") return false;
+  pop.style.display = "none";
+  return true;
+}
+const KEY_QUALS = ["mmaj7", "m", ""];
+function parseKeyName(str) {
+  const s = String(str || "").trim();
+  for (const qual of KEY_QUALS) {
+    if (!qual || s.endsWith(qual)) {
+      const m = s.slice(0, s.length - qual.length).match(/^([A-G])([#b]?)$/);
+      if (m) return { idx: noteIndex(m[1] + m[2]), qual };
+    }
+  }
+  return null;
+}
+function formatKeyName(idx, qual) {
+  return NOTE_CANON[(idx % 12 + 12) % 12] + (qual || "");
+}
+function chordsEffFor(keyStr, tkeyStr) {
+  const sk = parseKeyName(keyStr), tk = parseKeyName(tkeyStr);
+  if (!sk || !tk) return 0;
+  return ((tk.idx - sk.idx) % 12 + 12) % 12;
+}
+function crdChordsEff(s) {
+  return chordsEffFor(deriveDefaultTKey(s), crdEditTKey);
+}
+function computeCapo(rootStr, tkeyStr) {
+  const rk = parseKeyName(rootStr), tk = parseKeyName(tkeyStr);
+  if (!rk || !tk) return null;
+  return ((rk.idx - tk.idx + (db.tuneUp ? 1 : 0)) % 12 + 12) % 12;
+}
+function playKeyFor(s, tuneUp) {
+  const sk = parseKeyName(s.key);
+  if (!sk) return "";
+  return formatKeyName(sk.idx - (parseInt(s.capo, 10) || 0) + (tuneUp ? 1 : 0), sk.qual);
+}
+function deriveDefaultTKey(s) {
+  return playKeyFor(s, db.tuneUp);
+}
+function formPlayKey(s) {
+  if (!parseKeyName(s.key)) return s.key || "";
+  const shift = (parseInt(s.capo, 10) || 0) - (db.tuneUp ? 1 : 0);
+  return (shift % 12 + 12) % 12 === 0 ? String(s.key).trim() : playKeyFor(s, db.tuneUp);
+}
+function playHintText(key, capo) {
+  const p = playKeyFor({ key, capo }, db.tuneUp), k = parseKeyName(p);
+  return k ? "plays as ".concat(spelledNote(k.idx, p)).concat(k.qual) : "";
+}
+function formPlayHint(pre) {
+  var _a2, _b2;
+  const el = document.getElementById(pre + "play");
+  if (el) el.textContent = playHintText((_a2 = document.getElementById(pre + "key")) == null ? void 0 : _a2.value, (_b2 = document.getElementById(pre + "capo")) == null ? void 0 : _b2.value);
+}
+function sheetKeyFor(s) {
+  const play = playKeyFor(s, db.tuneUp);
+  return parseKeyName(s.origKey) && play ? s.origKey.trim() : play;
+}
+function sheetTextFor(s) {
+  return crdInKey(s.crd || "", playKeyFor(s, db.tuneUp), sheetKeyFor(s));
+}
+function formSheetKey(pre) {
+  var _a2, _b2, _c2;
+  const ta = document.getElementById(pre + "crd");
+  if (ta && parseKeyName(ta.dataset.key)) return ta.dataset.key;
+  const o = (((_a2 = document.getElementById(pre + "orig")) == null ? void 0 : _a2.value) || "").trim();
+  if (parseKeyName(o)) return o;
+  return playKeyFor({ key: (_b2 = document.getElementById(pre + "key")) == null ? void 0 : _b2.value, capo: (_c2 = document.getElementById(pre + "capo")) == null ? void 0 : _c2.value }, db.tuneUp);
+}
+function formSheetToPlay(pre) {
+  var _a2, _b2, _c2;
+  const text = ((_a2 = document.getElementById(pre + "crd")) == null ? void 0 : _a2.value) || "";
+  const play = playKeyFor({ key: (_b2 = document.getElementById(pre + "key")) == null ? void 0 : _b2.value, capo: (_c2 = document.getElementById(pre + "capo")) == null ? void 0 : _c2.value }, db.tuneUp);
+  const k = formSheetKey(pre);
+  return play && parseKeyName(k) ? crdInKey(text, k, play) : text;
+}
+function formOrigChanged(pre) {
+  var _a2;
+  const ta = document.getElementById(pre + "crd");
+  const o = (((_a2 = document.getElementById(pre + "orig")) == null ? void 0 : _a2.value) || "").trim();
+  if (ta && parseKeyName(o)) ta.dataset.key = o;
+}
+function saveBandKeyCapo(s, keyVal, capoVal, crdText, textKey) {
+  s.key = (keyVal || "").trim();
+  s.capo = (capoVal || "").trim();
+  const play = playKeyFor(s, db.tuneUp);
+  s.crd = play && parseKeyName(textKey) ? crdInKey(crdText, textKey, play) : crdText;
+}
+function rootFromPlayKey(tkeyStr, capo, oldRoot) {
+  const t = String(tkeyStr || "").trim(), tk = parseKeyName(t);
+  if (!tk) return t;
+  const idx = tk.idx + (parseInt(capo, 10) || 0) - (db.tuneUp ? 1 : 0);
+  const old = parseKeyName(oldRoot);
+  if (old && old.qual === tk.qual && ((old.idx - idx) % 12 + 12) % 12 === 0) return String(oldRoot).trim();
+  return formatKeyName(idx, tk.qual);
+}
+function sameCapo(a, b) {
+  return (((parseInt(a, 10) || 0) - (parseInt(b, 10) || 0)) % 12 + 12) % 12 === 0;
+}
+function openCrdReader(id) {
+  var _a2, _b2;
+  const s = db.songs.find((x) => x.id === id);
+  if (!s || !s.crd) return;
+  if (crdSongId === id && !document.getElementById("crd-reader").classList.contains("hidden")) return;
+  (_b2 = (_a2 = document.activeElement) == null ? void 0 : _a2.blur) == null ? void 0 : _b2.call(_a2);
+  crdSongId = id;
+  document.getElementById("crd-reader").classList.toggle("crd-tmp", !!s.tmp);
+  followLeadSend(s);
+  gleadSend(s);
+  if (liveRec) {
+    liveRecNote(id);
+    liveNowOpen(id);
+  }
+  crdEditKey = s.key || "";
+  crdEditTKey = deriveDefaultTKey(s);
+  crdSetChrome(false);
+  renderCrdBody();
+  crdUpdateScrollPctLabel();
+  crdAutoStop();
+  crdAutoPaused = null;
+  if (s.autoSpeed) crdAutoSpeed = crdSnapSpeed(s.autoSpeed);
+  else crdAutoSpeed = CRD_AUTO_SPEED_DEFAULT;
+  crdPedalCancel();
+  crdApplyAutoMode();
+  openModal("crd-reader");
+  crdFitPairs(document.getElementById("crd-body"));
+  document.getElementById("crd-scroll").scrollTop = 0;
+}
+function renderCrdBody() {
+  const s = db.songs.find((x) => x.id === crdSongId);
+  if (!s) return;
+  hideChordDiagram();
+  document.getElementById("crd-title").textContent = s.title;
+  document.getElementById("crd-meta").innerHTML = '<div class="kch-wrap"><span class="crd-meta-grp">\n    <input class="kch kch-edit kch-key" id="crd-key-input" type="text" placeholder="Key" autocomplete="off"\n      value="'.concat(esc(crdEditKey), '" oninput="crdMetaEdited(\'key\', this.value)">\n    <span class="kch-arrow">played as \u2192</span>\n    <input class="kch kch-edit kch-key" id="crd-tkey-input" type="text" placeholder="Playing key" autocomplete="off"\n      value="').concat(esc(crdEditTKey), '" oninput="crdMetaEdited(\'tkey\', this.value)">\n    <button class="btn btn-secondary btn-sm btn-icon" onclick="crdTKeyStep(-1)" title="Down a semitone">\u2212</button>\n    <button class="btn btn-secondary btn-sm btn-icon" onclick="crdTKeyStep(1)" title="Up a semitone">+</button>\n    <button class="btn btn-secondary btn-sm btn-icon" onclick="crdTKeyReset()" title="Reset to this song\'s saved capo">\u21BA</button>\n    <button class="btn btn-secondary btn-sm crd-no-tmp" id="crd-store-btn" onclick="crdCommit()" title="Save the root key, playing key and capo" disabled>\u{1F4BE} Save</button></span><span class="crd-meta-grp">\n    <span class="kch" id="crd-capo-badge">').concat(esc(capoBadgeText(computeCapo(crdEditKey, crdEditTKey))), "</span>\n    ").concat(s.harp ? '<span class="kch harp">'.concat(esc(harpLabel(s)), "</span>") : "", "</span>\n  </div>");
+  crdUpdateStoreBtn();
+  crdUpdateMiniCapo();
+  document.getElementById("crd-body").innerHTML = withSpelling(crdEditTKey, () => renderCrdHTML(s.crd, crdChordsEff(s), !!s.lyricsOnly, s.hl));
+  crdApplyFontSize();
+}
+function crdMetaEdited(field, value) {
+  if (field === "key") crdEditKey = value;
+  else crdEditTKey = value;
+  const s = db.songs.find((x) => x.id === crdSongId);
+  if (!s) return;
+  if (field === "tkey") {
+    document.getElementById("crd-body").innerHTML = withSpelling(crdEditTKey, () => renderCrdHTML(s.crd, crdChordsEff(s), !!s.lyricsOnly, s.hl));
+    crdApplyFontSize();
+  }
+  const badge = document.getElementById("crd-capo-badge");
+  if (badge) {
+    const capo = computeCapo(crdEditKey, crdEditTKey);
+    badge.textContent = capoBadgeText(capo);
+  }
+  crdUpdateMiniCapo();
+  crdUpdateStoreBtn();
+}
+function crdUpdateStoreBtn() {
+  const s = db.songs.find((x) => x.id === crdSongId);
+  const btn = document.getElementById("crd-store-btn");
+  if (!btn || !s) return;
+  const rootChanged = crdEditKey !== (s.key || "");
+  const capo = computeCapo(crdEditKey, crdEditTKey);
+  const capoChanged = capo !== null && !sameCapo(capo, s.capo);
+  btn.disabled = !(rootChanged || capoChanged);
+  btn.textContent = "\u{1F4BE} Save";
+  btn.title = "Save this root key, playing key and ".concat(capoWord().toLowerCase(), " as the song's default");
+}
+function closeCrdReader() {
+  hideChordDiagram();
+  crdAutoStop();
+  crdPedalCancel();
+  closeModal("crd-reader");
+  if (crdSongId && liveRec) {
+    liveAutoPlayed(crdSongId);
+    liveNowClose(crdSongId);
+  }
+  crdSongId = null;
+  if (db.songs.some((s) => s.tmp)) db.songs = db.songs.filter((s) => !s.tmp);
+}
+function crdUpdateMiniCapo() {
+  const el = document.getElementById("crd-mini-capo");
+  if (el) el.textContent = capoBadgeText(computeCapo(crdEditKey, crdEditTKey));
+}
+function crdSetChrome(open) {
+  document.getElementById("crd-chrome").classList.toggle("crd-hidden", !open);
+  const b = document.getElementById("crd-expand-btn");
+  if (b) b.textContent = open ? "\u2303 Less" : "\u2304 More";
+}
+function crdToggleChromeOnly() {
+  crdSetChrome(document.getElementById("crd-chrome").classList.contains("crd-hidden"));
+}
+function toggleCrdChrome(e) {
+  if (hideChordDiagram()) return;
+  const chord = e && e.target.closest && e.target.closest(".crd-chord");
+  if (chord && showChordDiagram(chord)) return;
+  if (pedalAutoMode) crdAutoToggle();
+}
+function crdTKeyStep(dir) {
+  const s = db.songs.find((x) => x.id === crdSongId);
+  if (!s) return;
+  let tk = parseKeyName(crdEditTKey) || parseKeyName(deriveDefaultTKey(s));
+  if (!tk) return;
+  crdEditTKey = formatKeyName(tk.idx + dir, tk.qual);
+  renderCrdBody();
+}
+function crdTKeyReset() {
+  const s = db.songs.find((x) => x.id === crdSongId);
+  if (!s) return;
+  crdEditTKey = deriveDefaultTKey(s);
+  renderCrdBody();
+}
+function syncTuneToggles() {
+  const a = document.getElementById("global-tune-toggle");
+  if (a) a.checked = !!db.tuneUp;
+  const k = document.getElementById("keyboard-mode-toggle");
+  if (k) k.checked = keyboardMode;
+  const pa = document.getElementById("pedal-auto-toggle");
+  if (pa) pa.checked = pedalAutoMode;
+  const pt = document.getElementById("pedal-tap-toggle");
+  if (pt) pt.checked = pedalTapSpeed;
+  const rs = document.getElementById("ready-swap-toggle");
+  if (rs) rs.checked = readySwap;
+  const lblF = document.getElementById("lbl-f-capo");
+  if (lblF) lblF.textContent = capoWord();
+  const lblU = document.getElementById("lbl-ug-capo");
+  if (lblU) lblU.textContent = capoWord();
+  document.querySelectorAll(".lbl-print-capo").forEach((el) => {
+    el.textContent = capoWord();
+  });
+}
+function capoWord() {
+  return keyboardMode ? "Transpose" : "Capo";
+}
+function capoWrap(n) {
+  return n > 6 ? n - 12 : n;
+}
+function capoText(capoVal) {
+  const n = parseInt(capoVal, 10);
+  if (isNaN(n)) return "";
+  return keyboardMode ? "Transpose ".concat(capoWrap(n)) : "Capo ".concat(n);
+}
+function capoBadgeText(c) {
+  return c === null ? "".concat(capoWord(), " \u2014") : capoText(c);
+}
+function toggleKeyboardMode() {
+  const cb = document.getElementById("keyboard-mode-toggle");
+  keyboardMode = cb.checked;
+  localStorage.setItem(KB_MODE_KEY, keyboardMode ? "1" : "0");
+  renderAll();
+  if (crdSongId) renderCrdBody();
+}
+function shiftKeyName(str, d) {
+  const k = parseKeyName(str);
+  return k ? formatKeyName(k.idx + d, k.qual) : str;
+}
+function toggleGlobalTune() {
+  const cb = document.getElementById("global-tune-toggle");
+  const turningOn = cb.checked;
+  const w = capoWord().toLowerCase();
+  if (!confirm("Half-step down tuning ".concat(turningOn ? "on" : "off", ": every song keeps its band key and its ").concat(w, " goes ").concat(turningOn ? "up" : "down", " by one (a song with no ").concat(w, " moves to shapes two semitones lower, ").concat(w, " 1). Continue?"))) {
+    cb.checked = !turningOn;
+    return;
+  }
+  const d = turningOn ? 1 : -1;
+  const memo = db.tuneMemo || {}, next = {};
+  db.songs.forEach((s) => {
+    const capo = parseInt(s.capo, 10) || 0;
+    const prev = memo[s.id];
+    let nc, shift = 0;
+    if (prev && String(prev.after) === String(s.capo || "")) {
+      nc = parseInt(prev.capo, 10) || 0;
+      shift = -(prev.shift || 0);
+    } else {
+      nc = capo + d;
+      if (nc < 0 && !keyboardMode) {
+        shift = -2;
+        nc += 2;
+      }
+    }
+    const before = s.capo || "";
+    s.capo = nc ? String(nc) : "";
+    if (shift && s.crd) {
+      const play = playKeyFor(s, turningOn);
+      s.crd = withSpelling(play, () => transposeCrdText(s.crd, shift));
+    }
+    next[s.id] = { capo: before, shift, after: s.capo };
+  });
+  db.tuneMemo = next;
+  delete db.tuneKeyMemo;
+  db.tuneUp = turningOn;
+  save();
+  renderAll();
+  if (crdSongId) {
+    const s = db.songs.find((x) => x.id === crdSongId);
+    if (s) {
+      crdEditKey = s.key || "";
+      crdEditTKey = deriveDefaultTKey(s);
+    }
+    renderCrdBody();
+  }
+}
+function transposeChordLineText(line, semis) {
+  const forced = line.match(CHORD_PRAGMA_RE);
+  if (forced) return forced[0] + transposeChordLineText(line.slice(forced[0].length), semis);
+  const parts = line.split(/(\s+)/);
+  for (let i = 0; i < parts.length; i++) {
+    const p = parts[i];
+    if (p === "" || /^\s+$/.test(p)) continue;
+    const { pre, core, post } = tokenParts(p);
+    if (!CHORD_RE.test(core)) continue;
+    const t = transposeToken(core, semis);
+    const newTok = pre + t + post;
+    const delta = p.length - newTok.length;
+    parts[i] = newTok;
+    if (delta !== 0 && i + 1 < parts.length && /^\s+$/.test(parts[i + 1])) {
+      parts[i + 1] = " ".repeat(Math.max(1, parts[i + 1].length + delta));
+    }
+  }
+  return parts.join("");
+}
+function transposeInlineLineText(line, semis) {
+  return line.replace(/\[([^\]]*)\]/g, (whole, raw) => {
+    const trimmed = raw.trim();
+    if (SECTION_RE.test(trimmed)) return whole;
+    if (CHORD_RE.test(trimmed)) return "[" + transposeToken(trimmed, semis) + "]";
+    return whole;
+  });
+}
+function transposeCrdText(text, semis) {
+  if (!semis) return text;
+  return normalizeChordSpacing(text).split("\n").map((line) => {
+    if (/\[[^\]]*\]/.test(line)) return transposeInlineLineText(line, semis);
+    if (isChordLine(line)) return transposeChordLineText(line, semis);
+    return line;
+  }).join("\n");
+}
+function crdCommit() {
+  if (!crdSongId) return;
+  const s = db.songs.find((x) => x.id === crdSongId);
+  if (!s) return;
+  const rootChanged = crdEditKey !== (s.key || "");
+  if (rootChanged && !parseKeyName(crdEditKey)) {
+    toast("Enter a valid root key");
+    return;
+  }
+  const pendingCapo = computeCapo(crdEditKey, crdEditTKey);
+  if (pendingCapo === null) {
+    toast("Enter a valid playing key");
+    return;
+  }
+  const capoChanged = !sameCapo(pendingCapo, s.capo);
+  if (!rootChanged && !capoChanged) return;
+  const shift = crdChordsEff(s);
+  const capoShown = keyboardMode ? capoWrap(pendingCapo) : pendingCapo;
+  const msg = shift ? "Rewrite the chord sheet into ".concat(crdEditTKey, ", with root ").concat(crdEditKey, " and ").concat(capoWord().toLowerCase(), " ").concat(capoShown, "?") : rootChanged ? "Set the root to ".concat(crdEditKey, " and ").concat(capoWord().toLowerCase(), " to ").concat(capoShown, "? The chord sheet stays as it is.") : "Save ".concat(capoText(pendingCapo).toLowerCase(), " as this song's default?");
+  if (!confirm(msg)) return;
+  if (shift) s.crd = withSpelling(crdEditTKey, () => transposeCrdText(s.crd, shift));
+  s.key = crdEditKey;
+  if (capoChanged) s.capo = pendingCapo ? String(pendingCapo) : "";
+  save();
+  renderAll();
+  crdEditTKey = deriveDefaultTKey(s);
+  renderCrdBody();
+  toast("Saved");
+}
+function crdFontStep(dir) {
+  crdFontSize = Math.max(11, Math.min(32, crdFontSize + dir));
+  crdApplyFontSize();
+  localStorage.setItem("rep_crd_font", crdFontSize);
+}
+function crdApplyFontSize() {
+  const body = document.getElementById("crd-body");
+  if (body) {
+    body.style.fontSize = crdFontSize + "px";
+    crdFitPairs(body);
+  }
+  const title = document.getElementById("crd-title");
+  if (title) title.style.fontSize = crdFontSize * 1.3 + "px";
+  document.querySelectorAll("#crd-meta .kch, #crd-mini-capo").forEach((el) => {
+    el.style.fontSize = crdFontSize + "px";
+  });
+}
+function crdEditSong() {
+  var _a2;
+  if (!crdSongId) return;
+  const id = crdSongId;
+  closeCrdReader();
+  (_a2 = document.querySelector('.tab-btn[data-tab="songs"]')) == null ? void 0 : _a2.click();
+  startInlineEdit(id);
+  setTimeout(() => {
+    var _a3;
+    return (_a3 = document.getElementById("ie-title")) == null ? void 0 : _a3.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, 60);
+}
+let hlSongId = null, hlPlain = "", hlRanges = [], hlStart = "[]", hlSelR = null, hlExt = false;
+function hlIsOpen() {
+  const el = document.getElementById("hl-editor");
+  return !!el && !el.classList.contains("hidden");
+}
+function hlOpen() {
+  const s = db.songs.find((x) => x.id === crdSongId);
+  if (!s) return;
+  const { plain } = hlModel(normalizeChordSpacing(s.crd || "").split("\n"));
+  if (!plain) {
+    toast("No lyrics to highlight in this song");
+    return;
+  }
+  hlSongId = s.id;
+  hlPlain = plain;
+  hlRanges = hlResolve(plain, s.hl);
+  hlStart = JSON.stringify(hlRanges);
+  hlSelR = null;
+  hlExt = false;
+  document.getElementById("hl-editor-title").textContent = "\u{1F58D} " + (s.title || "Highlights");
+  hlRender();
+  openModal("hl-editor");
+  document.getElementById("hl-editor-body").scrollTop = 0;
+}
+function hlRender() {
+  const s = db.songs.find((x) => x.id === hlSongId);
+  const lines = normalizeChordSpacing((s == null ? void 0 : s.crd) || "").split("\n");
+  const { lines: ls } = hlModel(lines);
+  const byIdx = new Map(ls.map((l) => [l.i, l]));
+  const inR = (a, b, r) => r && a >= r[0] && b <= r[1];
+  const out = [];
+  let gap = true;
+  lines.forEach((line, i) => {
+    const l = byIdx.get(i);
+    if (l) {
+      let h = "", pos = l.off;
+      for (const tok of l.text.match(/\s+|\S+/g) || []) {
+        const a = pos, b = pos + tok.length;
+        pos = b;
+        const on = hlRanges.some((r) => inR(a, b, r)), sel = inR(a, b, hlSelR);
+        const cls = (on ? " on" : "") + (sel ? " sel" : "");
+        h += /\S/.test(tok) ? '<span class="hw'.concat(cls, '" data-a="').concat(a, '" data-b="').concat(b, '">').concat(esc(tok), "</span>") : '<span class="hs'.concat(cls, '">').concat(esc(tok), "</span>");
+      }
+      out.push('<div class="hl-ln">'.concat(h, "</div>"));
+      gap = false;
+    } else if (!line.trim()) {
+      if (!gap) out.push('<div class="hl-gap"></div>');
+      gap = true;
+    } else if (HL_LABEL_RE.test(line)) {
+      out.push('<div class="hl-lbl">'.concat(esc(line.trim().slice(1, -1).trim()), "</div>"));
+      gap = false;
+    }
+  });
+  const body = document.getElementById("hl-editor-body"), top = body.scrollTop;
+  body.innerHTML = out.join("");
+  body.scrollTop = top;
+  hlRenderBar();
+}
+function hlRenderBar() {
+  const sel = hlSelR, over = sel && hlRanges.some(([a, b]) => a < sel[1] && b > sel[0]);
+  const all = sel && hlRanges.some(([a, b]) => a <= sel[0] && b >= sel[1]);
+  document.getElementById("hl-add-btn").disabled = !sel || all;
+  document.getElementById("hl-rem-btn").disabled = !over;
+  const n = hlRanges.length;
+  document.getElementById("hl-bar-note").textContent = sel ? hlExt ? "Tap another word to select up to it" : "Selected" : (n ? (n === 1 ? "1 highlight" : n + " highlights") + " \xB7 " : "") + "Tap a word to start";
+}
+function hlBodyClick(e) {
+  const w = e.target.closest && e.target.closest(".hw");
+  if (!w) {
+    hlSelR = null;
+    hlExt = false;
+    hlRender();
+    return;
+  }
+  const a = +w.dataset.a, b = +w.dataset.b;
+  if (hlSelR && hlExt) {
+    if (a === hlSelR[0] && b === hlSelR[1]) hlSelR = null;
+    else hlSelR = [Math.min(a, hlSelR[0]), Math.max(b, hlSelR[1])];
+    hlExt = false;
+  } else {
+    const hit = hlRanges.find(([x, y]) => a >= x && b <= y);
+    hlSelR = hit ? [hit[0], hit[1]] : [a, b];
+    hlExt = true;
+  }
+  hlRender();
+}
+function hlDone() {
+  hlSelR = null;
+  hlExt = false;
+  hlRender();
+}
+function hlAddSel() {
+  if (!hlSelR) return;
+  hlRanges = hlAdd(hlRanges, hlPlain, hlSelR[0], hlSelR[1]);
+  hlDone();
+}
+function hlRemoveSel() {
+  if (!hlSelR) return;
+  hlRanges = hlRemove(hlRanges, hlSelR[0], hlSelR[1]);
+  hlDone();
+}
+function hlClearAll() {
+  if (!hlRanges.length) return;
+  if (!confirm("Remove all highlights from this song? (Nothing is saved until \u2713 Apply.)")) return;
+  hlRanges = [];
+  hlDone();
+}
+function hlClose() {
+  closeModal("hl-editor");
+  hlSongId = null;
+  hlSelR = null;
+  hlExt = false;
+}
+function hlCancel() {
+  if (JSON.stringify(hlRanges) !== hlStart && !confirm("Discard your highlight changes?")) return;
+  hlClose();
+}
+function hlApply() {
+  const s = db.songs.find((x) => x.id === hlSongId);
+  if (s) {
+    const st = hlStore(hlPlain, hlRanges);
+    if (st.length) s.hl = st;
+    else delete s.hl;
+    save();
+    if (crdSongId === s.id) renderCrdBody();
+    toast(st.length ? "\u{1F58D} Highlights saved (yours only; \u2B06 Push to keep them)" : "\u{1F58D} Highlights removed");
+  }
+  hlClose();
+}
+let crdEditorTargetId = null;
+let crdEditorKeyId = null;
+let crdEditorKey = "";
+let crdEditorOrigId = null;
+let crdEditorOrig = "";
+let crdEditorCapo = "";
+let crdEditorPreviewing = false;
+function openCrdEditor(targetId) {
+  const src = document.getElementById(targetId);
+  if (!src) return;
+  crdEditorTargetId = targetId;
+  crdEditorKeyId = targetId.replace(/crd$/, "key");
+  document.getElementById("crd-editor-textarea").value = src.value;
+  const keyEl = document.getElementById(crdEditorKeyId);
+  crdEditorKey = keyEl ? keyEl.value.trim() : "";
+  crdEditorOrigId = targetId.replace(/crd$/, "orig");
+  const origEl = document.getElementById(crdEditorOrigId);
+  crdEditorOrig = origEl ? origEl.value.trim() : "";
+  const capoEl = document.getElementById(targetId.replace(/crd$/, "capo"));
+  crdEditorCapo = capoEl ? capoEl.value.trim() : "";
+  renderCrdEditorMeta();
+  setCrdEditorPreviewing(false);
+  openModal("crd-editor");
+  setTimeout(() => document.getElementById("crd-editor-textarea").focus(), 60);
+}
+function closeCrdEditor() {
+  const src = crdEditorTargetId && document.getElementById(crdEditorTargetId);
+  if (src) {
+    src.value = document.getElementById("crd-editor-textarea").value;
+    src.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+  const keyEl = crdEditorKeyId && document.getElementById(crdEditorKeyId);
+  if (keyEl) {
+    keyEl.value = crdEditorKey;
+    keyEl.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+  const capoEl = crdEditorTargetId && document.getElementById(crdEditorTargetId.replace(/crd$/, "capo"));
+  if (capoEl) {
+    capoEl.value = crdEditorCapo;
+    capoEl.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+  const origEl = crdEditorOrigId && document.getElementById(crdEditorOrigId);
+  if (origEl && origEl.value.trim() !== crdEditorOrig.trim()) {
+    origEl.value = crdEditorOrig;
+    formOrigChanged(crdEditorTargetId.replace(/crd$/, ""));
+  }
+  closeModal("crd-editor");
+  crdEditorTargetId = crdEditorKeyId = crdEditorOrigId = null;
+}
+function renderCrdEditorMeta() {
+  document.getElementById("crd-editor-meta").innerHTML = '<div class="kch-wrap crd-editor-keys">\n    <label class="ie-lbl">Original key<input class="kch kch-edit kch-key" id="crd-editor-orig-input" type="text" placeholder="A" title="The key the song was originally recorded in. The text here is in this key" autocomplete="off"\n      value="'.concat(esc(crdEditorOrig), '" oninput="crdEditorOrig = this.value; crdEditorKeyEdited(crdEditorKey)"></label>\n    <label class="ie-lbl">Band key<input class="kch kch-edit kch-key" id="crd-editor-key-input" type="text" placeholder="G" title="The band key: the key this band plays the song in (the sounding key). The capo and the half-step tuning give the shapes you play" autocomplete="off"\n      value="').concat(esc(crdEditorKey), '" oninput="crdEditorKeyEdited(this.value)"></label>\n    <label class="ie-lbl">').concat(capoWord(), '<input class="kch kch-edit kch-key" id="crd-editor-capo-input" type="text" placeholder="0" autocomplete="off"\n      value="').concat(esc(crdEditorCapo), '" oninput="crdEditorCapo = this.value; crdEditorKeyEdited(crdEditorKey)"></label>\n    <span class="kch-arrow" id="crd-editor-play">').concat(esc(crdEditorPlayText()), "</span>\n  </div>");
+}
+function setCrdEditorPreviewing(on) {
+  crdEditorPreviewing = on;
+  const ta = document.getElementById("crd-editor-textarea");
+  const pv = document.getElementById("crd-editor-preview");
+  const btn = document.getElementById("crd-editor-preview-btn");
+  if (on) {
+    const play = playKeyFor({ key: crdEditorKey, capo: crdEditorCapo }, db.tuneUp);
+    const from = crdEditorSheetKey();
+    const d = keyShift(from, play) || 0;
+    pv.innerHTML = withSpelling(play, () => {
+      var _a2;
+      return renderCrdHTML(ta.value, d, false, (_a2 = crdEditorSong()) == null ? void 0 : _a2.hl);
+    });
+  }
+  ta.style.display = on ? "none" : "";
+  pv.style.display = on ? "" : "none";
+  if (on) crdFitPairs(pv);
+  btn.textContent = on ? "\u270E Edit" : "\u{1F441} Preview";
+  if (!on) ta.focus();
+}
+function toggleCrdEditorPreview() {
+  setCrdEditorPreviewing(!crdEditorPreviewing);
+}
+function crdEditorSheetKey() {
+  if (parseKeyName(crdEditorOrig)) return crdEditorOrig.trim();
+  return crdEditorTargetId ? formSheetKey(crdEditorTargetId.replace(/crd$/, "")) : "";
+}
+function crdEditorPlayText() {
+  const k = crdEditorSheetKey(), p = playHintText(crdEditorKey, crdEditorCapo);
+  return [k ? "text in ".concat(k) : "", p].filter(Boolean).join(" \xB7 ");
+}
+function crdEditorKeyEdited(value) {
+  crdEditorKey = value;
+  const el = document.getElementById("crd-editor-play");
+  if (el) el.textContent = crdEditorPlayText();
+}
+let crdReviewFlagsNow = [];
+const CRD_FIX_LABEL = { tab: "Remove", words: "Add !", wide: "Split" };
+const CRD_FLAG_ICON = { empty: "\u26A0", nochords: "\u26A0", key: "\u{1F511}", tab: "\u{1F3BC}", words: "\u2757", wide: "\u2194" };
+function crdEditorSong() {
+  const t = crdEditorTargetId, id = t === "ie-crd" ? inlineEditId : t === "sl-ie-crd" ? slEditSongId : null;
+  return id ? db.songs.find((s) => s.id === id) : null;
+}
+function crdReviewOpen() {
+  openModal("crd-review-modal");
+  renderCrdReview();
+}
+function crdReviewSet(t) {
+  document.getElementById("crd-editor-textarea").value = t;
+  if (crdEditorPreviewing) setCrdEditorPreviewing(true);
+  renderCrdReview();
+}
+function renderCrdReview() {
+  var _a2;
+  const text = document.getElementById("crd-editor-textarea").value, key = crdEditorSheetKey();
+  const auto = crdAutoFix(text), sum = auto.text !== text ? crdFixSummary(auto.notes) || "tidied spacing" : "";
+  const flags = crdReviewFlagsNow = crdReviewFlags(text, key);
+  const s = crdEditorSong(), guess = crdGuessSpeed(text, crdSpeedCalib(db.songs)), now = s ? (_a2 = s.autoSpeed) != null ? _a2 : CRD_AUTO_SPEED_DEFAULT : null;
+  const whole = (f) => f.type === "empty" || f.type === "nochords" || f.type === "key";
+  document.getElementById("crd-review-body").innerHTML = '<div class="rv-row"><span>\u{1F9F9} '.concat(sum ? esc(sum[0].toUpperCase() + sum.slice(1)) : "Nothing to tidy", "</span>").concat(sum ? '<button class="btn btn-secondary btn-sm" onclick="crdReviewAuto()">Fix</button>' : "", "</div>") + flags.map((f, i) => '<div class="rv-row"><span>'.concat(CRD_FLAG_ICON[f.type] || "\u2022", " ").concat(whole(f) ? "" : "Line ".concat(f.line + 1, ": ")).concat(esc(f.msg), "</span>").concat(f.fix ? '<button class="btn btn-secondary btn-sm" onclick="crdReviewFix('.concat(i, ')">').concat(CRD_FIX_LABEL[f.type], "</button>") : "", "</div>")).join("") + (guess ? '<div class="rv-row"><span>\u23E9 Guessed scroll speed '.concat(guess).concat(s ? " (now ".concat(now, ")") : " (save the song first to use it)", "</span>").concat(s && guess !== now ? '<button class="btn btn-secondary btn-sm" onclick="crdReviewUseSpeed('.concat(guess, ')">Use</button>') : "", "</div>") : "");
+  document.getElementById("crd-review-all").disabled = !sum && !flags.some((f) => f.fix);
+}
+function crdReviewAuto() {
+  const r = crdAutoFix(document.getElementById("crd-editor-textarea").value);
+  if (r.capo && r.capo !== "0" && !String(crdEditorCapo).trim()) {
+    crdEditorCapo = r.capo;
+    renderCrdEditorMeta();
+  }
+  crdReviewSet(r.text);
+}
+function crdReviewFix(i) {
+  const f = crdReviewFlagsNow[i];
+  if (f) crdReviewSet(crdFixFlag(document.getElementById("crd-editor-textarea").value, f));
+}
+function crdReviewFixAll() {
+  crdReviewAuto();
+  crdReviewSet(crdFixAllFlags(document.getElementById("crd-editor-textarea").value, crdEditorSheetKey()));
+}
+function crdReviewUseSpeed(v) {
+  const s = crdEditorSong();
+  if (!s) return;
+  s.autoSpeed = v;
+  save();
+  renderCrdReview();
+  toast("Scroll speed ".concat(v, ' for "').concat(s.title, '" (your own; goes out with \u2B06 Push)'));
+}
+function crdScrollStep() {
+  const el = document.getElementById("crd-scroll");
+  const h = el ? el.clientHeight : 700;
+  return h * (crdScrollPct / 100);
+}
+let crdJumpTarget = null, crdJumpAt = 0;
+function crdJump(dir) {
+  const el = document.getElementById("crd-scroll");
+  if (!el) return false;
+  const max = Math.max(0, el.scrollHeight - el.clientHeight);
+  const from = crdJumpTarget !== null && performance.now() - crdJumpAt < 600 ? crdJumpTarget : el.scrollTop;
+  const to = Math.max(0, Math.min(max, Math.round(from + dir * crdScrollStep())));
+  if (Math.abs(to - Math.max(0, Math.min(max, el.scrollTop))) < 1 && Math.abs(to - from) < 1) return false;
+  crdJumpTarget = to;
+  crdJumpAt = performance.now();
+  el.scrollTo({ top: to, behavior: "smooth" });
+  return true;
+}
+function crdScrollPctStep(delta) {
+  crdScrollPct = Math.max(5, Math.min(100, crdScrollPct + delta));
+  localStorage.setItem("rep_crd_scroll_pct", crdScrollPct);
+  crdUpdateScrollPctLabel();
+}
+function crdUpdateScrollPctLabel() {
+  const el = document.getElementById("crd-scroll-pct-label");
+  if (el) el.textContent = crdScrollPct + "%";
+}
+const CRD_AUTO_FULL_SECS_AT_15 = 210;
+const CRD_AUTO_SPEED_STEP = 5, CRD_AUTO_SPEED_MIN = 5, CRD_AUTO_SPEED_MAX = 60;
+function crdSnapSpeed(v) {
+  return Math.max(CRD_AUTO_SPEED_MIN, Math.min(
+    CRD_AUTO_SPEED_MAX,
+    Math.round((parseInt(v, 10) || CRD_AUTO_SPEED_DEFAULT) / CRD_AUTO_SPEED_STEP) * CRD_AUTO_SPEED_STEP
+  ));
+}
+const CRD_AUTO_SPEED_DEFAULT = 30;
+let crdAutoSpeed = CRD_AUTO_SPEED_DEFAULT;
+let crdAutoOn = false, crdAutoRaf = 0, crdAutoLast = 0, crdAutoPos = 0, crdAutoHoldUntil = 0, crdAutoTouching = false;
+let crdAutoPaused = null;
+function crdAutoForgetPause() {
+  crdAutoPaused = null;
+}
+function crdAutoUpdateUI() {
+  const btn = document.getElementById("crd-auto-btn");
+  const lab = document.getElementById("crd-auto-speed-label");
+  if (lab) lab.textContent = crdAutoSpeed;
+  const badge = document.getElementById("crd-auto-badge");
+  if (badge) {
+    badge.style.display = pedalAutoMode ? "" : "none";
+    badge.classList.toggle("on", crdAutoOn);
+    badge.textContent = crdAutoOn ? "\u25B6 Auto ".concat(crdAutoSpeed) : "\u23F8 Paused ".concat(crdAutoSpeed);
+  }
+}
+function crdApplyAutoMode() {
+  const g = document.getElementById("crd-auto-group");
+  if (g) g.style.display = pedalAutoMode ? "" : "none";
+  crdAutoUpdateUI();
+}
+function togglePedalAutoMode() {
+  const cb = document.getElementById("pedal-auto-toggle");
+  pedalAutoMode = cb.checked;
+  localStorage.setItem("rep_pedal_auto", pedalAutoMode ? "1" : "0");
+  crdAutoStop();
+  crdPedalCancel();
+  crdApplyAutoMode();
+}
+function crdAutoStart() {
+  const el = document.getElementById("crd-scroll");
+  if (!el) return;
+  const pz = crdAutoPaused;
+  if (pz && pz.id === crdSongId && el.scrollTop < 2 && pz.pos > 2) el.scrollTop = pz.pos;
+  crdAutoPaused = null;
+  crdAutoOn = true;
+  crdAutoPos = el.scrollTop;
+  crdAutoLast = 0;
+  crdAutoHoldUntil = 0;
+  crdAutoUpdateUI();
+  cancelAnimationFrame(crdAutoRaf);
+  crdAutoRaf = requestAnimationFrame(crdAutoTick);
+}
+function crdAutoStop() {
+  const el = document.getElementById("crd-scroll");
+  if (crdAutoOn && el && crdSongId) crdAutoPaused = { id: crdSongId, pos: el.scrollTop };
+  crdAutoOn = false;
+  cancelAnimationFrame(crdAutoRaf);
+  crdAutoUpdateUI();
+}
+function crdAutoToggle() {
+  crdAutoOn ? crdAutoStop() : crdAutoStart();
+}
+function crdAutoNudge() {
+  crdAutoHoldUntil = performance.now() + 1500;
+}
+function crdAutoSpeedStep(dir) {
+  const st = CRD_AUTO_SPEED_STEP;
+  const next = dir > 0 ? Math.floor(crdAutoSpeed / st) * st + st : Math.ceil(crdAutoSpeed / st) * st - st;
+  crdAutoSpeed = Math.max(CRD_AUTO_SPEED_MIN, Math.min(CRD_AUTO_SPEED_MAX, next));
+  const s = crdSongId && db.songs.find((x) => x.id === crdSongId);
+  if (s && s.autoSpeed !== crdAutoSpeed) {
+    s.autoSpeed = crdAutoSpeed;
+    save();
+  }
+  crdAutoUpdateUI();
+}
+function crdAutoTick(ts) {
+  if (!crdAutoOn) return;
+  const el = document.getElementById("crd-scroll");
+  if (!el) {
+    crdAutoStop();
+    return;
+  }
+  const dt = crdAutoLast ? Math.min(ts - crdAutoLast, 100) : 0;
+  crdAutoLast = ts;
+  if (crdAutoTouching || ts < crdAutoHoldUntil) {
+    crdAutoPos = el.scrollTop;
+  } else {
+    const max = el.scrollHeight - el.clientHeight;
+    const pxPerSec = max * crdAutoSpeed / (CRD_AUTO_FULL_SECS_AT_15 * 15);
+    crdAutoPos += pxPerSec * dt / 1e3;
+    el.scrollTop = crdAutoPos;
+    if (crdAutoPos >= max - 1) {
+      crdAutoStop();
+      return;
+    }
+  }
+  crdAutoRaf = requestAnimationFrame(crdAutoTick);
+}
+(function() {
+  const el = document.getElementById("crd-scroll");
+  if (!el) return;
+  el.addEventListener("wheel", () => {
+    crdAutoForgetPause();
+    crdAutoNudge();
+  }, { passive: true });
+  el.addEventListener("touchstart", () => {
+    crdAutoTouching = true;
+    crdAutoForgetPause();
+  }, { passive: true });
+  const release = () => {
+    crdAutoTouching = false;
+    crdAutoNudge();
+  };
+  el.addEventListener("touchend", release, { passive: true });
+  el.addEventListener("touchcancel", release, { passive: true });
+})();
+const CRD_PEDAL_KEYS = { ArrowUp: -1, PageUp: -1, ArrowDown: 1, PageDown: 1 };
+const CRD_HOLD_MS = 350;
+const CRD_HOLD_JUMP_MS = 450;
+const CRD_REPEAT_GAP_MS = 150;
+const CRD_DOUBLE_MS = 500;
+const CRD_CHAIN_MS = 800;
+const CRD_HOLD_IDLE_MS = 250;
+let crdPedal = null;
+function crdPedalDown(key, dir) {
+  const now = performance.now();
+  let p = crdPedal;
+  if (p && p.dblTimer && !p.down && (p.key !== key || now - p.last >= CRD_REPEAT_GAP_MS)) {
+    crdPedalDoubleFire();
+    p = null;
+  }
+  if (p && p.tapTimer && p.key !== key) {
+    crdPedalTapFire();
+    p = null;
+  }
+  if (p) {
+    clearTimeout(p.tapTimer);
+    p.tapTimer = 0;
+  }
+  if (p && (p.key !== key || !p.holding && !p.down && now - p.last > CRD_CHAIN_MS)) {
+    crdPedalCancel();
+    p = null;
+  }
+  if (!p) p = crdPedal = {
+    key,
+    dir,
+    down: false,
+    last: 0,
+    presses: 0,
+    holding: false,
+    holdTimer: 0,
+    jumpTimer: 0,
+    endTimer: 0,
+    dblTimer: 0,
+    tapTimer: 0
+  };
+  const gap = p.last ? now - p.last : Infinity;
+  const wasDown = p.down;
+  p.last = now;
+  p.down = true;
+  if (p.holding) {
+    crdPedalKeepHold();
+    return;
+  }
+  if (gap < CRD_REPEAT_GAP_MS) {
+    crdPedalHoldStart();
+    return;
+  }
+  if (!wasDown) {
+    p.presses++;
+    clearTimeout(p.holdTimer);
+    p.holdTimer = setTimeout(() => {
+      if (crdPedal === p && p.down) crdPedalHoldStart();
+    }, CRD_HOLD_MS);
+  }
+}
+function crdPedalUp(key) {
+  const p = crdPedal;
+  if (!p || p.key !== key) return;
+  p.down = false;
+  clearTimeout(p.holdTimer);
+  if (p.holding) {
+    crdPedalKeepHold();
+    return;
+  }
+  if (p.presses >= 2) {
+    clearTimeout(p.dblTimer);
+    p.dblTimer = setTimeout(() => {
+      if (crdPedal === p && !p.down && performance.now() - p.last >= CRD_HOLD_IDLE_MS) crdPedalDoubleFire();
+    }, CRD_HOLD_IDLE_MS);
+    return;
+  }
+  clearTimeout(p.tapTimer);
+  p.tapTimer = setTimeout(() => {
+    if (crdPedal === p && !p.down) crdPedalTapFire();
+  }, CRD_DOUBLE_MS);
+}
+const READY_SWAP_KEY = "rep_notready_grey";
+let readySwap = (() => {
+  try {
+    return localStorage.getItem(READY_SWAP_KEY) !== "0";
+  } catch {
+    return true;
+  }
+})();
+function setReadySwap(on) {
+  readySwap = !!on;
+  try {
+    localStorage.setItem(READY_SWAP_KEY, readySwap ? "1" : "0");
+  } catch {
+  }
+  renderSongs();
+}
+function setPedalTapSpeed(on) {
+  pedalTapSpeed = !!on;
+  localStorage.setItem("rep_pedal_tap_swap", pedalTapSpeed ? "1" : "0");
+  crdPedalCancel();
+}
+function crdPedalAction(p, isDouble) {
+  if (isDouble === pedalTapSpeed) crdAutoToggle();
+  else crdAutoSpeedStep(p.dir);
+}
+function crdPedalTapFire() {
+  const p = crdPedal;
+  if (!p) return;
+  crdPedalCancel();
+  crdPedalAction(p, false);
+}
+function crdPedalDoubleFire() {
+  const p = crdPedal;
+  if (!p) return;
+  crdPedalCancel();
+  crdPedalAction(p, true);
+}
+function crdPedalHoldStart() {
+  const p = crdPedal;
+  if (!p || p.holding) return;
+  clearTimeout(p.holdTimer);
+  clearTimeout(p.dblTimer);
+  p.dblTimer = 0;
+  p.holding = true;
+  crdAutoForgetPause();
+  crdPedalScrollStep();
+  p.jumpTimer = setInterval(crdPedalScrollStep, CRD_HOLD_JUMP_MS);
+  crdPedalKeepHold();
+}
+function crdPedalScrollStep() {
+  const p = crdPedal;
+  if (!p) return;
+  if (!p.down && performance.now() - p.last > CRD_REPEAT_GAP_MS) return;
+  crdAutoNudge();
+  crdJump(p.dir);
+}
+function crdPedalKeepHold() {
+  const p = crdPedal;
+  if (!p) return;
+  clearTimeout(p.endTimer);
+  p.endTimer = setTimeout(() => {
+    if (crdPedal !== p) return;
+    if (p.down || performance.now() - p.last < CRD_HOLD_IDLE_MS) crdPedalKeepHold();
+    else crdPedalCancel();
+  }, CRD_HOLD_IDLE_MS);
+}
+function crdPedalCancel() {
+  const p = crdPedal;
+  if (!p) return;
+  clearTimeout(p.holdTimer);
+  clearInterval(p.jumpTimer);
+  clearTimeout(p.endTimer);
+  clearTimeout(p.dblTimer);
+  clearTimeout(p.tapTimer);
+  crdPedal = null;
+}
+window.addEventListener("blur", crdPedalCancel);
+document.addEventListener("keydown", (e) => {
+  var _a2;
+  const reader = document.getElementById("crd-reader");
+  if (!reader || reader.classList.contains("hidden") || hlIsOpen()) return;
+  const tag = (_a2 = document.activeElement) == null ? void 0 : _a2.tagName;
+  if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+  if (pedalAutoMode && CRD_PEDAL_KEYS[e.key]) {
+    e.preventDefault();
+    crdPedalDown(e.key, CRD_PEDAL_KEYS[e.key]);
+    return;
+  }
+  if (e.key === "ArrowDown" || e.key === "PageDown") {
+    e.preventDefault();
+    crdAutoNudge();
+    crdAutoForgetPause();
+    crdJump(1);
+  } else if (e.key === "ArrowUp" || e.key === "PageUp") {
+    e.preventDefault();
+    crdAutoNudge();
+    crdAutoForgetPause();
+    crdJump(-1);
+  } else if (e.key === " " && pedalAutoMode && tag !== "BUTTON") {
+    e.preventDefault();
+    crdAutoToggle();
+  } else if (e.key === "Escape") {
+    if (hideChordDiagram()) {
+      e.stopImmediatePropagation();
+      return;
+    }
+    closeCrdReader();
+  }
+});
+document.addEventListener("keyup", (e) => {
+  if (!pedalAutoMode || !CRD_PEDAL_KEYS[e.key]) return;
+  const reader = document.getElementById("crd-reader");
+  if (!reader || reader.classList.contains("hidden")) return;
+  e.preventDefault();
+  crdPedalUp(e.key);
+});
+function formatSetDate(dateStr) {
+  if (!dateStr) return "";
+  const d = /* @__PURE__ */ new Date(dateStr + "T00:00:00");
+  if (isNaN(d)) return "";
+  return d.toLocaleDateString(void 0, { day: "numeric", month: "short", year: "numeric" });
+}
+const SETS_GROUPS_KEY = "rep_sets_groups";
+function setsGroupState() {
+  try {
+    return JSON.parse(localStorage.getItem(SETS_GROUPS_KEY) || "{}") || {};
+  } catch {
+    return {};
+  }
+}
+function setsGroupOpen(key) {
+  return setsGroupState()[key] !== false;
+}
+function toggleSetsGroup(key) {
+  const st = setsGroupState();
+  st[key] = !setsGroupOpen(key);
+  try {
+    localStorage.setItem(SETS_GROUPS_KEY, JSON.stringify(st));
+  } catch {
+  }
+  renderSets();
+}
+function setItemRow(sl, opts = {}) {
+  const dateHtml = sl.type === "live" ? '<span class="set-date"><span class="set-kind">'.concat(liveKindLabel(sl), "</span> \xB7 ").concat(formatSetDate(sl.date), "</span>") : "";
+  const subToggle = opts.subCount ? '<button class="set-sub-toggle" onclick="event.stopPropagation();toggleSetsGroup('.concat(jsq("gig:" + sl.id), ')" title="').concat(opts.subOpen ? "Hide" : "Show", " soundcheck").concat(opts.subCount > 1 ? "s" : "", '">').concat(opts.subOpen ? "\u25BE" : "\u25B8", " ").concat(opts.subCount, " SC</button>") : "";
+  return '<div class="set-item'.concat(sl.type === "live" ? " live-set" : "").concat(opts.sub ? " set-sub" : "").concat(activeSetId === sl.id ? " active" : "", '" onclick="selectSet(').concat(jsq(sl.id), ')">\n    ').concat(safeImg(sl.img) ? '<img class="set-thumb" src="'.concat(safeImg(sl.img), '" alt="">') : "", '\n    <div class="set-name-col">\n      <span class="set-name">').concat(esc(sl.name), "</span>\n      ").concat(dateHtml, "\n    </div>\n    ").concat(subToggle, '\n    <div class="set-actions">\n      <button class="btn btn-secondary btn-sm btn-icon" onclick="event.stopPropagation();openSetlistModal(').concat(jsq(sl.id), ')" title="Edit">\u270E</button>\n      <button class="btn btn-danger btn-sm btn-icon"    onclick="event.stopPropagation();deleteSetlist(').concat(jsq(sl.id), ')"   title="Delete">\u2715</button>\n    </div>\n  </div>');
+}
+function renderSets() {
+  const el = document.getElementById("sets-list");
+  const byDateDesc = (a, b) => (b.date || "").localeCompare(a.date || "") || a.name.localeCompare(b.name, void 0, { sensitivity: "base" });
+  const mineSets = db.setlists.filter((sl) => sl.mine).sort((a, b) => a.name.localeCompare(b.name, void 0, { sensitivity: "base" }));
+  const live = db.setlists.filter((sl) => sl.type === "live" && !sl.mine);
+  const generic = db.setlists.filter((sl) => sl.type !== "live" && !sl.mine).sort((a, b) => a.name.localeCompare(b.name, void 0, { sensitivity: "base" }));
+  const gigs = live.filter((sl) => liveKindOf(sl) === "gig").sort(byDateDesc);
+  const showcases = live.filter((sl) => liveKindOf(sl) === "showcase").sort(byDateDesc);
+  const rehearsals = live.filter((sl) => liveKindOf(sl) === "rehearsal").sort(byDateDesc);
+  const subs = {};
+  const loose = [];
+  live.filter((sl) => liveKindOf(sl) === "soundcheck").sort(byDateDesc).forEach((sc) => {
+    const gig = sc.date && gigs.find((g) => g.date === sc.date);
+    if (gig) (subs[gig.id] = subs[gig.id] || []).push(sc);
+    else loose.push(sc);
+  });
+  const liveRows = [...gigs, ...loose].sort(byDateDesc).map((sl) => {
+    const kids = subs[sl.id];
+    if (!kids) return setItemRow(sl);
+    const open = setsGroupOpen("gig:" + sl.id) || kids.some((k) => k.id === activeSetId);
+    return setItemRow(sl, { subCount: kids.length, subOpen: open }) + (open ? kids.map((k) => setItemRow(k, { sub: true })).join("") : "");
+  });
+  const group = (key, title, list, rows, emptyHtml) => {
+    const open = setsGroupOpen(key);
+    return '<div class="sets-divider sets-group-h" onclick="toggleSetsGroup('.concat(jsq(key), ')">\n      <span class="sets-caret">').concat(open ? "\u25BE" : "\u25B8", "</span> ").concat(title, ' <span class="sets-count">').concat(list.length, "</span></div>") + (open ? rows.length ? rows.join("") : emptyHtml : "");
+  };
+  const none = '<div style="padding:6px 8px;font-size:0.78rem;color:var(--text-dim)">None yet</div>';
+  el.innerHTML = (mineSets.length ? group("mine", "\u{1F464} My setlists", mineSets, mineSets.map((sl) => setItemRow(sl)), none) : "") + group("generic", "Generic", generic, generic.map((sl) => setItemRow(sl)), none) + group("live", "Live", [...gigs, ...Object.values(subs).flat(), ...loose], liveRows, none) + group("showcase", "Showcase", showcases, showcases.map((sl) => setItemRow(sl)), none) + group("rehearsal", "Rehearsal", rehearsals, rehearsals.map((sl) => setItemRow(sl)), none);
+}
+function selectSet(id) {
+  activeSetId = id;
+  selectedItemIdx = null;
+  renderSets();
+  renderSetDetail();
+}
+function selectItem(idx) {
+  selectedItemIdx = selectedItemIdx === idx ? null : idx;
+  renderSetDetail();
+}
+function resolveItemSong(item) {
+  const id = item.useAlt && item.altSongId ? item.altSongId : item.songId;
+  return db.songs.find((s) => s.id === id) || null;
+}
+function resolvePlayableSongs(sl) {
+  if (!sl) return [];
+  return (sl.items || []).map(resolveItemSong).filter(Boolean);
+}
+function renderSetDetail() {
+  const el = document.getElementById("set-detail");
+  const sl = db.setlists.find((s) => s.id === activeSetId);
+  if (!sl) {
+    el.innerHTML = '<div class="empty"><div class="empty-icon">\u266A</div>Select or create a setlist</div>';
+    return;
+  }
+  const items = sl.items || [];
+  const playCount = resolvePlayableSongs(sl).length;
+  const hasSections = items.some((it) => it.type === "section");
+  if (selectedItemIdx !== null && (selectedItemIdx < 0 || selectedItemIdx >= items.length)) selectedItemIdx = null;
+  let collapsed = false, nested = false, shownCount = 0, songNum = 0;
+  const rowsHtml = !items.length ? '<div class="empty" style="padding:20px">No songs yet</div>' : items.map((it, i) => {
+    if (it.type === "section") {
+      collapsed = !!it.collapsed;
+      nested = true;
+      return sectionBlock(it, i, items.length, items);
+    }
+    if (it.type === "section-end") {
+      collapsed = false;
+      nested = false;
+      return "";
+    }
+    const s = resolveItemSong(it);
+    const num = s ? ++songNum : null;
+    if (collapsed) return "";
+    if (s && slCrdFilter !== "all" && slCrdFilter === "with" !== !!s.crd) return "";
+    if (s) shownCount++;
+    return slRow(it, i, items.length, nested, num);
+  }).join("");
+  const filteredEmpty = items.length > 0 && slCrdFilter !== "all" && shownCount === 0;
+  const dateSuffix = sl.type === "live" ? ' <span style="color:var(--text-dim);font-size:0.75rem;font-weight:400">\xB7 <span class="set-kind">'.concat(liveKindLabel(sl), "</span>").concat(sl.date ? " \xB7 " + formatSetDate(sl.date) : "", "</span>") : "";
+  el.innerHTML = '\n    <div class="set-detail-header">\n      <h2>'.concat(safeImg(sl.img) ? '<img class="set-thumb hdr" src="'.concat(safeImg(sl.img), '" alt="">') : "").concat(esc(sl.name)).concat(dateSuffix, ' <span style="color:var(--text-dim);font-size:0.75rem;font-weight:400">').concat(playCount, ' songs</span></h2>\n      <div style="display:flex;gap:6px;flex-wrap:wrap">\n        <select class="profile-select" id="sl-crd-select" onchange="setSlCrdFilter(this.value)" title="Filter this view by chord sheet \u2014 doesn\'t change the setlist">\n          <option value="all"     ').concat(slCrdFilter === "all" ? "selected" : "", '>Any chords</option>\n          <option value="with"    ').concat(slCrdFilter === "with" ? "selected" : "", '>\u{1F3B8} Has chords</option>\n          <option value="without" ').concat(slCrdFilter === "without" ? "selected" : "", '>No chords</option>\n        </select>\n        <button class="btn btn-secondary btn-sm" onclick="openPrintModal(\'setlist\')" title="Print setlist">\u2399 Print</button>\n        ').concat(hasSections ? '\n        <button class="btn btn-secondary btn-sm" onclick="expandAllSections(true)">\u2922 Expand all</button>\n        <button class="btn btn-secondary btn-sm" onclick="expandAllSections(false)">\u2921 Collapse all</button>' : "", '\n        <button class="btn btn-secondary btn-sm" onclick="openAddSectionModal()">+ Add Section</button>\n        <button class="btn btn-primary   btn-sm" onclick="openAddSongsModal()">+ Add Songs</button>\n      </div>\n    </div>\n    <div id="sl-list">').concat(rowsHtml, "</div>\n    ").concat(filteredEmpty ? '<div class="empty" style="padding:20px">No songs match this filter</div>' : "");
+  initDrag();
+}
+function sectionSongCount(items, idx) {
+  let n = 0;
+  for (let j = idx + 1; j < items.length; j++) {
+    if (items[j].type === "section" || items[j].type === "section-end") break;
+    if (resolveItemSong(items[j])) n++;
+  }
+  return n;
+}
+function sectionBlockEnd(items, idx) {
+  let end = idx + 1;
+  while (end < items.length && items[end].type !== "section" && items[end].type !== "section-end") end++;
+  if (end < items.length && items[end].type === "section-end") end++;
+  return end;
+}
+function slBlockLen(items, idx) {
+  return items[idx].type === "section" ? sectionBlockEnd(items, idx) - idx : 1;
+}
+function collapsedBefore(items, pos) {
+  let collapsed = false;
+  for (let j = 0; j < pos; j++) {
+    if (items[j].type === "section") collapsed = !!items[j].collapsed;
+    else if (items[j].type === "section-end") collapsed = false;
+  }
+  return collapsed;
+}
+function sectionStartFor(items, endIdx) {
+  for (let j = endIdx - 1; j >= 0; j--) {
+    if (items[j].type === "section") return j;
+    if (items[j].type === "section-end") return null;
+  }
+  return null;
+}
+function nestedBefore(items, pos) {
+  let nested = false;
+  for (let j = 0; j < pos; j++) {
+    if (items[j].type === "section") nested = true;
+    else if (items[j].type === "section-end") nested = false;
+  }
+  return nested;
+}
+function moveBlockTo(items, fromIdx, blockLen, toIdx) {
+  const block = items.splice(fromIdx, blockLen);
+  const insertAt = toIdx > fromIdx ? toIdx - blockLen : toIdx;
+  items.splice(insertAt, 0, ...block);
+}
+function expandAllSections(state) {
+  const sl = db.setlists.find((s) => s.id === activeSetId);
+  if (!sl) return;
+  (sl.items || []).forEach((it) => {
+    if (it.type === "section") it.collapsed = !state;
+  });
+  save();
+  renderSetDetail();
+}
+function altRow(item, i) {
+  const inactiveId = item.useAlt ? item.songId : item.altSongId;
+  const inactive = db.songs.find((s) => s.id === inactiveId);
+  if (!inactive) return "";
+  return '<div class="sl-alt">\n    <button class="sl-alt-swap" onclick="event.stopPropagation();toggleAltUse('.concat(i, ')" title="Swap to ').concat(esc(inactive.title), '">\u21C4</button>\n    <span>alt: ').concat(esc(inactive.title), '</span>\n    <button class="sl-alt-clear" onclick="event.stopPropagation();clearAlt(').concat(i, ')" title="Remove alternate">\u2715</button>\n  </div>');
+}
+function slRow(item, i, total, nested, num) {
+  const s = resolveItemSong(item);
+  if (!s) return "";
+  if (slEditSongId === s.id) return slEditRow(s, i, nested);
+  const titleEl = songTitleLink(s, { cls: "sl-title", plainTag: "span", crdStop: true, ugOnclick: "event.stopPropagation()" });
+  const badges = kchBadges(s);
+  const altHtml = item.altSongId ? altRow(item, i) : '<button class="sl-alt-add" onclick="event.stopPropagation();openAltModal('.concat(i, ')">+ alternate</button>');
+  const selected = i === selectedItemIdx;
+  return '<div class="sl-row drag-item'.concat(nested ? " sl-nested" : "").concat(selected ? " selected" : "").concat(s.tryOut ? " sl-tryout" : "").concat(s.hidden ? " sl-hidden" : "", '" data-idx="').concat(i, '" onclick="selectItem(').concat(i, ')" title="Click to select \u2014 new songs and sections are inserted right after the selected item">\n    <span class="drag-handle">\u283F</span>\n    <span class="sl-num">').concat(num, '.</span>\n    <div class="sl-info">\n      <div style="display:flex;align-items:baseline;gap:8px;flex-wrap:wrap">\n        ').concat(titleEl, "\n        ").concat(badges ? '<div class="kch-wrap" style="margin-top:0">'.concat(badges, "</div>") : "", "\n        ").concat(altHtml, '\n      </div>\n      <div class="sl-meta">').concat(esc(s.tags), '</div>\n    </div>\n    <div class="sl-btns">\n      <button class="btn btn-secondary btn-sm btn-icon" onclick="event.stopPropagation();startSlEdit(').concat(jsq(s.id), ')" title="Edit song">\u270E</button>\n      <button class="btn btn-secondary btn-sm btn-icon" onclick="event.stopPropagation();moveSlSong(').concat(i, ',-1)" ').concat(i === 0 ? "disabled" : "", ' title="Up">\u2191</button>\n      <button class="btn btn-secondary btn-sm btn-icon" onclick="event.stopPropagation();moveSlSong(').concat(i, ',1)" ').concat(i === total - 1 && !nested ? "disabled" : "", ' title="').concat(i === total - 1 && nested ? "Leave section (already last)" : "Down", '">\u2193</button>\n      <button class="btn btn-secondary btn-sm btn-icon" onclick="event.stopPropagation();moveSlSongTo(').concat(i, ')" title="Go to position #">#</button>\n      <button class="btn btn-danger btn-sm btn-icon" onclick="event.stopPropagation();removeSlItem(').concat(i, ')" title="Remove from setlist">\u2715</button>\n    </div>\n  </div>');
+}
+function slEditRow(s, i, nested) {
+  const k = 'onkeydown="handleSlEditKey(event,'.concat(jsq(s.id), ')"');
+  return '<div class="sl-edit-row'.concat(nested ? " sl-nested" : "", '" data-idx="').concat(i, '">\n    <div class="sl-edit-top">\n      <input class="inline-fi" id="sl-ie-title" value="').concat(esc(s.title), '" placeholder="Title" ').concat(k, '>\n      <div class="row-actions">\n        <button class="btn btn-primary   btn-sm btn-icon" onclick="saveSlEdit(').concat(jsq(s.id), ')" title="Save">\u2713</button>\n        <button class="btn btn-secondary btn-sm btn-icon" onclick="cancelSlEdit()"        title="Cancel">\u2715</button>\n      </div>\n    </div>\n    <div class="inline-kch-row">\n      <label class="ie-lbl">Original<input class="inline-fi inline-sm" id="sl-ie-orig" value="').concat(esc(s.origKey || ""), '" onchange="formOrigChanged(\'sl-ie-\')" placeholder="A" title="The key the song was originally recorded in. The chord sheet is saved in this key" ').concat(k, '></label>\n      <label class="ie-lbl">Band key<input class="inline-fi inline-sm" id="sl-ie-key" value="').concat(esc(s.key || ""), '" placeholder="G" title="The band key: the key this band plays the song in (the sounding key). The capo and the half-step tuning give the shapes you play" oninput="formPlayHint(\'sl-ie-\')" ').concat(k, '></label>\n      <label class="ie-lbl">').concat(capoWord(), '<input class="inline-fi inline-sm" id="sl-ie-capo" value="').concat(esc(s.capo || ""), '" placeholder="0" oninput="formPlayHint(\'sl-ie-\')" ').concat(k, '></label>\n      <span class="form-play-hint" id="sl-ie-play">').concat(esc(playHintText(s.key, s.capo)), '</span>\n      <label class="ie-lyr ie-harp cb" title="Harp: its key is the band key, or the relative major for a minor key"><input type="checkbox" id="sl-ie-harp" ').concat(s.harp ? "checked" : "", '><span class="cb-on">Harp</span><span class="cb-off">No harp</span></label>\n        <label class="ie-lyr cb" title="Lyrics only: the chord reader shows the words without chords"><input type="checkbox" id="sl-ie-lyrics" ').concat(s.lyricsOnly ? "checked" : "", '><span class="cb-on">\u{1F3A4} Lyrics only</span><span class="cb-off">\u{1F3B8} Chords</span></label>\n    </div>\n    <div class="ie-checks">\n      <label class="cb"><input type="checkbox" id="sl-ie-tryout" ').concat(s.tryOut ? "" : "checked", '><span class="cb-on">\u2713 Ready</span><span class="cb-off">Not ready</span></label>\n    </div>\n    <input class="inline-fi" id="sl-ie-tags" value="').concat(esc(s.tags || ""), '" placeholder="Tags" ').concat(k, '>\n    <div>\n      <label class="crd-edit-label">Chord Sheet (CRD) \u2014 if filled in, this song opens in-app instead of Ultimate Guitar <span style="display:inline-flex;gap:6px"><button type="button" class="crd-expand-btn" onclick="pasteCrdInto(\'sl-ie-crd\')" title="Paste chords copied from the UG app (or anywhere)">\u{1F4CB} Paste</button><button type="button" class="crd-expand-btn" onclick="openCrdEditor(\'sl-ie-crd\')" title="Open full-page editor">\u2922 Full editor</button></span></label>\n      <textarea class="inline-fi" id="sl-ie-crd" rows="8" data-key="').concat(esc(sheetKeyFor(s)), '" placeholder="Paste or type a chord/lyric sheet\u2026">').concat(esc(sheetTextFor(s)), "</textarea>\n    </div>\n  </div>");
+}
+function handleSlEditKey(e, id) {
+  if (e.key === "Enter") saveSlEdit(id);
+  if (e.key === "Escape") cancelSlEdit();
+}
+function startSlEdit(id) {
+  slEditSongId = id;
+  renderSetDetail();
+  setTimeout(() => {
+    var _a2;
+    return (_a2 = document.getElementById("sl-ie-title")) == null ? void 0 : _a2.focus();
+  }, 0);
+}
+function saveSlEdit(id) {
+  var _a2, _b2, _c2, _d, _e, _f, _g, _h, _i;
+  const s = db.songs.find((x) => x.id === id);
+  if (!s) return;
+  const title = (_a2 = document.getElementById("sl-ie-title")) == null ? void 0 : _a2.value.trim();
+  if (!title) {
+    toast("Title is required");
+    return;
+  }
+  s.title = title;
+  s.tags = ((_b2 = document.getElementById("sl-ie-tags")) == null ? void 0 : _b2.value.trim()) || "";
+  s.harp = harpValue(!!((_c2 = document.getElementById("sl-ie-harp")) == null ? void 0 : _c2.checked), s.key, s.harp);
+  s.origKey = ((_d = document.getElementById("sl-ie-orig")) == null ? void 0 : _d.value.trim()) || "";
+  saveBandKeyCapo(
+    s,
+    (_e = document.getElementById("sl-ie-key")) == null ? void 0 : _e.value,
+    (_f = document.getElementById("sl-ie-capo")) == null ? void 0 : _f.value,
+    ((_g = document.getElementById("sl-ie-crd")) == null ? void 0 : _g.value) || "",
+    formSheetKey("sl-ie-")
+  );
+  s.tryOut = !((_h = document.getElementById("sl-ie-tryout")) == null ? void 0 : _h.checked);
+  s.lyricsOnly = !!((_i = document.getElementById("sl-ie-lyrics")) == null ? void 0 : _i.checked);
+  slEditSongId = null;
+  save();
+  renderAll();
+  toast("Song updated");
+}
+function cancelSlEdit() {
+  slEditSongId = null;
+  renderSetDetail();
+}
+function sectionBlock(item, i, total, items) {
+  const count = sectionSongCount(items, i);
+  const selected = i === selectedItemIdx;
+  const blockEnd = sectionBlockEnd(items, i);
+  return '<div class="section-block drag-item'.concat(selected ? " selected" : "", '" data-idx="').concat(i, '" onclick="selectItem(').concat(i, ')" title="Click to select \u2014 new songs and sections are inserted right after the selected item">\n    <span class="drag-handle">\u283F</span>\n    <button class="section-collapse" onclick="event.stopPropagation();toggleSectionCollapsed(').concat(i, ')" title="').concat(item.collapsed ? "Expand" : "Collapse", '">').concat(item.collapsed ? "\u25B8" : "\u25BE", '</button>\n    <span class="section-name">').concat(esc(item.name || "Section"), '</span>\n    <span class="section-badge">').concat(count, " song").concat(count !== 1 ? "s" : "", '</span>\n    <div class="sl-btns">\n      <button class="btn btn-secondary btn-sm btn-icon" onclick="event.stopPropagation();renameSection(').concat(i, ')" title="Rename">\u270E</button>\n      <button class="btn btn-secondary btn-sm btn-icon" onclick="event.stopPropagation();moveSlSong(').concat(i, ',-1)" ').concat(i === 0 ? "disabled" : "", ' title="Up">\u2191</button>\n      <button class="btn btn-secondary btn-sm btn-icon" onclick="event.stopPropagation();moveSlSong(').concat(i, ',1)" ').concat(blockEnd >= total ? "disabled" : "", ' title="Down">\u2193</button>\n      <button class="btn btn-danger btn-sm btn-icon" onclick="event.stopPropagation();removeSlItem(').concat(i, ')" title="Remove section heading (songs stay, and join the section above)">\u2715</button>\n    </div>\n  </div>');
+}
+function reindexSelection(items, selectedItem) {
+  selectedItemIdx = selectedItem ? items.indexOf(selectedItem) : null;
+}
+function doMove(items, idx, len, toIdx) {
+  const selectedItem = selectedItemIdx !== null ? items[selectedItemIdx] : null;
+  moveBlockTo(items, idx, len, toIdx);
+  reindexSelection(items, selectedItem);
+  save();
+  renderSetDetail();
+}
+function exitSectionInPlace(items, idx) {
+  const selectedItem = selectedItemIdx !== null ? items[selectedItemIdx] : null;
+  items.splice(idx, 0, { type: "section-end" });
+  reindexSelection(items, selectedItem);
+  save();
+  renderSetDetail();
+  toast("Left the section");
+}
+function moveSlSongTo(idx) {
+  var _a2, _b2;
+  const sl = db.setlists.find((s) => s.id === activeSetId);
+  if (!sl) return;
+  const items = sl.items;
+  if (((_a2 = items[idx]) == null ? void 0 : _a2.type) !== "song") return;
+  const songIdx = items.map((it, j) => it.type === "song" ? j : -1).filter((j) => j >= 0);
+  const count = songIdx.length, cur = songIdx.indexOf(idx) + 1;
+  const ans = prompt("Move to position (1\u2013".concat(count, ", now #").concat(cur, "):"), "");
+  if (ans === null || !ans.trim()) return;
+  const n = parseInt(ans, 10);
+  if (!(n >= 1 && n <= count)) {
+    toast("Enter a number from 1 to ".concat(count));
+    return;
+  }
+  if (n === cur) return;
+  const selectedItem = selectedItemIdx !== null ? items[selectedItemIdx] : null;
+  const [moved] = items.splice(idx, 1);
+  const rest = items.map((it, j) => it.type === "song" ? j : -1).filter((j) => j >= 0);
+  let at;
+  if (n - 1 < rest.length) at = rest[n - 1];
+  else {
+    at = rest[rest.length - 1] + 1;
+    while (((_b2 = items[at]) == null ? void 0 : _b2.type) === "section-end") at++;
+  }
+  items.splice(at, 0, moved);
+  for (let j = at - 1; j >= 0; j--) {
+    if (items[j].type === "section-end") break;
+    if (items[j].type === "section") {
+      items[j].collapsed = false;
+      break;
+    }
+  }
+  reindexSelection(items, selectedItem);
+  save();
+  renderSetDetail();
+  toast("Moved to #".concat(n));
+}
+function moveSlSong(idx, dir) {
+  var _a2;
+  const sl = db.setlists.find((s) => s.id === activeSetId);
+  if (!sl) return;
+  const items = sl.items;
+  const len = slBlockLen(items, idx);
+  if (dir < 0) {
+    if (idx === 0) return;
+    if (len > 1) {
+      return doMove(items, idx, len, idx - 1);
+    }
+    const toIdx = items[idx - 1].type === "section-end" && collapsedBefore(items, idx - 1) ? (_a2 = sectionStartFor(items, idx - 1)) != null ? _a2 : idx - 1 : idx - 1;
+    return doMove(items, idx, 1, toIdx);
+  }
+  if (len > 1) {
+    if (idx + len >= items.length) return;
+    const neighborLen = slBlockLen(items, idx + len);
+    return doMove(items, idx, len, idx + len + neighborLen);
+  }
+  const next = items[idx + 1];
+  const nested = nestedBefore(items, idx);
+  if (nested && (!next || next.type === "section")) return exitSectionInPlace(items, idx);
+  if (!next) return;
+  if (next.type === "section") {
+    return doMove(items, idx, 1, next.collapsed ? sectionBlockEnd(items, idx + 1) : idx + 2);
+  }
+  return doMove(items, idx, 1, idx + 2);
+}
+function removeSlItem(idx) {
+  var _a2;
+  const sl = db.setlists.find((s) => s.id === activeSetId);
+  if (!sl) return;
+  const it = sl.items[idx];
+  if (!it) return;
+  const label = it.type === "section" ? 'the section "'.concat(it.name || "", '" (its songs stay)') : '"'.concat(((_a2 = resolveItemSong(it)) == null ? void 0 : _a2.title) || "this song", '" from this setlist');
+  if (!confirm("Remove ".concat(label, "?"))) return;
+  sl.items.splice(idx, 1);
+  if (selectedItemIdx !== null) {
+    if (selectedItemIdx === idx) selectedItemIdx = null;
+    else if (selectedItemIdx > idx) selectedItemIdx--;
+  }
+  save();
+  renderSetDetail();
+}
+function toggleAltUse(idx) {
+  const sl = db.setlists.find((s) => s.id === activeSetId);
+  if (!sl) return;
+  const item = sl.items[idx];
+  if (!item || !item.altSongId) return;
+  item.useAlt = !item.useAlt;
+  save();
+  renderSetDetail();
+}
+function clearAlt(idx) {
+  const sl = db.setlists.find((s) => s.id === activeSetId);
+  if (!sl) return;
+  const item = sl.items[idx];
+  if (!item) return;
+  if (!confirm("Remove the alternate song from this slot?")) return;
+  delete item.altSongId;
+  delete item.useAlt;
+  save();
+  renderSetDetail();
+}
+let altItemIdx = null;
+function openAltModal(idx) {
+  altItemIdx = idx;
+  document.getElementById("alt-hide-existing").checked = true;
+  document.getElementById("alt-hide-tryout").checked = false;
+  renderAltPickList("");
+  openModal("alt-modal");
+}
+function renderAltPickList(q) {
+  var _a2, _b2;
+  const sl = db.setlists.find((s) => s.id === activeSetId);
+  if (!sl) return;
+  const item = sl.items[altItemIdx];
+  if (!item) return;
+  const have = setlistSongIds(sl);
+  const hideExisting = ((_a2 = document.getElementById("alt-hide-existing")) == null ? void 0 : _a2.checked) !== false;
+  const hideTryout = !!((_b2 = document.getElementById("alt-hide-tryout")) == null ? void 0 : _b2.checked);
+  const ql = q.toLowerCase();
+  const list = db.songs.filter((s) => !s.hidden && !(s.mine && !sl.mine) && s.id !== item.songId && (!hideExisting || !have.has(s.id) || s.id === item.altSongId) && !(hideTryout && s.tryOut) && (!ql || s.title.toLowerCase().includes(ql) || (s.tags || "").toLowerCase().includes(ql)));
+  const el = document.getElementById("alt-pick-list");
+  if (!list.length) {
+    el.innerHTML = '<div class="empty" style="padding:16px">No songs</div>';
+    return;
+  }
+  el.innerHTML = list.map((s) => {
+    const already = have.has(s.id) && s.id !== item.altSongId;
+    return '\n    <label class="song-pick-item">\n      <input type="radio" name="alt-pick" value="'.concat(s.id, '" ').concat(item.altSongId === s.id ? "checked" : "", '>\n      <div>\n        <div class="pick-title').concat(s.tryOut ? "" : " song-ready", '">').concat(esc(s.title)).concat(already ? ' <span class="kch">\u2713 In setlist</span>' : "", '</div>\n        <div class="pick-sub">').concat(esc(s.tags)).concat(s.key ? " \xB7 " + esc(s.key) : "", "</div>\n      </div>\n    </label>");
+  }).join("");
+}
+function confirmAltPick() {
+  const sl = db.setlists.find((s) => s.id === activeSetId);
+  if (!sl) return;
+  const item = sl.items[altItemIdx];
+  if (!item) return;
+  const checked = document.querySelector("#alt-pick-list input:checked");
+  if (!checked) {
+    toast("Pick a song");
+    return;
+  }
+  item.altSongId = checked.value;
+  item.useAlt = false;
+  save();
+  renderSetDetail();
+  closeModal("alt-modal");
+  toast("Alternate set");
+}
+let editSectionIdx = null;
+function openAddSectionModal() {
+  openSectionModal(null);
+}
+function renameSection(idx) {
+  openSectionModal(idx);
+}
+function openSectionModal(idx) {
+  editSectionIdx = typeof idx === "number" ? idx : null;
+  const sl = db.setlists.find((s) => s.id === activeSetId);
+  if (!sl) return;
+  const existing = editSectionIdx !== null ? sl.items[editSectionIdx] : null;
+  document.getElementById("section-modal-title").textContent = existing ? "Rename Section" : "Add Section";
+  document.getElementById("f-section-name").value = (existing == null ? void 0 : existing.name) || "";
+  openModal("section-modal");
+  document.getElementById("f-section-name").focus();
+}
+function saveSection() {
+  const name = document.getElementById("f-section-name").value.trim();
+  if (!name) {
+    toast("Name is required");
+    return;
+  }
+  const sl = db.setlists.find((s) => s.id === activeSetId);
+  if (!sl) return;
+  sl.items = sl.items || [];
+  if (editSectionIdx !== null) {
+    const item = sl.items[editSectionIdx];
+    if (item) item.name = name;
+  } else {
+    const newItem = { type: "section", name, collapsed: false };
+    if (selectedItemIdx !== null && selectedItemIdx < sl.items.length) {
+      const insertAt = selectedItemIdx + 1;
+      const next = sl.items[insertAt];
+      const needsEnd = next && next.type !== "section" && next.type !== "section-end";
+      sl.items.splice(insertAt, 0, newItem);
+      if (needsEnd) sl.items.splice(insertAt + 1, 0, { type: "section-end" });
+    } else {
+      sl.items.push(newItem);
+    }
+  }
+  save();
+  renderSetDetail();
+  closeModal("section-modal");
+  toast(editSectionIdx !== null ? "Section renamed" : "Section added");
+}
+function toggleSectionCollapsed(idx) {
+  const sl = db.setlists.find((s) => s.id === activeSetId);
+  if (!sl) return;
+  const item = sl.items[idx];
+  if (!item || item.type !== "section") return;
+  item.collapsed = !item.collapsed;
+  save();
+  renderSetDetail();
+}
+function initDrag() {
+  const list = document.getElementById("sl-list");
+  if (!list) return;
+  list.querySelectorAll(".drag-handle").forEach((handle) => {
+    handle.addEventListener("pointerdown", startSlDrag);
+  });
+}
+function startSlDrag(e) {
+  if (slDrag) return;
+  if (e.pointerType === "mouse" && e.button !== 0) return;
+  const row = e.currentTarget.closest(".drag-item");
+  if (!row) return;
+  const list = document.getElementById("sl-list");
+  if (!list) return;
+  const sl = db.setlists.find((s) => s.id === activeSetId);
+  if (!sl) return;
+  const items = sl.items;
+  const fromIdx = +row.dataset.idx;
+  const blockLen = slBlockLen(items, fromIdx);
+  e.preventDefault();
+  const rows = Array.from(list.querySelectorAll(".drag-item"));
+  slDrag = { fromIdx, blockLen, rows, items, dropIdx: null, pointerId: e.pointerId };
+  try {
+    e.currentTarget.setPointerCapture(e.pointerId);
+  } catch {
+  }
+  rows.forEach((r) => {
+    const di = +r.dataset.idx;
+    if (di >= fromIdx && di < fromIdx + blockLen) r.classList.add("dragging");
+  });
+  document.addEventListener("pointermove", onSlDragMove);
+  document.addEventListener("pointerup", endSlDrag);
+  document.addEventListener("pointercancel", cancelSlDrag);
+}
+function onSlDragMove(e) {
+  if (!slDrag || e.pointerId !== slDrag.pointerId) return;
+  e.preventDefault();
+  const { fromIdx, blockLen, rows, items } = slDrag;
+  rows.forEach((r) => r.classList.remove("drag-over"));
+  let dropIdx = null;
+  for (const r of rows) {
+    const di = +r.dataset.idx;
+    if (di >= fromIdx && di < fromIdx + blockLen) continue;
+    const rect = r.getBoundingClientRect();
+    if (e.clientY >= rect.top && e.clientY <= rect.bottom) {
+      const before = e.clientY < rect.top + rect.height / 2;
+      const targetItem = items[di];
+      if (!before && targetItem.type === "section" && (blockLen > 1 || targetItem.collapsed)) {
+        dropIdx = sectionBlockEnd(items, di);
+      } else {
+        dropIdx = di + (before ? 0 : 1);
+      }
+      r.classList.add("drag-over");
+      break;
+    }
+  }
+  if (dropIdx === null && rows.length) {
+    const firstTop = rows[0].getBoundingClientRect().top;
+    dropIdx = e.clientY < firstTop ? 0 : +rows[rows.length - 1].dataset.idx + 1;
+  }
+  if (dropIdx !== null && dropIdx > fromIdx && dropIdx < fromIdx + blockLen) dropIdx = fromIdx;
+  slDrag.dropIdx = dropIdx;
+}
+function endSlDrag(e) {
+  if (!slDrag || e.pointerId !== slDrag.pointerId) return;
+  const { fromIdx, blockLen, dropIdx } = slDrag;
+  cleanupSlDrag();
+  if (dropIdx === null || dropIdx === fromIdx || dropIdx === fromIdx + blockLen) return;
+  const sl = db.setlists.find((s) => s.id === activeSetId);
+  if (!sl) return;
+  const items = sl.items;
+  const selectedItem = selectedItemIdx !== null ? items[selectedItemIdx] : null;
+  moveBlockTo(items, fromIdx, blockLen, dropIdx);
+  reindexSelection(items, selectedItem);
+  save();
+  renderSetDetail();
+}
+function cancelSlDrag() {
+  cleanupSlDrag();
+}
+function cleanupSlDrag() {
+  if (!slDrag) return;
+  slDrag.rows.forEach((r) => r.classList.remove("dragging", "drag-over"));
+  document.removeEventListener("pointermove", onSlDragMove);
+  document.removeEventListener("pointerup", endSlDrag);
+  document.removeEventListener("pointercancel", cancelSlDrag);
+  slDrag = null;
+}
+function toggleSetLiveField() {
+  const live = document.getElementById("f-set-live").checked;
+  document.getElementById("f-set-date-row").style.display = live ? "" : "none";
+  document.getElementById("f-set-kind-row").style.display = live ? "" : "none";
+}
+const SET_IMG_MAX = 400, SET_IMG_BYTES = 6e4;
+let editSetImg = "";
+function renderSetImgField() {
+  document.getElementById("f-set-img-field").innerHTML = "\n    ".concat(safeImg(editSetImg) ? '<img class="set-thumb big" src="'.concat(safeImg(editSetImg), '" alt="">') : "", '\n    <label class="btn btn-secondary btn-sm">\u{1F5BC} ').concat(editSetImg ? "Change image" : "Add image", '<input type="file" accept="image/*" hidden onchange="pickSetImg(this)"></label>\n    ').concat(editSetImg ? '<button class="btn btn-secondary btn-sm" onclick="removeSetImg()">\u2715 Remove</button>' : "");
+}
+async function pickSetImg(input) {
+  var _a2;
+  const f = (_a2 = input.files) == null ? void 0 : _a2[0];
+  input.value = "";
+  if (!f) return;
+  try {
+    editSetImg = await liveShrinkImage(f, SET_IMG_MAX, SET_IMG_BYTES);
+  } catch (e) {
+    toast("Image failed: " + e.message, 4500);
+    return;
+  }
+  renderSetImgField();
+}
+function removeSetImg() {
+  if (!confirm("Remove this setlist's image? (It goes once you tap Save.)")) return;
+  editSetImg = "";
+  renderSetImgField();
+}
+function openSetlistModal(id) {
+  editSetId = id || null;
+  const sl = id ? db.setlists.find((s) => s.id === id) : null;
+  document.getElementById("setlist-modal-title").textContent = id ? "Edit Setlist" : "New Setlist";
+  document.getElementById("f-set-dup").style.display = id ? "" : "none";
+  document.getElementById("f-set-name").value = (sl == null ? void 0 : sl.name) || "";
+  document.getElementById("f-set-live").checked = (sl == null ? void 0 : sl.type) === "live";
+  document.getElementById("f-set-date").value = (sl == null ? void 0 : sl.date) || "";
+  document.getElementById("f-set-kind").value = liveKindOf(sl);
+  const mineCb = document.getElementById("f-set-mine");
+  mineCb.checked = sl ? !!sl.mine : !iAmLead();
+  mineCb.disabled = !!sl;
+  editSetImg = (sl == null ? void 0 : sl.img) || "";
+  renderSetImgField();
+  toggleSetLiveField();
+  openModal("setlist-modal");
+  document.getElementById("f-set-name").focus();
+}
+function saveSetlist() {
+  const live = document.getElementById("f-set-live").checked;
+  const date = document.getElementById("f-set-date").value;
+  const kind = document.getElementById("f-set-kind").value;
+  const name = document.getElementById("f-set-name").value.trim();
+  if (!name) {
+    toast("Name is required");
+    return;
+  }
+  if (live && !date) {
+    toast("Enter a date");
+    return;
+  }
+  const setExtras = (sl) => {
+    delete sl.place;
+    if (editSetImg) sl.img = editSetImg;
+    else delete sl.img;
+  };
+  const type = live ? "live" : "generic";
+  if (editSetId) {
+    const sl = db.setlists.find((s) => s.id === editSetId);
+    if (sl) {
+      sl.name = name;
+      sl.type = type;
+      if (live) {
+        sl.date = date;
+        sl.liveType = kind;
+      } else {
+        delete sl.date;
+        delete sl.liveType;
+      }
+      setExtras(sl);
+    }
+  } else {
+    const sl = { id: uid(), name, type, items: [] };
+    if (live) {
+      sl.date = date;
+      sl.liveType = kind;
+    }
+    if (document.getElementById("f-set-mine").checked) sl.mine = true;
+    setExtras(sl);
+    db.setlists.push(sl);
+    activeSetId = sl.id;
+  }
+  save();
+  renderSets();
+  renderSetDetail();
+  closeModal("setlist-modal");
+  toast(editSetId ? "Setlist updated" : "Setlist created");
+}
+const LIVE_REC_KEY = "rep_live_rec" + (PROFILE ? "_" + PROFILE : "") + DATA_NS;
+let liveRec = null;
+function loadLiveRec() {
+  try {
+    liveRec = JSON.parse(localStorage.getItem(LIVE_REC_KEY) || "null");
+  } catch {
+    liveRec = null;
+  }
+  if (liveRec && !Array.isArray(liveRec.songIds)) liveRec = null;
+}
+function saveLiveRec() {
+  if (liveRec) localStorage.setItem(LIVE_REC_KEY, JSON.stringify(liveRec));
+  else localStorage.removeItem(LIVE_REC_KEY);
+}
+function localDateStr(d = /* @__PURE__ */ new Date()) {
+  return "".concat(d.getFullYear(), "-").concat(String(d.getMonth() + 1).padStart(2, "0"), "-").concat(String(d.getDate()).padStart(2, "0"));
+}
+let liveRecShownOn = null;
+function renderLiveRec() {
+  const pill = document.getElementById("live-rec-pill");
+  renderLiveNow();
+  if (liveRecShownOn !== !!liveRec) {
+    liveRecShownOn = !!liveRec;
+    renderRequestsTab();
+  }
+  if (!liveRec) {
+    pill.classList.add("hidden");
+    return;
+  }
+  const n = liveRec.songIds.length;
+  document.getElementById("live-rec-text").textContent = "LIVE \xB7 ".concat(LIVE_KINDS[liveRec.kind] || "Gig", " \xB7 ").concat(n, " song").concat(n === 1 ? "" : "s");
+  pill.classList.remove("hidden");
+}
+function liveRecButton() {
+  if (liveRec) stopLiveRec();
+  else if (!liveCanRun()) toast("Starting a live is for the band's leads", 3500);
+  else openModal("live-start-modal");
+}
+function startLiveRec(kind) {
+  closeModal("live-start-modal");
+  liveRec = { kind: LIVE_KINDS[kind] ? kind : "gig", date: localDateStr(), startedAt: Date.now(), songIds: [] };
+  saveLiveRec();
+  const v = getLiveNow();
+  v.hist = [];
+  v.log = [];
+  v.open = false;
+  saveLiveNow(v);
+  liveNowLast = void 0;
+  liveNowPush();
+  (async () => {
+    if (liveInfo == null ? void 0 : liveInfo.end) await liveSetEnd(false, true);
+    await liveRoundPatch(true);
+  })();
+  renderLiveRec();
+  liveCaptureVenue(false);
+  toast("Live started (".concat(LIVE_KINDS[liveRec.kind], ") \u2014 open songs in the chord reader to note them down"), 3500);
+}
+function liveRecNote(id) {
+  if (!liveRec) return;
+  if (liveRec.songIds[liveRec.songIds.length - 1] === id) return;
+  liveRec.songIds.push(id);
+  saveLiveRec();
+  renderLiveRec();
+}
+async function stopLiveRec() {
+  if (!liveRec) return;
+  const ids = liveRec.songIds.filter((id) => db.songs.some((s) => s.id === id));
+  const kindLabel = LIVE_KINDS[liveRec.kind] || "Gig";
+  if (!ids.length) {
+    if (!confirm("Stop the live? No songs were opened, so nothing will be saved.")) return;
+    liveRec = null;
+    saveLiveRec();
+    liveNowStopped();
+    liveRoundPatch(false);
+    toast("Live stopped \u2014 nothing recorded");
+    return;
+  }
+  if (!confirm("Stop the live and save its ".concat(ids.length, " song").concat(ids.length === 1 ? "" : "s", " as a ").concat(kindLabel.toLowerCase(), " setlist?"))) return;
+  let name = "".concat(kindLabel, " ").concat(formatSetDate(liveRec.date));
+  if (db.setlists.some((sl2) => sl2.name === name)) {
+    let n = 2;
+    while (db.setlists.some((sl2) => sl2.name === "".concat(name, " (").concat(n, ")"))) n++;
+    name = "".concat(name, " (").concat(n, ")");
+  }
+  const sl = {
+    id: uid(),
+    name,
+    type: "live",
+    liveType: liveRec.kind,
+    date: liveRec.date,
+    items: ids.map((songId) => ({ type: "song", songId }))
+  };
+  const gimg = getLiveImg();
+  if (gimg) {
+    try {
+      sl.img = await liveShrinkImage(gimg, SET_IMG_MAX, SET_IMG_BYTES);
+    } catch {
+    }
+  }
+  db.setlists.push(sl);
+  activeSetId = sl.id;
+  save();
+  liveRec = null;
+  saveLiveRec();
+  liveNowStopped();
+  await liveRoundPatch(false);
+  renderSets();
+  renderSetDetail();
+  toast('Saved "'.concat(name, '"'));
+  if (liveSignedIn() && livePublished() && !(liveInfo == null ? void 0 : liveInfo.end) && confirm('Switch the audience page to \u{1F319} Fine serata? It says "\xC8 tutto per stasera, grazie!" and lists tonight\'s songs for people to heart and comment on. Requests and Now playing are hidden.'))
+    await liveSetEnd(true);
+  let snap = null;
+  if (liveSignedIn()) {
+    try {
+      liveVisitsBusy = false;
+      await liveLoadVisits();
+      await liveLoadLikes();
+    } catch {
+    }
+    snap = liveSnapshotData();
+    const q = liveArchiveQueue();
+    q.push(snap);
+    liveArchiveSave(q);
+  }
+  if (!confirm('\u2B06 Push "'.concat(name, '" now?\n\nCancel keeps it on this iPad; it goes up with the next \u2B06 Push.'))) {
+    if (liveSignedIn()) toast("Not pushed \u2014 make it a past gig any time from the Gigs tab", 4e3);
+    return;
+  }
+  const cfg = getGithubConfig();
+  if (!(cfg && cfg.token && cfg.owner && cfg.repo)) {
+    openGithubConfigModal("push");
+    if (liveSignedIn()) toast("Make it a past gig any time from the Past gigs tab", 4e3);
+    return;
+  }
+  await doPush(cfg);
+  if (liveSignedIn() && confirm('Upload "'.concat(name, '" to the audience page as a past gig now?')))
+    livePgEditOpen(null, { set: sl.id, snap: snap == null ? void 0 : snap.file });
+}
+function duplicateSetlist(id) {
+  const src = db.setlists.find((s) => s.id === id);
+  if (!src) return;
+  const copy = JSON.parse(JSON.stringify(src));
+  copy.id = uid();
+  if (!src.mine) delete copy.mine;
+  (copy.items || []).forEach((it) => {
+    it.iid = uid();
+  });
+  copy.name = src.name + " (copy)";
+  db.setlists.push(copy);
+  activeSetId = copy.id;
+  save();
+  renderSets();
+  renderSetDetail();
+  toast("Setlist duplicated");
+}
+function deleteSetlist(id) {
+  if (!confirm("Delete this setlist?")) return;
+  db.setlists = db.setlists.filter((s) => s.id !== id);
+  if (activeSetId === id) activeSetId = null;
+  save();
+  renderSets();
+  renderSetDetail();
+  toast("Setlist deleted");
+}
+function setlistSongIds(sl) {
+  const have = /* @__PURE__ */ new Set();
+  ((sl == null ? void 0 : sl.items) || []).forEach((it) => {
+    if (it.type !== "song") return;
+    have.add(it.songId);
+    if (it.altSongId) have.add(it.altSongId);
+  });
+  return have;
+}
+function openAddSongsModal() {
+  document.getElementById("pick-hide-existing").checked = true;
+  document.getElementById("pick-hide-tryout").checked = false;
+  renderPickArtists();
+  renderPickList("");
+  openModal("add-songs-modal");
+}
+function songTagList(s) {
+  return (s.tags || "").split(",").map((t) => t.trim()).filter(Boolean);
+}
+function renderPickArtists() {
+  const count = /* @__PURE__ */ new Map(), first = /* @__PURE__ */ new Set();
+  visibleSongs().forEach((s) => songTagList(s).forEach((t, i) => {
+    count.set(t, (count.get(t) || 0) + 1);
+    if (i === 0) first.add(t);
+  }));
+  const byName = (a, b) => a.localeCompare(b, void 0, { sensitivity: "base" });
+  const opts = (arr) => arr.sort(byName).map((t) => '<option value="'.concat(esc(t), '">').concat(esc(t), " (").concat(count.get(t), ")</option>")).join("");
+  const artists = [...count.keys()].filter((t) => first.has(t));
+  const others = [...count.keys()].filter((t) => !first.has(t));
+  const el = document.getElementById("pick-artist");
+  el.innerHTML = '<option value="">Artist\u2026</option>' + (artists.length ? '<optgroup label="Artists">'.concat(opts(artists), "</optgroup>") : "") + (others.length ? '<optgroup label="Other tags">'.concat(opts(others), "</optgroup>") : "");
+}
+function bulkAddSongs(match, what) {
+  var _a2;
+  const sl = db.setlists.find((s) => s.id === activeSetId);
+  if (!sl) return;
+  sl.items = sl.items || [];
+  const have = setlistSongIds(sl);
+  const hideTryout = !!((_a2 = document.getElementById("pick-hide-tryout")) == null ? void 0 : _a2.checked);
+  const pool = db.songs.filter((s) => !s.hidden && match(s) && !(hideTryout && s.tryOut));
+  const add = pool.filter((s) => !have.has(s.id)).sort((a, b) => a.title.localeCompare(b.title, void 0, { sensitivity: "base" }));
+  const skipped = pool.length - add.length;
+  if (!add.length) {
+    toast(pool.length ? "Already in this setlist (".concat(what, ")") : "No songs to add (".concat(what, ")"));
+    return;
+  }
+  if (!confirm("Add ".concat(add.length, " song").concat(add.length !== 1 ? "s" : "", " (").concat(what, ') to "').concat(sl.name, '"?') + (skipped ? "\n".concat(skipped, " already in the setlist will be skipped.") : ""))) return;
+  const toAdd = add.map((s) => ({ type: "song", songId: s.id }));
+  if (selectedItemIdx !== null && selectedItemIdx < sl.items.length) sl.items.splice(selectedItemIdx + 1, 0, ...toAdd);
+  else sl.items.push(...toAdd);
+  save();
+  renderSetDetail();
+  closeModal("add-songs-modal");
+  toast("".concat(toAdd.length, " song").concat(toAdd.length !== 1 ? "s" : "", " added") + (skipped ? " \xB7 ".concat(skipped, " already in setlist") : ""));
+}
+function addAllSongs() {
+  bulkAddSongs(() => true, "all songs");
+}
+function addArtistSongs() {
+  const tag = document.getElementById("pick-artist").value;
+  if (!tag) {
+    toast("Pick an artist first");
+    return;
+  }
+  const tl = tag.toLowerCase();
+  bulkAddSongs((s) => songTagList(s).some((t) => t.toLowerCase() === tl), tag);
+}
+function renderPickList(q) {
+  var _a2, _b2;
+  const sl = db.setlists.find((s) => s.id === activeSetId);
+  const have = setlistSongIds(sl);
+  const hideExisting = ((_a2 = document.getElementById("pick-hide-existing")) == null ? void 0 : _a2.checked) !== false;
+  const hideTryout = !!((_b2 = document.getElementById("pick-hide-tryout")) == null ? void 0 : _b2.checked);
+  const ql = q.toLowerCase();
+  const list = db.songs.filter((s) => !s.hidden && !(s.mine && !(sl == null ? void 0 : sl.mine)) && (!hideExisting || !have.has(s.id)) && !(hideTryout && s.tryOut) && (!ql || s.title.toLowerCase().includes(ql) || (s.tags || "").toLowerCase().includes(ql)));
+  const el = document.getElementById("pick-list");
+  if (!list.length) {
+    el.innerHTML = '<div class="empty" style="padding:16px">No songs to add</div>';
+    return;
+  }
+  el.innerHTML = list.map((s) => {
+    const already = have.has(s.id);
+    return '\n    <label class="song-pick-item">\n      <span class="cb"><input type="checkbox" value="'.concat(s.id, '"><span class="cb-on">\u2713 Add</span><span class="cb-off">Skip</span></span>\n      <div>\n        <div class="pick-title').concat(s.tryOut ? "" : " song-ready", '">').concat(esc(s.title)).concat(already ? ' <span class="kch">\u2713 In setlist</span>' : "", '</div>\n        <div class="pick-sub">').concat(esc(s.tags)).concat(s.key ? " \xB7 " + esc(s.key) : "", "</div>\n      </div>\n    </label>");
+  }).join("");
+}
+function confirmAddSongs() {
+  const sl = db.setlists.find((s) => s.id === activeSetId);
+  if (!sl) return;
+  sl.items = sl.items || [];
+  const checked = [...document.querySelectorAll("#pick-list input:checked")];
+  const toAdd = checked.map((cb) => ({ type: "song", songId: cb.value }));
+  if (selectedItemIdx !== null && selectedItemIdx < sl.items.length) {
+    sl.items.splice(selectedItemIdx + 1, 0, ...toAdd);
+  } else {
+    sl.items.push(...toAdd);
+  }
+  save();
+  renderSetDetail();
+  closeModal("add-songs-modal");
+  toast("".concat(toAdd.length, " song").concat(toAdd.length !== 1 ? "s" : "", " added"));
+}
+function openModal(id) {
+  document.getElementById(id).classList.remove("hidden");
+}
+function closeModal(id) {
+  document.getElementById(id).classList.add("hidden");
+}
+let _printTarget = null;
+const PRINT_STANDALONE = navigator.standalone === true || window.matchMedia && matchMedia("(display-mode: standalone)").matches;
+const PDF_LIB_URLS = [
+  "https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js",
+  "https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"
+];
+let _pdfLib = null;
+function loadPdfLib() {
+  if (window.jspdf) return Promise.resolve();
+  if (_pdfLib) return _pdfLib;
+  _pdfLib = new Promise((resolve, reject) => {
+    const tryUrl = (i) => {
+      if (i >= PDF_LIB_URLS.length) {
+        _pdfLib = null;
+        reject(new Error("PDF library unavailable"));
+        return;
+      }
+      const sc = document.createElement("script");
+      sc.src = PDF_LIB_URLS[i];
+      sc.onload = () => window.jspdf ? resolve() : tryUrl(i + 1);
+      sc.onerror = () => {
+        sc.remove();
+        tryUrl(i + 1);
+      };
+      document.head.appendChild(sc);
+    };
+    tryUrl(0);
+  });
+  return _pdfLib;
+}
+function openPrintModal(target) {
+  _printTarget = target;
+  if (PRINT_STANDALONE) loadPdfLib().catch(() => {
+  });
+  document.getElementById("print-modal").classList.remove("hidden");
+}
+function buildPrintSheet(inclCapo, inclHarp) {
+  const extrasOf = (s) => {
+    const ex = [];
+    if (inclCapo && s.capo) ex.push({ text: capoText(s.capo), harp: false });
+    if (inclHarp && s.harp) ex.push({ text: harpLabel(s), harp: true });
+    return ex;
+  };
+  const song = (s, num, nested, altSong) => ({ kind: "song", num, title: s.title, key: s.key || "", extras: extrasOf(s), nested, alt: altSong ? altSong.title : "" });
+  if (_printTarget === "setlist") {
+    const sl = db.setlists.find((x) => x.id === activeSetId);
+    if (!sl) return null;
+    let num = 0, nested = false;
+    const rows = [];
+    for (const it of sl.items || []) {
+      if (it.type === "section") {
+        nested = true;
+        rows.push({ kind: "section", name: it.name || "Section" });
+        continue;
+      }
+      if (it.type === "section-end") {
+        nested = false;
+        continue;
+      }
+      const s = resolveItemSong(it);
+      if (!s) continue;
+      const altId = it.altSongId ? it.useAlt ? it.songId : it.altSongId : null;
+      const altSong = altId ? db.songs.find((x) => x.id === altId) : null;
+      rows.push(song(s, ++num, nested, altSong));
+    }
+    return { title: sl.name, rows };
+  }
+  const songs = visibleSongs().sort((a, b) => a.title.localeCompare(b.title));
+  return { title: "Songs", rows: songs.map((s, i) => song(s, i + 1, false, null)) };
+}
+function doPrint() {
+  const inclCapo = document.getElementById("print-capo").checked;
+  const inclHarp = document.getElementById("print-harp").checked;
+  closeModal("print-modal");
+  const sheet = buildPrintSheet(inclCapo, inclHarp);
+  if (!sheet) return;
+  const extraCol = inclCapo || inclHarp;
+  if (PRINT_STANDALONE) {
+    printViaPdf(sheet, extraCol);
+    return;
+  }
+  const rows = sheet.rows.map((r) => {
+    if (r.kind === "section")
+      return '<tr class="section-row"><td></td><td colspan="'.concat(extraCol ? 3 : 2, '">').concat(esc(r.name), "</td></tr>");
+    const extras = r.extras.map((e) => '<span class="badge'.concat(e.harp ? " harp" : "", '">').concat(esc(e.text), "</span>")).join("");
+    const altLine = r.alt ? '<div class="alt-line">alt: '.concat(esc(r.alt), "</div>") : "";
+    return '<tr>\n      <td class="num">'.concat(r.num, '</td>\n      <td class="ttl').concat(r.nested ? " indent" : "", '">').concat(esc(r.title)).concat(altLine, '</td>\n      <td class="key">').concat(esc(r.key), "</td>\n      ").concat(extraCol ? '<td class="ext">'.concat(extras, "</td>") : "", "\n    </tr>");
+  }).join("");
+  const title = sheet.title;
+  const area = document.getElementById("print-area");
+  area.innerHTML = "<h1>".concat(esc(title), '</h1>\n<table>\n  <thead><tr>\n    <th class="num">#</th><th>Title</th><th>Key</th>\n    ').concat(extraCol ? "<th></th>" : "", "\n  </tr></thead>\n  <tbody>").concat(rows, "</tbody>\n</table>");
+  const prevTitle = document.title;
+  document.title = title;
+  window.addEventListener("afterprint", () => {
+    document.title = prevTitle;
+  }, { once: true });
+  window.print();
+}
+function buildSheetPdf(sheet, extraCol) {
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF({ unit: "pt", format: "a4" });
+  const W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight();
+  const M = 42, bottom = H - 42;
+  const xNum = M + 22, xTitle = M + 34, xExt = W - M - 120;
+  const xKey = extraCol ? xExt - 44 : W - M - 40;
+  const titleW = xKey - xTitle - 10;
+  const clean = (t) => String(t != null ? t : "").replace(/[^\x20-\x7E\xA0-\xFF]/g, "").replace(/\s+/g, " ").trim();
+  let y = M;
+  const header = (first) => {
+    if (first) {
+      doc.setFont("times", "bold");
+      doc.setFontSize(18);
+      doc.setTextColor(0);
+      doc.text(clean(sheet.title) || "Setlist", M, y + 14);
+      y += 24;
+      doc.setLineWidth(1.5);
+      doc.line(M, y, W - M, y);
+      y += 18;
+    }
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(8);
+    doc.setTextColor(0);
+    doc.text("#", xNum, y, { align: "right" });
+    doc.text("TITLE", xTitle, y);
+    doc.text("KEY", xKey, y);
+    y += 5;
+    doc.setLineWidth(0.6);
+    doc.line(M, y, W - M, y);
+    y += 4;
+  };
+  const ensure = (h) => {
+    if (y + h > bottom) {
+      doc.addPage();
+      y = M;
+      header(false);
+    }
+  };
+  header(true);
+  sheet.rows.forEach((r, i) => {
+    if (r.kind === "section") {
+      ensure(30);
+      y += i ? 14 : 4;
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(9);
+      doc.setTextColor(0);
+      doc.text(clean(r.name).toUpperCase(), xTitle, y + 10);
+      y += 15;
+      doc.setLineWidth(0.6);
+      doc.line(M, y, W - M, y);
+      return;
+    }
+    const indent = r.nested ? 14 : 0;
+    doc.setFont("times", "normal");
+    doc.setFontSize(12);
+    const lines = doc.splitTextToSize(clean(r.title), titleW - indent);
+    const h = 8 + lines.length * 14 + (r.alt ? 11 : 0) + 6;
+    ensure(h);
+    let ty = y + 18;
+    doc.setFont("times", "normal");
+    doc.setTextColor(130);
+    doc.setFontSize(11);
+    doc.text(String(r.num), xNum, ty, { align: "right" });
+    doc.setTextColor(0);
+    doc.setFontSize(12);
+    doc.text(lines, xTitle + indent, ty, { lineHeightFactor: 1.15 });
+    doc.setFont("times", "bold");
+    doc.text(clean(r.key), xKey, ty);
+    if (r.extras.length) {
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(9);
+      let ex = xExt;
+      r.extras.forEach((e) => {
+        const t = clean(e.text), w = doc.getTextWidth(t) + 10;
+        doc.setDrawColor(e.harp ? 102 : 170, e.harp ? 170 : 170, e.harp ? 0 : 170);
+        doc.setLineWidth(0.6);
+        doc.roundedRect(ex, ty - 9, w, 13, 2, 2);
+        doc.setTextColor(e.harp ? 51 : 0, e.harp ? 136 : 0, 0);
+        doc.text(t, ex + 5, ty);
+        ex += w + 4;
+      });
+      doc.setDrawColor(0);
+      doc.setTextColor(0);
+    }
+    if (r.alt) {
+      doc.setFont("times", "italic");
+      doc.setFontSize(9);
+      doc.setTextColor(100);
+      doc.text("alt: " + clean(r.alt), xTitle + indent, ty + (lines.length - 1) * 14 + 12);
+      doc.setTextColor(0);
+    }
+    y += h;
+    doc.setDrawColor(221);
+    doc.setLineWidth(0.5);
+    doc.line(M, y, W - M, y);
+    doc.setDrawColor(0);
+  });
+  return doc;
+}
+function pdfFileName(title) {
+  return (String(title).replace(/[\\/:*?"<>|]+/g, "").trim() || "setlist") + ".pdf";
+}
+function printViaPdf(sheet, extraCol) {
+  pdfShareFlow(() => buildSheetPdf(sheet, extraCol), pdfFileName(sheet.title));
+}
+function pdfShareFlow(makeDoc, fileName) {
+  const go = (immediate) => {
+    let file;
+    try {
+      const blob = makeDoc().output("blob");
+      file = new File([blob], fileName, { type: "application/pdf" });
+    } catch (e) {
+      console.error(e);
+      toast("Could not make the PDF");
+      return;
+    }
+    if (immediate) sharePdf(file);
+    else showPdfReady(file);
+  };
+  if (window.jspdf) {
+    go(true);
+    return;
+  }
+  toast("Preparing PDF\u2026");
+  loadPdfLib().then(() => go(false)).catch(() => toast("Could not load the PDF tool \u2014 check the connection"));
+}
+function sharePdf(file) {
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    navigator.share({ files: [file], title: file.name.replace(/\.pdf$/, "") }).catch((e) => {
+      if (e && e.name === "AbortError") return;
+      showPdfReady(file);
+    });
+    return;
+  }
+  const url = URL.createObjectURL(file);
+  const w = window.open(url, "_blank");
+  if (!w) location.href = url;
+  setTimeout(() => URL.revokeObjectURL(url), 6e4);
+}
+let _pdfReadyFile = null;
+function showPdfReady(file) {
+  _pdfReadyFile = file;
+  document.getElementById("pdf-ready-name").textContent = file.name;
+  openModal("pdf-ready-modal");
+}
+function sharePdfReady() {
+  closeModal("pdf-ready-modal");
+  if (_pdfReadyFile) sharePdf(_pdfReadyFile);
+}
+document.querySelectorAll(".overlay:not(#crd-editor):not(#hl-editor)").forEach(
+  (o) => o.addEventListener("click", (e) => {
+    if (e.target === o) o.classList.add("hidden");
+  })
+);
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") {
+    if (hlIsOpen()) {
+      hlCancel();
+      return;
+    }
+    if (!document.getElementById("crd-editor").classList.contains("hidden")) {
+      closeCrdEditor();
+      return;
+    }
+    document.querySelectorAll(".overlay:not(.hidden)").forEach((o) => o.classList.add("hidden"));
+  }
+});
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) {
+    const m = document.querySelector("meta[name=viewport]");
+    m.content = "width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no";
+  }
+});
+function normalizeUG(url) {
+  if (!url) return "";
+  return url.trim().replace(
+    /^https?:\/\/(?:[a-z]{2}|www)\.ultimate-guitar\.com/,
+    "https://tabs.ultimate-guitar.com"
+  );
+}
+function esc(s) {
+  return String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+}
+function jsq(s) {
+  return esc(JSON.stringify(String(s != null ? s : "")));
+}
+function safeHref(u) {
+  u = String(u || "").trim();
+  return /^https?:\/\//i.test(u) ? esc(u) : "#";
+}
+function safeImg(u) {
+  u = String(u || "");
+  return /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+\/=]+$/.test(u) ? u : "";
+}
+function uid() {
+  var _a2;
+  return ((_a2 = crypto == null ? void 0 : crypto.randomUUID) == null ? void 0 : _a2.call(crypto)) || "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (c) => (c === "x" ? Math.random() * 16 | 0 : (Math.random() * 16 | 0) & 3 | 8).toString(16));
+}
+let _tt;
+const LANG_KEY = "rep_lang";
+let appLang = (() => {
+  try {
+    return localStorage.getItem(LANG_KEY) === "it" ? "it" : "en";
+  } catch {
+    return "en";
+  }
+})();
+const I18N_IT = (
+  /*I18N-DICT-START*/
+  {
+    "Requests: publish first": "Richieste: prima pubblica",
+    "Publish the audience page first (Gigs tab)": "Prima pubblica la pagina del pubblico (scheda Serate)",
+    "\u{1F9F9} Remove copies ({})": "\u{1F9F9} Togli i doppioni ({})",
+    "Delete exact copies made by loading the same snapshot more than once": "Elimina le copie identiche create caricando pi\xF9 volte la stessa istantanea",
+    "No copies found": "Nessun doppione trovato",
+    "{} copies deleted": "{} doppioni eliminati",
+    "{} copy deleted": "{} doppione eliminato",
+    "Stamped into the totals: {}": "Aggiunti ai totali: {}",
+    "Totals already stamped": "Totali gi\xE0 aggiornati",
+    "Who and when": "Chi e quando",
+    "Now:": "Adesso:",
+    "Earlier (no names or times saved):": "Prima (nomi e orari non salvati):",
+    "Nothing found": "Niente",
+    "Restored from backup": "Ripristinati da backup",
+    "loaded from a snapshot": "caricato da uno snapshot",
+    "a phone (time not known)": "un telefono (ora non nota)",
+    "a phone last on the page {}": "un telefono, ultima visita {}",
+    "Correction: \u2212{}": "Correzione: \u2212{}",
+    "\u21BA Totals from backup": "\u21BA Totali da backup",
+    "Only a lead can do this": "Solo un leader pu\xF2 farlo",
+    "That backup has no totals in it": "Quel backup non contiene i totali",
+    "The totals are already as in that backup": "I totali sono gi\xE0 come in quel backup",
+    "Totals not stamped:": "Totali non aggiornati:",
+    "\u{1F58D} Highlight": "\u{1F58D} Evidenzia",
+    "Highlight lyrics (yours only, saved in your own file)": "Evidenzia il testo (solo per te, salvato nel tuo file)",
+    "\u{1F58D} Highlights": "\u{1F58D} Evidenziazioni",
+    "\u2190 Cancel": "\u2190 Annulla",
+    "Tap a word, then another to select the words between, then Highlight. Tap a highlight to select it, then Remove. Only you see them.": "Seleziona delle parole, poi Evidenzia. Tocca un'evidenziazione, poi Togli. Le vedi solo tu.",
+    "Clear all": "Togli tutte",
+    "Remove every highlight from this song": "Togli tutte le evidenziazioni da questa canzone",
+    "\u2713 Apply": "\u2713 Applica",
+    "No lyrics to highlight in this song": "Nessun testo da evidenziare in questa canzone",
+    "Remove all highlights from this song? (Nothing is saved until \u2713 Apply.)": "Togliere tutte le evidenziazioni da questa canzone? (Non si salva niente fino a \u2713 Applica.)",
+    "Discard your highlight changes?": "Annullare le modifiche alle evidenziazioni?",
+    "\u{1F58D} Highlights saved (yours only; \u2B06 Push to keep them)": "\u{1F58D} Evidenziazioni salvate (solo tue; \u2B06 Push per tenerle)",
+    "\u{1F58D} Highlights removed": "\u{1F58D} Evidenziazioni tolte",
+    "\u270E Edit profiles\u2026": "\u270E Modifica profili\u2026",
+    "Songs": "Canzoni",
+    "Setlists": "Scalette",
+    "Requests": "Richieste",
+    "Gigs": "Serate",
+    "Proposals": "Proposte",
+    "Half-step down tuning": "Accordatura mezzo tono sotto",
+    "\xBD step \u2193": "\xBD tono \u2193",
+    "Standard tuning": "Accordatura standard",
+    "Std tuning": "Std",
+    "Keyboard Mode": "Modalit\xE0 tastiera",
+    "Keys": "Tastiera",
+    "Guitar Mode": "Modalit\xE0 chitarra",
+    "Guitar": "Chitarra",
+    "Pedal Auto-scroll": "Auto-scroll pedale",
+    "Pedal auto": "Pedale auto",
+    "Pedal scrolls": "Il pedale scorre",
+    "Pedal scroll": "Pedale scorre",
+    "\u{1F464} Account": "\u{1F464} Account",
+    "\u2753 Help": "\u2753 Aiuto",
+    "Export": "Esporta",
+    "Import": "Importa",
+    "Pedal tap = speed": "Tocco pedale = velocit\xE0",
+    "Pedal tap = play/pause": "Tocco pedale = play/pausa",
+    "Grey = not ready": "Grigio = non pronta",
+    "Rows all the same": "Righe tutte uguali",
+    "\u21BB Update": "\u21BB Aggiorna",
+    "Update": "Aggiorna",
+    "Later": "Pi\xF9 tardi",
+    "+ Add Song": "+ Aggiungi canzone",
+    "\u{1F4DA} Other songs": "\u{1F4DA} Altre canzoni",
+    "\u2399 Print": "\u2399 Stampa",
+    "Any chords": "Accordi: tutte",
+    "\u{1F3B8} Has chords": "\u{1F3B8} Con accordi",
+    "No chords": "Senza accordi",
+    "Any song": "Tutte le canzoni",
+    "\u2713 Ready": "\u2713 Pronta",
+    "Not ready": "Non pronta",
+    "Band + mine": "Band + mie",
+    "Band only": "Solo band",
+    "\u{1F464} Mine only": "\u{1F464} Solo mie",
+    "Harp \u{1F3A4}": "Armonica \u{1F3A4}",
+    "Clear totals": "Azzera totali",
+    "Title": "Titolo",
+    "Artist \xB7 Tags": "Artista \xB7 Tag",
+    "No songs yet": "Ancora nessuna canzone",
+    "+ New Setlist": "+ Nuova scaletta",
+    "Generic": "Generiche",
+    "None yet": "Ancora nessuna",
+    "Showcase": "Showcase",
+    "Rehearsal": "Prove",
+    "Select or create a setlist": "Scegli o crea una scaletta",
+    "Choose a setlist\u2026": "Scegli una scaletta\u2026",
+    "No setlist": "Nessuna scaletta",
+    "Audience requests": "Richieste del pubblico",
+    "Show one setlist to your audience on their phones, as tag bubbles (they scan a QR code \u2014 no app or account needed), and get their song requests here, live. It needs a free Firebase project: a one-time setup of about 15 minutes, explained step by step in the": "Mostra una scaletta al pubblico sui loro telefoni, come bolle di tag (inquadrano un QR code \u2014 niente app n\xE9 account), e ricevi qui le loro richieste, in diretta. Serve un progetto Firebase gratuito: una configurazione di circa 15 minuti, spiegata passo passo nella",
+    "setup guide": "guida di configurazione",
+    ". Then paste the two values it gives you here.": ". Poi incolla qui i due valori che ti d\xE0.",
+    "Web API key": "Chiave Web API",
+    "Database URL": "URL del database",
+    "Save": "Salva",
+    "Set up and sign in on the": "Configura e accedi nella scheda",
+    "tab to take audience requests": "per ricevere le richieste del pubblico",
+    "Move to me": "Sposta a me",
+    "Copy to me": "Copia a me",
+    "Cancel": "Annulla",
+    "\u29C9 Copy to me": "\u29C9 Copia a me",
+    "\u279C Move to me": "\u279C Sposta a me",
+    "Songs in the catalogue that this band doesn't have: other bands' songs and songs no band plays. Adding one reuses it, with its chords \u2014 no typing it again.": "Canzoni del catalogo che questa band non ha: canzoni di altre band e canzoni che nessuna band suona. Aggiungerne una la riusa, con i suoi accordi \u2014 senza riscriverla.",
+    "Close": "Chiudi",
+    "Using the app": "Usare l'app",
+    "Setup (leads)": "Configurazione (leader)",
+    "Getting started (once per device)": "Per iniziare (una volta per dispositivo)",
+    "GitHub token": "Token GitHub",
+    ": on github.com \u2192 Settings \u2192 Developer settings \u2192 Fine-grained tokens \u2192 Generate. Resource owner": ": su github.com \u2192 Settings \u2192 Developer settings \u2192 Fine-grained tokens \u2192 Generate. Resource owner",
+    ", repositories": ", repository",
+    ", permission": ", permesso",
+    ". Paste it under": ". Incollalo in",
+    "Live sign-in": "Accesso Live",
+    ": Live tab \u2192 sign in with the email and password your lead gave you.": ": scheda Live \u2192 accedi con l'email e la password che ti ha dato il leader.",
+    "Pick your band in the dropdown next to the title.": "Scegli la tua band nel menu accanto al titolo.",
+    "\u22EF \u2192 \u{1F464} Account": "\u22EF \u2192 \u{1F464} Account",
+    "shows who you are and your role.": "mostra chi sei e il tuo ruolo.",
+    "Every day": "Ogni giorno",
+    "gets the band's latest songs and setlists.": "scarica le ultime canzoni e scalette della band.",
+    "saves your own things: capos, speeds, settings, \u{1F464} songs and setlists.": "salva le tue cose: capo, velocit\xE0, impostazioni, canzoni \u{1F464} e scalette.",
+    "Your capo, tuning and speed are yours": "Capo, accordatura e velocit\xE0 sono tuoi",
+    ": changing them never changes the band.": ": cambiarli non cambia mai la band.",
+    "\u{1F464} My songs": "\u{1F464} Le mie canzoni",
+    ": tick": ": seleziona",
+    "Only for me": "Solo per me",
+    "when adding a song, tap": "quando aggiungi una canzone, tocca",
+    "on a band song's row to": "sulla riga di una canzone della band per",
+    "it to you (the same song, out of the band) or": "a te (la stessa canzone, fuori dalla band) o",
+    "it (a separate song), or add one from": "(una canzone separata), oppure aggiungine una da",
+    "Changing the band's songs or setlists": "Cambiare canzoni o scalette della band",
+    ": just edit them and \u2B06 Push \u2014 as a mate your changes go to the leads as a": ": modificale e fai \u2B06 Push \u2014 da membro le tue modifiche vanno ai leader come",
+    "\u{1F4E4} Propose": "\u{1F4E4} Proponi",
+    "on a \u{1F464} song sends it too. The": "su una canzone \u{1F464} la invia anche. La",
+    "\u{1F4E1} Follow": "\u{1F4E1} Segui",
+    ": the header's \u{1F4E1} \u2192 Follow, and songs open on your device when the lead opens them (your band's lead, and the admin while \u22EF \u2192 Global lead is on). An app with no token and no songs is a guest: it can only Follow.": ": il \u{1F4E1} nell'intestazione \u2192 Segui, e le canzoni si aprono sul tuo dispositivo quando il leader le apre (il leader della tua band, e l'admin quando \u22EF \u2192 Leader globale \xE8 attivo). Un'app senza token e senza canzoni \xE8 un ospite: pu\xF2 solo seguire.",
+    "Filters:": "Filtri:",
+    "Band + mine / Band only / \u{1F464} Mine only": "Band + mie / Solo band / \u{1F464} Solo mie",
+    "in the Songs toolbar.": "nella barra delle Canzoni.",
+    "GitHub (the songs and setlists)": "GitHub (canzoni e scalette)",
+    "Organization": "Organizzazione",
+    "(free plan). Repos:": "(piano gratuito). Repository:",
+    "(catalogue and band files) and": "(catalogo e file delle band) e",
+    "(everyone's own data and proposals, a branch per person).": "(i dati e le proposte di ognuno, un branch a persona).",
+    "Teams:": "Team:",
+    "write both repos,": "scrivono in entrambi i repository,",
+    "write only": "scrivono solo in",
+    ". So GitHub itself stops mates from changing the band files.": ". Cos\xEC GitHub stesso impedisce ai membri di cambiare i file della band.",
+    "Adding someone": "Aggiungere qualcuno",
+    "Everyone uses": "Ognuno usa",
+    "their own": "il proprio",
+    "GitHub account: their data goes on their own branch and their proposals carry their name.": "account GitHub: i suoi dati vanno sul suo branch e le sue proposte portano il suo nome.",
+    "Firebase (Live, Requests, Follow lead)": "Firebase (Live, Richieste, Segui il leader)",
+    "Firebase console \u2192 Authentication \u2192": "Console Firebase \u2192 Authentication \u2192",
+    "Add user": "Add user",
+    "(email + password) for each person, then they sign in once in the Live tab.": "(email + password) per ogni persona, poi accedono una volta nella scheda Live.",
+    "The database rules (in": "Le regole del database (in",
+    "The band (Admin tab, admins only)": "La band (scheda Admin, solo admin)",
+    "+ New band": "+ Nuova band",
+    ", rename, and per band": ", rinomina, e per ogni band",
+    "+ Add": "+ Aggiungi",
+    "a person as": "una persona come",
+    "Lead": "Leader",
+    "Mate": "Membro",
+    ": it updates GitHub and Firebase at once, no push.": ": aggiorna GitHub e Firebase insieme, senza push.",
+    "The lower role wins: a lead signed in to Live as a mate acts as a mate.": "Vince il ruolo pi\xF9 basso: un leader entrato in Live come membro agisce da membro.",
+    "Reviewing proposals": "Rivedere le proposte",
+    "\u{1F4E5} Proposals (N)": "\u{1F4E5} Proposte (N)",
+    "combine both": "combina entrambe",
+    "). Accept the ticked ones or reject, with a reply.": "). Accetta quelle selezionate o rifiuta, con una risposta.",
+    "\u29C9 Copy / move setlist": "\u29C9 Copia / sposta scaletta",
+    "Move": "Sposta",
+    "Copy": "Copia",
+    "\u{1F4E5} Proposals": "\u{1F4E5} Proposte",
+    "\u{1F648} Hidden songs": "\u{1F648} Canzoni nascoste",
+    "Songs this band hid with \u2715. They're still in the catalogue and other bands.": "Canzoni che questa band ha nascosto con \u2715. Sono ancora nel catalogo e nelle altre band.",
+    "\u{1F46B} Friends link": "\u{1F46B} Link amici",
+    "Loading QR code\u2026": "Caricamento QR code\u2026",
+    "Audience QR": "QR pubblico",
+    "Link (QR, print and Copy link)": "Link (QR, stampa e Copia link)",
+    "\u21BA Default": "\u21BA Predefinito",
+    "Cards per A4 sheet": "Biglietti per foglio A4",
+    "Copy link": "Copia link",
+    "\u{1F5A8} Print": "\u{1F5A8} Stampa",
+    "Add Song": "Aggiungi canzone",
+    "Title *": "Titolo *",
+    "Tags (comma separated)": "Tag (separati da virgole)",
+    "Original key": "Tonalit\xE0 originale",
+    "Band key": "Tonalit\xE0 band",
+    "Harp": "Armonica",
+    "No harp": "Senza armonica",
+    "\u{1F3A4} Lyrics only": "\u{1F3A4} Solo testo",
+    "\u{1F3B8} Chords": "\u{1F3B8} Accordi",
+    "\u{1F464} Mine": "\u{1F464} Mia",
+    "Chord Sheet (CRD)": "Spartito (CRD)",
+    "\u{1F4CB} Paste": "\u{1F4CB} Incolla",
+    "\u2922 Full editor": "\u2922 Editor completo",
+    "New Setlist": "Nuova scaletta",
+    "Name *": "Nome *",
+    "Live (gig, rehearsal or soundcheck \u2014 has a date)": "Live (concerto, prova o soundcheck \u2014 ha una data)",
+    "Generic (no date)": "Generica (senza data)",
+    "\u{1F464} My setlist": "\u{1F464} Mia scaletta",
+    "Band setlist": "Scaletta della band",
+    "Type": "Tipo",
+    "Gig": "Concerto",
+    "Date": "Data",
+    "Image": "Immagine",
+    "\u29C9 Copy / move\u2026": "\u29C9 Copia / sposta\u2026",
+    "Start a live": "Inizia un live",
+    "Every song you open in the chord reader is noted down, in order, shown in Now playing and marked played when you close it, until you tap Stop \u2014 then it's saved as a live setlist and pushed. It keeps recording even if you close the app. While no live is running, opening a song changes nothing.": "Ogni canzone che apri nel lettore accordi viene annotata, in ordine, mostrata in Ora suoniamo e segnata come suonata quando la chiudi, finch\xE9 non tocchi Stop \u2014 poi viene salvata come scaletta live e inviata. Continua a registrare anche se chiudi l'app. Senza un live in corso, aprire una canzone non cambia nulla.",
+    "Past live snapshots": "Istantanee dei live passati",
+    "Edit Profiles": "Modifica profili",
+    "Add a profile": "Aggiungi un profilo",
+    "Starts empty on this device \u2014 switch to it, add songs, then \u2B06 Push to publish its own repertoire file to the repo.": "Parte vuoto su questo dispositivo \u2014 passa a quello, aggiungi canzoni, poi \u2B06 Push per pubblicare il suo file nel repository.",
+    "Add Songs": "Aggiungi canzoni",
+    "Hiding songs already in this setlist": "Nascondo le canzoni gi\xE0 in scaletta",
+    "Showing songs already in this setlist": "Mostro le canzoni gi\xE0 in scaletta",
+    "Only \u2713 Ready songs": "Solo canzoni \u2713 Pronte",
+    "Ready and not ready": "Pronte e non pronte",
+    "+ Add all songs": "+ Aggiungi tutte",
+    "+ Add artist": "+ Aggiungi artista",
+    "Add Selected": "Aggiungi selezionate",
+    "Set Alternate": "Imposta alternativa",
+    "Set": "Imposta",
+    "Add Section": "Aggiungi sezione",
+    "Push to GitHub": "Push su GitHub",
+    "Data:": "Dati:",
+    "(private).": "(privato).",
+    "A fine-grained token for that repo with": "Un token fine-grained per quel repository con",
+    "(or a classic token with": "(o un token classico con",
+    "Stored only in this browser.": "Salvato solo in questo browser.",
+    "Clear settings": "Cancella impostazioni",
+    "Save & Push": "Salva e Push",
+    "\u2190 Back": "\u2190 Indietro",
+    "\u2304 More": "\u2304 Altro",
+    "Playing key": "Tonalit\xE0 suonata",
+    "\u{1F4BE} Save": "\u{1F4BE} Salva",
+    "Scroll": "Scorri",
+    "\u2190 Done": "\u2190 Fatto",
+    "Chord Sheet Editor": "Editor spartito",
+    "Chords inline like [G], or on their own line above the lyrics \xB7 [Verse]/[Chorus] for section labels": "Accordi in linea come [G], o su una riga sopra il testo \xB7 [Verse]/[Chorus] per le sezioni",
+    "\u{1F50D} Review": "\u{1F50D} Controlla",
+    "\u{1F441} Preview": "\u{1F441} Anteprima",
+    "\u{1F50D} Review chord sheet": "\u{1F50D} Controlla spartito",
+    "Fix all": "Correggi tutto",
+    "Import from Ultimate Guitar": "Importa da Ultimate Guitar",
+    "Paste UG Link": "Incolla link UG",
+    "\u{1F464} Only for me": "\u{1F464} Solo per me",
+    "For the band": "Per la band",
+    "Chord Sheet (optional)": "Spartito (facoltativo)",
+    "\u{1F4CB} Paste chords": "\u{1F4CB} Incolla accordi",
+    "New past gig": "Nuova serata passata",
+    "Setlist": "Scaletta",
+    "(its songs, name and image)": "(canzoni, nome e immagine)",
+    "Name": "Nome",
+    "(shown on the audience page)": "(mostrato nella pagina del pubblico)",
+    "Songs hidden": "Canzoni nascoste",
+    "Songs shown": "Canzoni visibili",
+    "Use the setlist's image": "Usa l'immagine della scaletta",
+    "Keep the current image": "Tieni l'immagine attuale",
+    "Add likes, requests and comments": "Aggiungi like, richieste e commenti",
+    "Add from \u{1F4F8}": "Aggiungi da \u{1F4F8}",
+    "Not from \u{1F4F8}": "Non da \u{1F4F8}",
+    "Add:": "Aggiungi:",
+    "Don't add:": "Non aggiungere:",
+    "Added on top of what the gig already has. Likes and comments people left on it are always kept.": "Aggiunti a quello che la serata ha gi\xE0. I like e i commenti lasciati dalle persone restano sempre.",
+    "\u2B06 Upload": "\u2B06 Carica",
+    "PDF ready": "PDF pronto",
+    "\u2014 Print is in the share sheet.": "\u2014 Stampa \xE8 nel menu Condividi.",
+    "Share / Print PDF": "Condividi / Stampa PDF",
+    "Print options": "Opzioni di stampa",
+    "Include": "Includi",
+    "No": "Senza",
+    "Include Harp": "Includi armonica",
+    "No Harp": "Senza armonica",
+    "Print": "Stampa",
+    "Set your GitHub token first (\u2B06 Push settings): the data is in a private repo": "Imposta prima il tuo token GitHub (impostazioni \u2B06 Push): i dati sono in un repository privato",
+    "Switch profile": "Cambia profilo",
+    "Gig, audience page, now playing, likes": "Serata, pagina del pubblico, ora suoniamo, like",
+    "Audience song requests": "Richieste di canzoni del pubblico",
+    "Past gigs on the audience page: upload, likes, comments": "Serate passate nella pagina del pubblico: caricamento, like, commenti",
+    "Proposals, bands, leads and members, deleting songs for good (admins only)": "Proposte, band, leader e membri, eliminare canzoni per sempre (solo admin)",
+    "Open proposals": "Proposte aperte",
+    "Your proposals to the band's leads and their answers": "Le tue proposte ai leader della band e le loro risposte",
+    "Answered proposals": "Proposte con risposta",
+    "Increases (or restores) every song's Capo by 1 fret \u2014 e.g. for an instrument tuned down a half step": "Aumenta (o ripristina) il capo di ogni canzone di 1 tasto \u2014 es. per uno strumento accordato mezzo tono sotto",
+    "Shows Capo as Transpose instead, for keyboard players \u2014 wraps fret counts over 6 down an octave (capo 7 \u2192 Transpose -5). Display only, doesn't change any saved data": "Mostra il Capo come Trasporto, per i tastieristi \u2014 oltre il 6\xB0 tasto scende di un'ottava (capo 7 \u2192 Trasporto -5). Solo visualizzazione, non cambia i dati salvati",
+    "Follow lead: tap to switch on or off": "Segui il leader: tocca per attivare o disattivare",
+    "New song from Ultimate Guitar: copy the song's link in the UG app (Share \u2192 Copy link), then tap this": "Nuova canzone da Ultimate Guitar: copia il link della canzone nell'app UG (Condividi \u2192 Copia link), poi tocca qui",
+    "Your GitHub and Firebase sign-ins, your bands and roles": "I tuoi accessi GitHub e Firebase, le tue band e i ruoli",
+    "Setting up GitHub and Firebase (leads) and using the app (everyone)": "Configurare GitHub e Firebase (leader) e usare l'app (tutti)",
+    "Pedal Auto-scroll: swaps the pedal's tap and double press. Off (default): tap = play/pause, double press = speed (Down faster, Up slower). On: tap = speed, double press = play/pause. A hold always scrolls": "Auto-scroll pedale: scambia tocco e doppio tocco. Spento (predefinito): tocco = play/pausa, doppio tocco = velocit\xE0 (Gi\xF9 pi\xF9 veloce, Su pi\xF9 lento). Acceso: tocco = velocit\xE0, doppio tocco = play/pausa. Tenere premuto scorre sempre",
+    "Songs table colours. On (default): not ready rows dark grey. Off: every row the same background": "Colori della tabella Canzoni. Acceso (predefinito): righe non pronte grigio scuro. Spento: tutte le righe con lo stesso sfondo",
+    "More options": "Altre opzioni",
+    "Update the app: looks for a newer build now and, if there is one, reloads only the app (songs, setlists and unpushed changes stay). It also checks by itself at every open": "Aggiorna l'app: cerca ora una versione pi\xF9 nuova e, se c'\xE8, ricarica solo l'app (canzoni, scalette e modifiche non inviate restano). Controlla anche da sola a ogni apertura",
+    "Pull this profile's data file (repertoire_<profile>.json) from GitHub": "Scarica i dati della band da GitHub",
+    "Push this profile's data file (repertoire_<profile>.json) to GitHub": "Invia i dati della band su GitHub",
+    "Songs other bands play, no band plays, or someone keeps as \u{1F464}: add one here or to \u{1F464} My songs": "Canzoni che suonano altre band, che nessuna band suona, o che qualcuno tiene come \u{1F464}: aggiungine una qui o a \u{1F464} Le mie canzoni",
+    "Print song list": "Stampa elenco canzoni",
+    "Filter by chord sheet": "Filtra per spartito",
+    "Filter by repertoire status": "Filtra per stato di repertorio",
+    "Band songs or \u{1F464} My songs (only you see those)": "Canzoni della band o \u{1F464} Le mie canzoni (solo tu le vedi)",
+    "Show or hide the Harp and Lyrics only checkboxes on each song": "Mostra o nascondi i box Armonica e Solo testo su ogni canzone",
+    "Show or hide every song's audience likes and requests, added up over all past gigs and tonight": "Mostra o nascondi i like e le richieste del pubblico di ogni canzone, sommati su tutte le serate passate e stasera",
+    "Song proposals from bandmates (leads review them here)": "Proposte di canzoni dei compagni (i leader le rivedono qui)",
+    "Songs this band hid with \u2715 \u2014 bring them back": "Canzoni che questa band ha nascosto con \u2715 \u2014 riportale indietro",
+    "Set every song's \u2764 and \u{1F64B} totals, and the all-time visits, back to zero": "Riporta a zero i totali \u2764 e \u{1F64B} di ogni canzone e le visite di sempre",
+    "Search\u2026": "Cerca\u2026",
+    "Sort by artist (a song's first tag)": "Ordina per artista (il primo tag della canzone)",
+    "Setlist for the live and the audience page": "Scaletta per il live e la pagina del pubblico",
+    "Search title or artist": "Cerca titolo o artista",
+    "Song title": "Titolo della canzone",
+    "The key the song was originally recorded in. The chord sheet is saved in this key": "La tonalit\xE0 in cui la canzone \xE8 stata registrata in origine. Lo spartito \xE8 salvato in questa tonalit\xE0",
+    "The band key: the key this band plays the song in (the sounding key). The capo and the half-step tuning give the shapes you play": "La tonalit\xE0 della band: quella in cui questa band suona la canzone (la tonalit\xE0 reale). Il capo e l'accordatura a mezzo tono danno le forme che suoni",
+    "Harp: its key is the band key, or the relative major for a minor key": "Armonica: la sua tonalit\xE0 \xE8 quella della band, o la relativa maggiore per una tonalit\xE0 minore",
+    "The chord reader hides the chords (the sheet itself is kept)": "Il lettore accordi nasconde gli accordi (lo spartito resta)",
+    "Paste chords copied from the UG app (or anywhere)": "Incolla accordi copiati dall'app UG (o da dove vuoi)",
+    "Open full-page editor": "Apri l'editor a pagina intera",
+    "Paste or type a chord/lyric sheet \u2014 if filled in, the song opens this in-app instead of Ultimate Guitar": "Incolla o scrivi uno spartito accordi/testo \u2014 se compilato, la canzone lo apre nell'app invece di Ultimate Guitar",
+    "Setlist name (live: leave empty to use the place)": "Nome della scaletta (live: lascia vuoto per usare il luogo)",
+    "Copy or move this setlist: this band, My setlists or another band of yours (unsaved changes here aren't copied)": "Copia o sposta questa scaletta: questa band, Le mie scalette o un'altra tua band (le modifiche non salvate qui non vengono copiate)",
+    "Stop the live, save it as a setlist and push": "Ferma il live, salvalo come scaletta e fai push",
+    "e.g. Duo Name": "es. Nome del duo",
+    "Artist": "Artista",
+    "e.g. Set 1, Encore\u2026": "es. Set 1, Bis\u2026",
+    "Back to setlist / songs": "Torna a scaletta / canzoni",
+    "Show / hide the keys and the toolbar": "Mostra / nascondi tonalit\xE0 e barra strumenti",
+    "Edit song": "Modifica canzone",
+    "Down a semitone": "Gi\xF9 di un semitono",
+    "Up a semitone": "Su di un semitono",
+    "Reset to this song's saved capo": "Ripristina il capo salvato della canzone",
+    "Save the root key, playing key and capo": "Salva tonalit\xE0, tonalit\xE0 suonata e capo",
+    "Start / stop auto-scroll (Space)": "Avvia / ferma auto-scroll (Spazio)",
+    "Slower": "Pi\xF9 lento",
+    "Auto-scroll speed (steps of 5) \u2014 15 is about 3\xBD minutes for a full sheet": "Velocit\xE0 auto-scroll (passi di 5) \u2014 15 \xE8 circa 3 minuti e mezzo per uno spartito intero",
+    "Faster": "Pi\xF9 veloce",
+    "Less scroll per key press": "Meno scorrimento per tasto",
+    "More scroll per key press": "Pi\xF9 scorrimento per tasto",
+    "Smaller text": "Testo pi\xF9 piccolo",
+    "Larger text": "Testo pi\xF9 grande",
+    "Show / hide the toolbar": "Mostra / nascondi la barra strumenti",
+    "Check the sheet: labels, UG header lines, spelling, spacing, tab blocks, wide lines, key, scroll speed": "Controlla lo spartito: etichette, intestazioni UG, grafia, spazi, blocchi tab, righe larghe, tonalit\xE0, velocit\xE0",
+    "Preview how this will look in the reader": "Anteprima di come apparir\xE0 nel lettore",
+    "Paste or type a chord/lyric sheet\u2026": "Incolla o scrivi uno spartito accordi/testo\u2026",
+    "Copy the chords in the UG app, then tap this": "Copia gli accordi nell'app UG, poi tocca qui",
+    "Paste the chords/lyrics copied from UG \u2014 saved as this song's chord sheet": "Incolla accordi/testo copiati da UG \u2014 salvati come spartito della canzone",
+    "Defaults to the setlist's name": "Predefinito: il nome della scaletta",
+    "Only name, date and image \u2014 people can still comment": "Solo nome, data e immagine \u2014 le persone possono comunque commentare",
+    "This device's saved data couldn't be read (a copy was kept) \u2014 \u2B07 Pull loads the band's data": "I dati salvati su questo dispositivo non si leggono (ne \xE8 stata tenuta una copia) \u2014 \u2B07 Pull carica i dati della band",
+    "Name is required": "Il nome \xE8 obbligatorio",
+    'Added "{}" \u2014 switch to it from the dropdown to start adding songs': 'Aggiunto "{}" \u2014 sceglilo dal menu per iniziare ad aggiungere canzoni',
+    "Can't delete the last profile": "Non puoi eliminare l'ultimo profilo",
+    'Delete profile "{}"? This removes it from the picker and clears its locally-saved data on this device \u2014 anything already pushed to GitHub (repertoire_{}.json) is untouched.': 'Eliminare il profilo "{}"? Lo toglie dal menu e cancella i suoi dati salvati su questo dispositivo \u2014 quello gi\xE0 inviato su GitHub (repertoire_{}.json) resta.',
+    'Deleted "{}"': 'Eliminato "{}"',
+    "Invalid JSON": "JSON non valido",
+    "Error reading file": "Errore nella lettura del file",
+    "Sign in to Firebase in the Live tab to see the likes": "Accedi a Firebase nella scheda Live per vedere i like",
+    "Sign in to Firebase in the Live tab first, so the totals are complete": "Accedi prima a Firebase nella scheda Live, cos\xEC i totali sono completi",
+    "Clear every song's \u2764 Likes and \u{1F64B} Requests totals in the Songs tab, and the all-time audience page visits, back to zero? Past gigs, tonight's likes, requests and visits are not touched \u2014 only these totals start again from now.": "Riportare a zero i totali \u2764 Like e \u{1F64B} Richieste di ogni canzone nella scheda Canzoni, e le visite di sempre alla pagina del pubblico? Serate passate, like, richieste e visite di stasera non cambiano \u2014 solo questi totali ripartono da adesso.",
+    "Couldn't read the totals:": "Impossibile leggere i totali:",
+    "Clear failed:": "Azzeramento fallito:",
+    "Totals cleared": "Totali azzerati",
+    "Title is required": "Il titolo \xE8 obbligatorio",
+    "Song updated": "Canzone aggiornata",
+    '"{}" is back{}': '"{}" \xE8 tornata{}',
+    "Song added": "Canzone aggiunta",
+    'Remove "{}" from My songs? The song itself stays in the catalogue (\u{1F4DA} Other songs).': 'Togliere "{}" da Le mie canzoni? La canzone resta nel catalogo (\u{1F4DA} Altre canzoni).',
+    "Removed from My songs": "Tolta da Le mie canzoni",
+    'Delete "{}" from My songs? Only you have it, so it\'s gone for good after your next \u2B06 Push.': 'Eliminare "{}" da Le mie canzoni? Ce l\'hai solo tu, quindi sparisce per sempre dopo il tuo prossimo \u2B06 Push.',
+    "Song deleted": "Canzone eliminata",
+    'Hide "{}" from this band? It stays in the catalogue (and in other bands), setlists that use it show it greyed, and you can bring it back from \u{1F648} Hidden songs.': 'Nascondere "{}" in questa band? Resta nel catalogo (e nelle altre band), le scalette che la usano la mostrano in grigio, e puoi riportarla da \u{1F648} Canzoni nascoste.',
+    "Song hidden \u2014 \u{1F648} Hidden songs brings it back": "Canzone nascosta \u2014 \u{1F648} Canzoni nascoste la riporta",
+    '"{}" is back': '"{}" \xE8 tornata',
+    'Put "{}" {}in the band? Everyone in the band sees it after your next \u2B06 Push.': 'Mettere "{}" {}nella band? Tutti nella band la vedono dopo il tuo prossimo \u2B06 Push.',
+    "In the band now \u2014 \u2B06 Push to share it": "Ora \xE8 nella band \u2014 \u2B06 Push per condividerla",
+    "The band's song has your version now \u2014 \u2B06 Push to share it": "La canzone della band ora ha la tua versione \u2014 \u2B06 Push per condividerla",
+    'Add "{}" to the band? Everyone in the band sees it after your next \u2B06 Push.': 'Aggiungere "{}" alla band? Tutti nella band la vedono dopo il tuo prossimo \u2B06 Push.',
+    "To propose changes, \u2B07 Pull once first (edits not pushed yet are replaced)": "Per proporre modifiche, fai prima un \u2B07 Pull (le modifiche non ancora inviate vengono sostituite)",
+    "Couldn't read the version this copy came from \u2014 \u2B07 Pull, then push again": "Impossibile leggere la versione da cui viene questa copia \u2014 \u2B07 Pull, poi invia di nuovo",
+    "Couldn't read proposals:": "Impossibile leggere le proposte:",
+    "Clear this proposal from your list? It can't be brought back here.": "Togliere questa proposta dalla tua lista? Non si pu\xF2 riportare qui.",
+    "Proposal cleared": "Proposta tolta",
+    "Couldn't clear it:": "Impossibile toglierla:",
+    "Tick at least one song, or Reject all": "Seleziona almeno una canzone, o Rifiuta tutto",
+    "Reject {}'s proposal?": "Rifiutare la proposta di {}?",
+    "Couldn't decide:": "Impossibile decidere:",
+    "It's already there": "\xC8 gi\xE0 l\xEC",
+    "Move \u201C{}\u201D? It's removed from {}{}.": "Spostare \u201C{}\u201D? Viene tolta da {}{}.",
+    "Couldn't copy:": "Impossibile copiare:",
+    "Couldn't read your bands:": "Impossibile leggere le tue band:",
+    "Signed in to Firebase": "Accesso a Firebase fatto",
+    "Tidy {} chord sheet{} in songs.json? Every band that plays them sees the change (labels, UG header lines, spelling, spacing). Flagged lines aren't touched.\n\nOther devices should \u2B07 Pull before their next \u2B06 Push.": "Sistemare {1} spartiti in songs.json? Ogni band che li suona vede la modifica (etichette, intestazioni UG, grafia, spazi). Le righe segnalate non vengono toccate.\n\nGli altri dispositivi dovrebbero fare \u2B07 Pull prima del loro prossimo \u2B06 Push.",
+    "{} sheet{} tidied in songs.json": "{1} spartiti sistemati in songs.json",
+    "Set the guessed scroll speed on {} song{} of {}? Only your own copy, only songs with no speed of their own. They go out with your next \u2B06 Push.": "Impostare la velocit\xE0 stimata su {1} canzoni di {3}? Solo la tua copia, solo canzoni senza una velocit\xE0 propria. Partono con il tuo prossimo \u2B06 Push.",
+    "Scroll speed set on {} song{}": "Velocit\xE0 impostata su {1} canzoni",
+    "New band name:": "Nome della nuova band:",
+    'Band "{}" created ({})': 'Band "{}" creata ({})',
+    'New name for "{}":': 'Nuovo nome per "{}":',
+    "Band renamed": "Band rinominata",
+    "{}: the band file is done, Firebase failed ({})": "{}: il file della band \xE8 fatto, Firebase non \xE8 riuscito ({})",
+    "Already in this band": "Gi\xE0 in questa band",
+    "Pick a person or type a GitHub login": "Scegli una persona o scrivi un login GitHub",
+    "{} is already in this band": "{} \xE8 gi\xE0 in questa band",
+    "A band needs at least one lead": "Una band ha bisogno di almeno un leader",
+    "Remove {} from {}? Their own file in the repo stays (their capo and settings).": "Togliere {} da {}? Il suo file nel repository resta (capo e impostazioni).",
+    'Delete "{}" for good? It goes from the catalogue, every band and every setlist, and can\'t be brought back from the app.{}': 'Eliminare "{}" per sempre? Sparisce dal catalogo, da ogni band e da ogni scaletta, e non si pu\xF2 riportare dall\'app.{}',
+    '"{}" deleted for good': '"{}" eliminata per sempre',
+    "Enter a valid root key": "Inserisci una tonalit\xE0 valida",
+    "Enter a valid playing key": "Inserisci una tonalit\xE0 suonata valida",
+    "Left the section": "Uscita dalla sezione",
+    "Move to position (1\u2013{}, now #{}):": "Sposta alla posizione (1\u2013{}, ora #{}):",
+    "Enter a number from 1 to {}": "Inserisci un numero da 1 a {}",
+    "Moved to #{}": "Spostata al #{}",
+    "Remove {}?": "Togliere {}?",
+    "Remove the alternate song from this slot?": "Togliere la canzone alternativa da questo posto?",
+    "Pick a song": "Scegli una canzone",
+    "Alternate set": "Alternativa impostata",
+    "Image failed:": "Immagine non riuscita:",
+    "Remove this setlist's image? (It goes once you tap Save.)": "Togliere l'immagine di questa scaletta? (Sparisce quando tocchi Salva.)",
+    "Enter a date": "Inserisci una data",
+    "Starting a live is for the band's leads": "Iniziare un live \xE8 per i leader della band",
+    "Live started ({}) \u2014 open songs in the chord reader to note them down": "Live iniziato ({}) \u2014 apri le canzoni nel lettore accordi per annotarle",
+    "Stop the live? No songs were opened, so nothing will be saved.": "Fermare il live? Non \xE8 stata aperta nessuna canzone, quindi non si salva nulla.",
+    "Live stopped \u2014 nothing recorded": "Live fermato \u2014 niente registrato",
+    'Saved "{}"': 'Salvata "{}"',
+    'Switch the audience page to \u{1F319} Fine serata? It says "\xC8 tutto per stasera, grazie!" and lists tonight\'s songs for people to heart and comment on. Requests and Now playing are hidden.': 'Passare la pagina del pubblico a \u{1F319} Fine serata? Dice "\xC8 tutto per stasera, grazie!" ed elenca le canzoni di stasera da cuoricinare e commentare. Richieste e Ora suoniamo sono nascoste.',
+    "Make it a past gig any time from the Past gigs tab": "Puoi farne una serata passata quando vuoi dalla scheda Serate",
+    'Upload "{}" to the audience page as a past gig now?': 'Caricare "{}" nella pagina del pubblico come serata passata ora?',
+    "Setlist duplicated": "Scaletta duplicata",
+    "Delete this setlist?": "Eliminare questa scaletta?",
+    "Setlist deleted": "Scaletta eliminata",
+    'Add {} song{} ({}) to "{}"?': 'Aggiungere {1} canzoni ({3}) a "{4}"?',
+    "{} song{} added": "{1} canzoni aggiunte",
+    "Pick an artist first": "Scegli prima un artista",
+    "Could not make the PDF": "Impossibile creare il PDF",
+    "Preparing PDF\u2026": "Preparo il PDF\u2026",
+    "Could not load the PDF tool \u2014 check the connection": "Impossibile caricare lo strumento PDF \u2014 controlla la connessione",
+    "Clear the saved GitHub settings (token included) on this device?": "Cancellare le impostazioni GitHub salvate (token compreso) su questo dispositivo?",
+    "GitHub settings cleared": "Impostazioni GitHub cancellate",
+    "Paste your GitHub token": "Incolla il tuo token GitHub",
+    "Not saved:": "Non salvato:",
+    "Token saved": "Token salvato",
+    "Push failed:": "Push non riuscito:",
+    "Live and past gigs backed up to GitHub": "Live e serate passate salvati su GitHub",
+    "Firebase backup failed:": "Backup Firebase non riuscito:",
+    "Pull {} from the repo? This device's copy will change:\n\n{}\n\nChanges not pushed yet are lost.": "Fare Pull di {} dal repository? La copia di questo dispositivo cambier\xE0:\n\n{}\n\nLe modifiche non ancora inviate si perdono.",
+    "Pull failed:": "Pull non riuscito:",
+    "Can\u2019t read the clipboard": "Impossibile leggere gli appunti",
+    "No Ultimate Guitar link in the clipboard \u2014 in the UG app: Share \u2192 Copy link": "Nessun link Ultimate Guitar negli appunti \u2014 nell'app UG: Condividi \u2192 Copia link",
+    "This link has no song name \u2014 type the title, then copy the chords and tap \u{1F4CB} Paste chords": "Questo link non ha il nome della canzone \u2014 scrivi il titolo, poi copia gli accordi e tocca \u{1F4CB} Incolla accordi",
+    "Now copy the chords in the UG app and tap \u{1F4CB} Paste chords": "Ora copia gli accordi nell'app UG e tocca \u{1F4CB} Incolla accordi",
+    "Type the song title": "Scrivi il titolo della canzone",
+    "Can\u2019t read the clipboard \u2014 long-press the box and Paste": "Impossibile leggere gli appunti \u2014 tieni premuto nel box e Incolla",
+    "Clipboard is empty": "Gli appunti sono vuoti",
+    "The clipboard still holds the link \u2014 copy the chords in the UG app first": "Negli appunti c'\xE8 ancora il link \u2014 prima copia gli accordi nell'app UG",
+    "UG link pasted \u2014 now copy the chords and Paste again": "Link UG incollato \u2014 ora copia gli accordi e Incolla di nuovo",
+    "That\u2019s a UG link \u2014 copy the chords in the UG app, then Paste": "Questo \xE8 un link UG \u2014 copia gli accordi nell'app UG, poi Incolla",
+    "Replace the current chord sheet with the pasted one?": "Sostituire lo spartito attuale con quello incollato?",
+    "Chords pasted": "Accordi incollati",
+    "Gig place/time updated on the audience page": "Luogo/ora aggiornati nella pagina del pubblico",
+    "Update failed:": "Aggiornamento non riuscito:",
+    "Image too big to keep on this device": "Immagine troppo grande da tenere su questo dispositivo",
+    "Image saved \u2014 it goes on the audience page when you publish": "Immagine salvata \u2014 va nella pagina del pubblico quando pubblichi",
+    "Image updated on the audience page": "Immagine aggiornata nella pagina del pubblico",
+    "Image upload failed:": "Caricamento immagine non riuscito:",
+    "Remove the gig image?": "Togliere l'immagine della serata?",
+    "Image removed from the audience page": "Immagine tolta dalla pagina del pubblico",
+    "Location isn't available on this device": "La posizione non \xE8 disponibile su questo dispositivo",
+    "Venue location set": "Posizione del locale impostata",
+    "Live: signed out of Firebase \u2014 sign in again": "Live: uscito da Firebase \u2014 accedi di nuovo",
+    "\u26A0 Your GitHub and Firebase sign-ins don't match \u2014 see \u22EF \u2192 \u{1F464} Account": "\u26A0 I tuoi accessi GitHub e Firebase non corrispondono \u2014 vedi \u22EF \u2192 \u{1F464} Account",
+    "Link this Firebase account ({}) to GitHub user {}?": "Collegare questo account Firebase ({}) all'utente GitHub {}?",
+    "Couldn't link:": "Impossibile collegare:",
+    "Live requests: permission denied \u2014 check the Firebase rules": "Richieste live: permesso negato \u2014 controlla le regole Firebase",
+    "\u{1F4E1} Follow lead: permission denied \u2014 paste the new Firebase rules": "\u{1F4E1} Segui il leader: permesso negato \u2014 incolla le nuove regole Firebase",
+    "\u{1F4E1} Getting \u201C{}\u201D from {}\u2026": "\u{1F4E1} Ricevo \u201C{}\u201D da {}\u2026",
+    "\u{1F4E1} Couldn't ask for the song:": "\u{1F4E1} Impossibile chiedere la canzone:",
+    "\u{1F4E1} That song has no chord sheet here": "\u{1F4E1} Questa canzone qui non ha spartito",
+    "\u{1F4E1} \u201C{}\u201D came from {} (not pushed yet: \u2B07 Pull later replaces it)": "\u{1F4E1} \u201C{}\u201D arriva da {} (non ancora inviata: un \u2B07 Pull pi\xF9 avanti la sostituisce)",
+    "\u{1F4E1} Couldn't send the song to the band:": "\u{1F4E1} Impossibile inviare la canzone alla band:",
+    "\u{1F4E1} Couldn't send the song:": "\u{1F4E1} Impossibile inviare la canzone:",
+    "Pick a setlist (or No setlist) first": "Scegli prima una scaletta (o Nessuna scaletta)",
+    "No songs to publish": "Nessuna canzone da pubblicare",
+    "Publish failed:": "Pubblicazione non riuscita:",
+    "Published, but the image failed:": "Pubblicato, ma l'immagine non \xE8 riuscita:",
+    "Take the setlist off the audience page? It will say nothing is on right now. Requests already sent stay here until you clear them.": "Togliere la scaletta dalla pagina del pubblico? Dir\xE0 che non c'\xE8 niente in corso. Le richieste gi\xE0 inviate restano qui finch\xE9 non le cancelli.",
+    "Unpublish failed:": "Ritiro non riuscito:",
+    "Audience page cleared": "Pagina del pubblico svuotata",
+    "Couldn't update the audience page:": "Impossibile aggiornare la pagina del pubblico:",
+    "Set up \u2B06 Push (GitHub token) to delete a pushed snapshot": "Imposta \u2B06 Push (token GitHub) per eliminare un'istantanea inviata",
+    "Delete the snapshot {}? Its likes, requests and comments record is removed for good (past gigs already uploaded keep theirs).": "Eliminare l'istantanea {}? Il suo registro di like, richieste e commenti viene tolto per sempre (le serate passate gi\xE0 caricate tengono i loro).",
+    "Snapshot not deleted:": "Istantanea non eliminata:",
+    "Snapshot deleted": "Istantanea eliminata",
+    "No played songs in this snapshot": "Nessuna canzone suonata in questa istantanea",
+    'Setlist "{}" made ({} songs) \u2014 it\'s in the Setlists tab': 'Scaletta "{}" creata ({} canzoni) \u2014 \xE8 nella scheda Scalette',
+    "Sign in on the Live tab first": "Accedi prima nella scheda Live",
+    "Nothing to load{}": "Niente da caricare{}",
+    "Load {} request{} from the {} snapshot into the requests (Gigs tab)?\n\nThey're added to the requests already there \u2014 nothing is replaced or deleted.{}": "Caricare {1} richieste dall'istantanea {3} nelle richieste (scheda Serate)?\n\nVengono aggiunte a quelle gi\xE0 presenti \u2014 nulla viene sostituito o eliminato.{4}",
+    "Stopped after {}: {}": "Fermato dopo {}: {}",
+    "{} request{} loaded into the requests (Gigs tab){}": "{1} richieste caricate nelle richieste (scheda Serate){3}",
+    "Couldn't read the likes:": "Impossibile leggere i like:",
+    "Nothing to load \u2014 the live likes are already at the snapshot's counts{}": "Niente da caricare \u2014 i like live sono gi\xE0 ai conteggi dell'istantanea{}",
+    "Likes not loaded:": "Like non caricati:",
+    "{} like{} loaded": "{1} like caricati",
+    "Snapshot saved on this iPad \u2014 it goes to GitHub with the next \u2B06 Push once that is set up": "Istantanea salvata su questo iPad \u2014 va su GitHub con il prossimo \u2B06 Push quando \xE8 configurato",
+    "Snapshot not pushed (kept on this iPad, retried later):": "Istantanea non inviata (tenuta su questo iPad, riprovo pi\xF9 tardi):",
+    "Snapshot saved to GitHub{}": "Istantanea salvata su GitHub{}",
+    "Clear all requests and the played list? Do this before each gig \u2014 the audience page's Played and Requested marks are emptied too. Likes stay (\u2764 Likes \u2192 Reset clears them).": "Cancellare tutte le richieste e la lista delle suonate? Fallo prima di ogni serata \u2014 anche i segni Suonata e Richiesta della pagina del pubblico si svuotano. I like restano (\u2764 Like \u2192 Azzera li cancella).",
+    "Clear cancelled \u2014 couldn't read the requests:": "Cancellazione annullata \u2014 impossibile leggere le richieste:",
+    "Requests cleared": "Richieste cancellate",
+    "Delete {}{}{}? This can't be undone.": "Eliminare {}{}{}? Non si pu\xF2 annullare.",
+    "Delete failed:": "Eliminazione non riuscita:",
+    "Request deleted": "Richiesta eliminata",
+    "Delete all {} requests for {}? This can't be undone.": "Eliminare tutte le {} richieste per {}? Non si pu\xF2 annullare.",
+    "{} request{} deleted": "{1} richieste eliminate",
+    "Couldn't mark it played:": "Impossibile segnarla come suonata:",
+    "Audience page not updated:": "Pagina del pubblico non aggiornata:",
+    "Publish the audience page first": "Prima pubblica la pagina del pubblico",
+    "Now playing not sent: signed out of Firebase (Live tab)": "Ora suoniamo non inviato: uscito da Firebase (scheda Live)",
+    "Now playing not sent:": "Ora suoniamo non inviato:",
+    "Clear the Now playing list and its full history? The audience page stops showing these songs.": "Cancellare la lista Ora suoniamo e tutta la sua cronologia? La pagina del pubblico smette di mostrare queste canzoni.",
+    "Now playing cleared": "Ora suoniamo cancellato",
+    "Reset all likes to zero? The hearts on the audience phones are emptied too.": "Azzerare tutti i like? Anche i cuori sui telefoni del pubblico si svuotano.",
+    "Reset cancelled \u2014 couldn't read the likes:": "Azzeramento annullato \u2014 impossibile leggere i like:",
+    "Reset failed:": "Azzeramento non riuscito:",
+    "Likes reset": "Like azzerati",
+    "Sign in to Firebase in the Live tab first": "Accedi prima a Firebase nella scheda Live",
+    "Couldn't load past gigs:": "Impossibile caricare le serate passate:",
+    "Pick a date": "Scegli una data",
+    "Pick its setlist": "Scegli la sua scaletta",
+    "That setlist has no songs. Save the past gig anyway (only name, date and image show)?": "Quella scaletta non ha canzoni. Salvare comunque la serata passata (si vedono solo nome, data e immagine)?",
+    "That snapshot was already added to this gig. Add its likes, requests and comments again?": "Quell'istantanea \xE8 gi\xE0 stata aggiunta a questa serata. Aggiungere di nuovo like, richieste e commenti?",
+    "Save failed:": "Salvataggio non riuscito:",
+    "Remove the past gig of {}{} from the audience page? Its likes and comments are deleted too.": "Togliere la serata passata del {}{} dalla pagina del pubblico? Vengono eliminati anche i suoi like e commenti.",
+    "Remove failed:": "Rimozione non riuscita:",
+    "Past gig removed": "Serata passata tolta",
+    "Delete this comment for good?": "Eliminare questo commento per sempre?",
+    "That isn\u2019t a valid link": "Questo non \xE8 un link valido",
+    "QR code still loading\u2026": "QR code ancora in caricamento\u2026",
+    "QR code needs an internet connection": "Il QR code ha bisogno di internet",
+    "A name for this link (e.g. WhatsApp group, December) \u2014 optional:": "Un nome per questo link (es. gruppo WhatsApp, dicembre) \u2014 facoltativo:",
+    "Couldn't add the link:": "Impossibile aggiungere il link:",
+    "Friends link added": "Link amici aggiunto",
+    'Remove the friends link "{}"? People who use it will no longer be marked as friends.': 'Togliere il link amici "{}"? Chi lo usa non sar\xE0 pi\xF9 segnato come amico.',
+    "Friends link removed": "Link amici tolto",
+    "Link copied": "Link copiato",
+    "Friends link:": "Link amici:",
+    "Audience link:": "Link del pubblico:",
+    "Sign in to Firebase first": "Accedi prima a Firebase",
+    "Bring back the likes and audience page visits saved in the Firebase backups (made by \u2B06 Push) into the all-time totals? Nothing in Firebase is changed, and nothing already counted is counted twice.": "Riportare nei totali di sempre i like e le visite alla pagina del pubblico salvati nei backup Firebase (fatti da \u2B06 Push)? Niente cambia in Firebase, e niente di gi\xE0 contato viene contato due volte.",
+    "Couldn't read the backups:": "Impossibile leggere i backup:",
+    "No backups found": "Nessun backup trovato",
+    "Restore failed:": "Ripristino non riuscito:",
+    "From the backups: {} like{}, +{} visits": "Dai backup: {1} like, +{3} visite",
+    "Lyrics only": "Solo testo",
+    "My songs: only you see it": "Le mie canzoni: solo tu la vedi",
+    "Proposed to the band with your next \u2B06 Push": "Proposta alla band con il tuo prossimo \u2B06 Push",
+    "\u{1F4E4} Proposed": "\u{1F4E4} Proposta",
+    "The band's song changed since you copied it": "La canzone della band \xE8 cambiata da quando l'hai copiata",
+    "\u{1F504} Band changed": "\u{1F504} Band cambiata",
+    "Harp (key from the band key)": "Armonica (tonalit\xE0 dalla tonalit\xE0 della band)",
+    "\u{1F3A4} Lyrics only: the chord reader shows the words without chords": "\u{1F3A4} Solo testo: il lettore accordi mostra le parole senza accordi",
+    "\u{1F3A4} Lyrics": "\u{1F3A4} Testo",
+    "\u2713 Ready (the audience can request it in Live)": "\u2713 Pronta (il pubblico pu\xF2 richiederla in Live)",
+    "Lyrics only: the chord reader shows the words without chords": "Solo testo: il lettore accordi mostra le parole senza accordi",
+    "Original": "Originale",
+    "Chord Sheet (CRD) \u2014 if filled in, this song opens in-app instead of Ultimate Guitar": "Spartito (CRD) \u2014 se compilato, questa canzone si apre nell'app invece di Ultimate Guitar",
+    "Already in the catalogue \u2014 use it instead of typing it again:": "Gi\xE0 nel catalogo \u2014 usala invece di riscriverla:",
+    "Every other song": "Tutte le altre canzoni",
+    "No band plays it": "Nessuna band la suona",
+    "In {}": "In {}",
+    "\u2026and {} more: search to narrow": "\u2026e altre {}: cerca per restringere",
+    "Bring back": "Riporta",
+    "Check for answers": "Controlla le risposte",
+    "\u{1F4E4} My proposals": "\u{1F4E4} Le mie proposte",
+    "{} \xB7 {} \xB7 {} change{}": "{1} \xB7 {2} \xB7 {3} modifiche",
+    "Chords": "Accordi",
+    "\u2713 applies": "\u2713 si applica",
+    "Reply (optional)": "Risposta (facoltativa)",
+    "\u2713 Accept ticked": "\u2713 Accetta selezionate",
+    "\u2715 Reject all": "\u2715 Rifiuta tutto",
+    "\u2713 Accept": "\u2713 Accetta",
+    "Skip": "Salta",
+    "\u2795 New setlist": "\u2795 Nuova scaletta",
+    "\u{1F5D1} Delete setlist": "\u{1F5D1} Elimina scaletta",
+    "\u270E Setlist": "\u270E Scaletta",
+    "no longer in the band": "non \xE8 pi\xF9 nella band",
+    "\u26A0 changed meanwhile": "\u26A0 cambiata nel frattempo",
+    "use proposed": "usa la proposta",
+    "keep current": "tieni l'attuale",
+    "\u201C{}\u201D to": "\u201C{}\u201D in",
+    "Other bands are listed where you're a lead. Move removes it from here{}.": "Le altre band sono elencate dove sei leader. Sposta la toglie da qui{}.",
+    "These sign-ins look like two different people.": "Questi accessi sembrano due persone diverse.",
+    "Until they match, the app uses the lower role.": "Finch\xE9 non corrispondono, l'app usa il ruolo pi\xF9 basso.",
+    "Sign out of Firebase": "Esci da Firebase",
+    "Change token": "Cambia token",
+    "(songs and setlists, private repo {}/{})": "(canzoni e scalette, repository privato {}/{})",
+    "(Live: audience page, requests)": "(Live: pagina del pubblico, richieste)",
+    "Your bands": "Le tue band",
+    "You aren't in any band yet \u2014 ask the admin.": "Non sei ancora in nessuna band \u2014 chiedi all'admin.",
+    "Check for new proposals": "Controlla nuove proposte",
+    "{} \xB7 {} open": "{} \xB7 {} aperte",
+    "{} songs \xB7 {} member{}": "{1} canzoni \xB7 {3} membri",
+    "\u270E Rename": "\u270E Rinomina",
+    "Open": "Apri",
+    "Remove from this band": "Togli da questa band",
+    "Remove from the catalogue and every band, for good": "Togli dal catalogo e da ogni band, per sempre",
+    "\u{1F5D1} Delete for good": "\u{1F5D1} Elimina per sempre",
+    "Bands": "Band",
+    "Catalogue": "Catalogo",
+    "{} songs": "{} canzoni",
+    "Only songs no band plays or hidden everywhere": "Solo canzoni che nessuna band suona o nascoste ovunque",
+    "All songs": "Tutte le canzoni",
+    "\u{1F50D} Review chord sheets": "\u{1F50D} Controlla spartiti",
+    "Checks every sheet in songs.json (labels, UG header lines, spelling, spacing, tab blocks, wide lines, key) and guesses scroll speeds. Nothing changes until you fix.": "Controlla ogni spartito in songs.json (etichette, intestazioni UG, grafia, spazi, blocchi tab, righe larghe, tonalit\xE0) e stima le velocit\xE0. Nulla cambia finch\xE9 non correggi.",
+    "songs with something to fix or check \xB7 {} can be tidied": "canzoni con qualcosa da correggere o controllare \xB7 {} sistemabili",
+    "Fix all only makes the safe fixes. Flagged lines are fixed per song: \u270E \u2192 \u2922 Full editor \u2192 \u{1F50D} Review.": "Correggi tutto fa solo le correzioni sicure. Le righe segnalate si correggono canzone per canzone: \u270E \u2192 \u2922 Editor completo \u2192 \u{1F50D} Controlla.",
+    "\u23E9 Scroll speed guesses": "\u23E9 Velocit\xE0 stimate",
+    "{} \xB7 your own speeds \xB7 {} s per line{}": "{} \xB7 le tue velocit\xE0 \xB7 {} s per riga{}",
+    "played as \u2192": "suonata come \u2192",
+    "The key the song was originally recorded in. The text here is in this key": "La tonalit\xE0 in cui la canzone \xE8 stata registrata in origine. Il testo qui \xE8 in questa tonalit\xE0",
+    "Filter this view by chord sheet \u2014 doesn't change the setlist": "Filtra questa vista per spartito \u2014 non cambia la scaletta",
+    "Print setlist": "Stampa scaletta",
+    "+ Add Section": "+ Aggiungi sezione",
+    "+ Add Songs": "+ Aggiungi canzoni",
+    "Swap to {}": "Passa a {}",
+    "Remove alternate": "Togli alternativa",
+    "alt: {}": "alt: {}",
+    "+ alternate": "+ alternativa",
+    "Click to select \u2014 new songs and sections are inserted right after the selected item": "Tocca per selezionare \u2014 nuove canzoni e sezioni vengono inserite subito dopo l'elemento selezionato",
+    "Go to position #": "Vai alla posizione #",
+    "Remove from setlist": "Togli dalla scaletta",
+    "Remove section heading (songs stay, and join the section above)": "Togli il titolo della sezione (le canzoni restano e passano alla sezione sopra)",
+    "{} song{}": "{1} canzoni",
+    "\u2713 Add": "\u2713 Aggiungi",
+    "Key": "Tonalit\xE0",
+    "As checked when the snapshot was taken": "Come verificato quando \xE8 stata fatta l'istantanea",
+    "{} from where you set the venue": "{} da dove hai impostato il locale",
+    "\u{1F4CD} In the audience": "\u{1F4CD} Tra il pubblico",
+    "\u26A0 Not in the audience \xB7 {}": "\u26A0 Non tra il pubblico \xB7 {}",
+    "Checking your role in this band\u2026": "Controllo il tuo ruolo in questa band\u2026",
+    "{} is for {}'s leads.": "{} \xE8 per i leader di {}.",
+    "You're signed in as": "Hai fatto l'accesso come",
+    "Sign out": "Esci",
+    "Couldn't load: {}": "Impossibile caricare: {}",
+    "\u2764 Likes": "\u2764 Like",
+    "Make a setlist of the songs played, in order": "Crea una scaletta delle canzoni suonate, in ordine",
+    "\u29C9 Save as setlist": "\u29C9 Salva come scaletta",
+    "A PDF of this snapshot to share with the band": "Un PDF di questa istantanea da condividere con la band",
+    "Delete this snapshot": "Elimina questa istantanea",
+    "\u{1F5D1} Delete": "\u{1F5D1} Elimina",
+    "No requests": "Nessuna richiesta",
+    "Couldn't list the archive: {}": "Impossibile elencare l'archivio: {}",
+    "Forget the current and earlier songs": "Dimentica la canzone attuale e le precedenti",
+    "Clear": "Cancella",
+    "Bring back likes and visits from the Firebase backups into the all-time totals": "Riporta like e visite dai backup Firebase nei totali di sempre",
+    "Set every song's likes back to zero": "Riporta a zero i like di ogni canzone",
+    "Reset": "Azzera",
+    "tab to manage past gigs": "per gestire le serate passate",
+    "Make a past gig from a setlist (its songs, name and image), and add likes, requests and comments from a \u{1F4F8} snapshot or the live": "Crea una serata passata da una scaletta (canzoni, nome e immagine), e aggiungi like, richieste e commenti da un'istantanea \u{1F4F8} o dal live",
+    "+ New past gig": "+ Nuova serata passata",
+    "\u270E on a gig edits it \u2014 setlist, name, date, or add likes, requests and comments from a snapshot or tonight": "\u270E su una serata la modifica \u2014 scaletta, nome, data, o aggiunge like, richieste e commenti da un'istantanea o da stasera",
+    "\u{1F5C2} On the audience page": "\u{1F5C2} Nella pagina del pubblico",
+    "\u{1F5C2} Past gigs on the audience page": "\u{1F5C2} Serate passate nella pagina del pubblico",
+    "Chosen in the Live tab": "Scelta nella scheda Live",
+    "\u{1F3B5} No setlist": "\u{1F3B5} Nessuna scaletta",
+    "\u{1F3B5} Choose a setlist in the Live tab": "\u{1F3B5} Scegli una scaletta nella scheda Live",
+    "Requested by": "Richiesta da",
+    "Stop the live and save its {} song{} as a {} setlist?": "Fermare il live e salvare le sue {1} canzoni come scaletta {3}?",
+    '\u2B06 Push "{}" now?\n\nCancel keeps it on this iPad; it goes up with the next \u2B06 Push.': '\u2B06 Push di "{}" adesso?\n\nAnnulla la tiene su questo iPad; va su con il prossimo \u2B06 Push.',
+    "Not pushed \u2014 make it a past gig any time from the Gigs tab": "Nessun push \u2014 puoi farne una serata passata quando vuoi dalla scheda Serate",
+    "In the audience": "Tra il pubblico",
+    "Opened a friends link": "Ha aperto un link amici",
+    "Also offer": "Offri anche",
+    "Ready": "Pronte",
+    "Not by Ready": "Non per Pronte",
+    "Tagged": "Col tag",
+    "Not by tag": "Non per tag",
+    "Tag\u2026": "Tag\u2026",
+    "What the audience page offers on top of the setlist (the setlist is always on it). Both on = Ready songs with that tag": "Cosa offre la pagina del pubblico oltre alla scaletta (la scaletta c'\xE8 sempre). Entrambi = canzoni pronte con quel tag",
+    "Anonymous": "Anonimo",
+    "\u26A0 setlist changed \u2014 \u21BB Re-upload": "\u26A0 scaletta cambiata \u2014 \u21BB Ricarica",
+    "Edit this past gig": "Modifica questa serata passata",
+    "Remove from the audience page": "Togli dalla pagina del pubblico",
+    "\u{1F4AC} General comments": "\u{1F4AC} Commenti generali",
+    "{} \xB7 sent while nothing was published": "{} \xB7 inviato mentre non c'era niente pubblicato",
+    "Make a new link to share with friends": "Crea un nuovo link da condividere con gli amici",
+    "+ New link": "+ Nuovo link",
+    "Remove this link: it stops marking people as friends": "Togli questo link: smette di segnare le persone come amici",
+    "Sign in to Firebase": "Accedi a Firebase",
+    "Use the email and password of the user you added in Firebase (Authentication \u2192 Users). You stay signed in on this device.": "Usa l'email e la password dell'utente che hai aggiunto in Firebase (Authentication \u2192 Users). Resti connesso su questo dispositivo.",
+    "Password": "Password",
+    "Firebase settings": "Impostazioni Firebase",
+    "Sign in": "Accedi",
+    "Show or hide these controls": "Mostra o nascondi questi controlli",
+    "Play": "Suona",
+    "Audience page": "Pagina del pubblico",
+    "Save the audience page, requests and likes to the GitHub archive": "Salva pagina del pubblico, richieste e like nell'archivio GitHub",
+    "Saved live snapshots": "Istantanee live salvate",
+    "Sign out of Firebase on this iPad": "Esci da Firebase su questo iPad",
+    "Archive": "Archivio",
+    "\u{1F4F8} Snapshot live": "\u{1F4F8} Istantanea live",
+    "\u{1F5C2} Show past": "\u{1F5C2} Mostra passate",
+    "Remove the image": "Togli l'immagine",
+    "QR popup: edit the link, print 1\u20138 cards per A4 (in Italian)": "Popup QR: modifica il link, stampa da 1 a 8 biglietti per A4 (in italiano)",
+    "Audience page \u2014 scan to request": "Pagina del pubblico \u2014 inquadra per richiedere",
+    "\u2922 Show big": "\u2922 Ingrandisci",
+    "phone{} \xB7": "telefoni \xB7",
+    "Group requests by song (most requested first), or list each one by the time it was sent": "Raggruppa le richieste per canzone (le pi\xF9 richieste prima), o elencale una per una per ora di invio",
+    "Delete all requests and the played list \u2014 do this before each gig": "Elimina tutte le richieste e la lista delle suonate \u2014 fallo prima di ogni serata",
+    "Clear requests": "Cancella richieste",
+    "Back to pending": "Torna in attesa",
+    "Delete this request": "Elimina questa richiesta",
+    "All back to pending": "Tutte di nuovo in attesa",
+    "Dismiss all": "Scarta tutte",
+    "\u{1F464} Anonymous": "\u{1F464} Anonimo",
+    "Delete all {} requests": "Elimina tutte le {} richieste",
+    "{} done ({})": "{} fatte ({})",
+    "Requested, liked or played{}": "Richieste, piaciute o suonate{}",
+    "Loading\u2026": "Caricamento\u2026",
+    "No songs here": "Nessuna canzone qui",
+    "No proposals yet \u2014 a \u2B06 Push sends your song and setlist changes here": "Ancora nessuna proposta \u2014 un \u2B06 Push manda qui le tue modifiche a canzoni e scalette",
+    "Reading\u2026": "Lettura\u2026",
+    "already in the band": "gi\xE0 nella band",
+    "Shown: current \u2192 both combined": "Mostrato: attuale \u2192 entrambe combinate",
+    "\xB7 the song itself: every band that plays it sees this": "\xB7 la canzone stessa: ogni band che la suona vede questo",
+    "No open proposals": "Nessuna proposta aperta",
+    "not ticked by default": "non selezionata di default",
+    "already gone": "gi\xE0 eliminata",
+    "already there": "gi\xE0 presente",
+    "no longer there": "non c'\xE8 pi\xF9",
+    "Signed in, but not on this band's Firebase list yet: change the role (or remove and add) to put them there": "Ha fatto l'accesso, ma non \xE8 ancora nella lista Firebase di questa band: cambia il ruolo (o togli e aggiungi) per metterlo l\xEC",
+    "not on Firebase yet": "non ancora su Firebase",
+    "No GitHub login yet: they enter their token once": "Nessun login GitHub ancora: inserisce il suo token una volta",
+    "no GitHub": "niente GitHub",
+    "Another Firebase account recorded the same GitHub login: someone signed in to Firebase as one person with another person's GitHub token on the same device": "Un altro account Firebase ha registrato lo stesso login GitHub: qualcuno ha fatto l'accesso a Firebase come una persona con il token GitHub di un'altra sullo stesso dispositivo",
+    "same GitHub login as another account": "stesso login GitHub di un altro account",
+    "No members yet": "Ancora nessun membro",
+    "No songs match": "Nessuna canzone corrisponde",
+    "Fix": "Correggi",
+    "\u2922 Expand all": "\u2922 Espandi tutto",
+    "\u2921 Collapse all": "\u2921 Comprimi tutto",
+    "No songs": "Nessuna canzone",
+    "\u2713 In setlist": "\u2713 In scaletta",
+    "\u2715 Remove": "\u2715 Togli",
+    "Artist\u2026": "Artista\u2026",
+    "No songs to add": "Nessuna canzone da aggiungere",
+    "\u{1F4CD} No location": "\u{1F4CD} Nessuna posizione",
+    "Set the venue location to check": "Imposta la posizione del locale per controllare",
+    "\u{1F4CD} Venue not set": "\u{1F4CD} Locale non impostato",
+    "\u{1F64B} Load requests": "\u{1F64B} Carica richieste",
+    "\u{1F3B6} Played (Now playing history)": "\u{1F3B6} Suonate (cronologia Ora suoniamo)",
+    "No archived requests yet \u2014 tap \u{1F4F8} Snapshot live in the Live tab to save one": "Ancora nessuna richiesta archiviata \u2014 tocca \u{1F4F8} Istantanea live nella scheda Live per salvarne una",
+    "(not started \u2014 opening a song changes nothing)": "(non iniziato \u2014 aprire una canzone non cambia nulla)",
+    "(shown once published)": "(visibile una volta pubblicato)",
+    "No likes or comments yet": "Ancora nessun like o commento",
+    "\u{1F4AC} General comments need the new Firebase rules \u2014 paste them again (setup guide, step 3)": "\u{1F4AC} I commenti generali richiedono le nuove regole Firebase \u2014 incollale di nuovo (guida, passo 3)",
+    "Set here": "Imposta qui",
+    "Mark the song played (settles all its requests)": "Segna la canzone come suonata (chiude tutte le sue richieste)",
+    "\u2713 Played": "\u2713 Suonata",
+    "Mark played (a song you played) or done": "Segna come suonata (una canzone che hai suonato) o fatta",
+    "Mark all played or done": "Segna tutte come suonate o fatte",
+    "\xB7 current": "\xB7 attuale",
+    "(untitled)": "(senza titolo)",
+    "(unnamed)": "(senza nome)",
+    "Settings differ (tag colours, tuning or totals)": "Impostazioni diverse (colori dei tag, accordatura o totali)",
+    "Update check only works on the published app": "Il controllo aggiornamenti funziona solo sull'app pubblicata",
+    "Couldn't check for updates (offline?)": "Impossibile cercare aggiornamenti (offline?)",
+    "No songs match your search": "Nessuna canzone corrisponde alla ricerca",
+    "No \u{1F464} songs of yours here": "Nessuna tua canzone \u{1F464} qui",
+    "Every song is \u2713 Ready": "Tutte le canzoni sono \u2713 Pronte",
+    "No \u2713 Ready songs with chords yet": "Ancora nessuna canzone \u2713 Pronta con accordi",
+    "No \u2713 Ready songs without chords": "Nessuna canzone \u2713 Pronta senza accordi",
+    "No \u2713 Ready songs yet": "Ancora nessuna canzone \u2713 Pronta",
+    "No songs with chords yet": "Ancora nessuna canzone con accordi",
+    "No songs without chords": "Nessuna canzone senza accordi",
+    "Put your version into the band's song (with your next \u2B06 Push)": "Metti la tua versione nella canzone della band (con il prossimo \u2B06 Push)",
+    "Add this song of yours to the band (with your next \u2B06 Push)": "Aggiungi questa tua canzone alla band (con il prossimo \u2B06 Push)",
+    "Withdraw the proposal": "Ritira la proposta",
+    "Propose your changes to the band's song (sent with your next \u2B06 Push)": "Proponi le tue modifiche alla canzone della band (inviate con il prossimo \u2B06 Push)",
+    "Propose this song to the band (sent with your next \u2B06 Push)": "Proponi questa canzone alla band (inviata con il prossimo \u2B06 Push)",
+    "\u21A9 Withdraw": "\u21A9 Ritira",
+    "Delete this song of yours": "Elimina questa tua canzone",
+    "Hide from this band (\u{1F648} Hidden songs brings it back)": "Nascondi in questa band (\u{1F648} Canzoni nascoste la riporta)",
+    "Move to \u{1F464} My songs (the same song), or copy it": "Sposta in \u{1F464} Le mie canzoni (la stessa canzone), o copiala",
+    "Edit": "Modifica",
+    "Delete": "Elimina",
+    "\u{1F648} hidden in this band": "\u{1F648} nascosta in questa band",
+    "no band": "nessuna band",
+    "\u{1F4E4} Propose bringing back": "\u{1F4E4} Proponi di riportarla",
+    "Add it to this band (\u2B06 Push to share)": "Aggiungila a questa band (\u2B06 Push per condividerla)",
+    "Propose it to this band (sent with your next \u2B06 Push)": "Proponila a questa band (inviata con il prossimo \u2B06 Push)",
+    "+ Band": "+ Band",
+    "You already have a \u{1F464} song with this title.": "Hai gi\xE0 una canzone \u{1F464} con questo titolo.",
+    "Proposed: it goes to the band's leads with your next \u2B06 Push": "Proposta: va ai leader della band con il tuo prossimo \u2B06 Push",
+    "Proposal withdrawn (with your next \u2B06 Push)": "Proposta ritirata (con il tuo prossimo \u2B06 Push)",
+    "Proposal withdrawn": "Proposta ritirata",
+    "Artist \xB7 tags": "Artista \xB7 tag",
+    "\u2795 Setlist": "\u2795 Scaletta",
+    "\u{1F5D1} Setlist": "\u{1F5D1} Scaletta",
+    "\u23F3 Waiting for a lead": "\u23F3 In attesa di un leader",
+    "\u2713 Accepted": "\u2713 Accettata",
+    "\u25D0 Partly accepted": "\u25D0 Accettata in parte",
+    "\u2715 Not accepted": "\u2715 Non accettata",
+    "\u2014 the edits combine": "\u2014 le modifiche si combinano",
+    "Proposal rejected": "Proposta rifiutata",
+    "(end of section)": "(fine sezione)",
+    "missing song": "canzone mancante",
+    "at the top": "in cima",
+    "plays the alternate": "suona l'alternativa",
+    "plays the main song": "suona la canzone principale",
+    "no alternate": "nessuna alternativa",
+    "This band's setlists": "Scalette di questa band",
+    "This band (a duplicate)": "Questa band (un duplicato)",
+    "\u{1F464} My setlists": "\u{1F464} Le mie scalette",
+    "My setlists": "Le mie scalette",
+    "Reading your bands\u2026": "Leggo le tue band\u2026",
+    "Add your GitHub token to see your bands.": "Aggiungi il tuo token GitHub per vedere le tue band.",
+    "Enter your email and password": "Inserisci email e password",
+    "Signing in\u2026": "Accesso in corso\u2026",
+    "Changed meanwhile \u2014 reloaded, try again": "Cambiato nel frattempo \u2014 ricaricato, riprova",
+    "Loading the data repo\u2026": "Carico il repository dati\u2026",
+    "\u21BB Scan again": "\u21BB Controlla di nuovo",
+    "Empty sheet": "Spartito vuoto",
+    "No chords found": "Nessun accordo trovato",
+    "\u2303 Less": "\u2303 Meno",
+    "\u270E Edit": "\u270E Modifica",
+    "Add !": "Aggiungi !",
+    "Nothing to tidy": "Niente da sistemare",
+    "(save the song first to use it)": "(salva prima la canzone per usarlo)",
+    "Rename Section": "Rinomina sezione",
+    "Section renamed": "Sezione rinominata",
+    "Section added": "Sezione aggiunta",
+    "Change image": "Cambia immagine",
+    "Add image": "Aggiungi immagine",
+    "Edit Setlist": "Modifica scaletta",
+    "Setlist updated": "Scaletta aggiornata",
+    "Setlist created": "Scaletta creata",
+    "all songs": "tutte le canzoni",
+    "GitHub unreachable": "GitHub non raggiungibile",
+    "Pull from GitHub": "Pull da GitHub",
+    "Save & Pull": "Salva e Pull",
+    "Pushed to GitHub!": "Inviato su GitHub!",
+    "Your own data pushed.": "I tuoi dati sono stati inviati.",
+    "Invalid data": "Dati non validi",
+    "Pulled from GitHub!": "Ricevuto da GitHub!",
+    "Already up to date": "Gi\xE0 aggiornato",
+    "Location permission denied \u2014 allow it for this site in Settings": "Permesso posizione negato \u2014 consentilo per questo sito nelle Impostazioni",
+    "Couldn't get your location": "Impossibile ottenere la posizione",
+    "Wrong email or password": "Email o password sbagliate",
+    "Too many attempts \u2014 try again in a few minutes": "Troppi tentativi \u2014 riprova tra qualche minuto",
+    "Sign-in failed": "Accesso non riuscito",
+    "Not signed in": "Non connesso",
+    "a lead": "un leader",
+    "a mate": "un membro",
+    "not a member": "non membro",
+    "Unknown song": "Canzone sconosciuta",
+    "\u{1F64B} Request": "\u{1F64B} Richiesta",
+    "\u{1F4AC} Message": "\u{1F4AC} Messaggio",
+    "Both fields are needed": "Servono entrambi i campi",
+    "Sign out of Firebase on this device? The audience page stays as it is; you will not get requests here until you sign in again.": "Uscire da Firebase su questo dispositivo? La pagina del pubblico resta com'\xE8; non riceverai richieste qui finch\xE9 non accedi di nuovo.",
+    "\u{1F4E1} Lead": "\u{1F4E1} Leader",
+    "\u{1F4E1} Following": "\u{1F4E1} Seguo",
+    "\u{1F442} Follow": "\u{1F442} Segui",
+    "\u{1F4E1} Lead on: songs you open open on the followers' devices": "\u{1F4E1} Leader attivo: le canzoni che apri si aprono sui dispositivi di chi ti segue",
+    "\u{1F4E1} Following the lead": "\u{1F4E1} Segui il leader",
+    "Follow lead off": "Segui il leader spento",
+    "\u{1F4E1} Follow the lead": "\u{1F4E1} Segui il leader",
+    "Guest mode: this device has no GitHub token, so it has no songs of its own. Follow shows the songs the lead opens.": "Modalit\xE0 ospite: questo dispositivo non ha un token GitHub, quindi non ha canzoni sue. Segui mostra le canzoni che apre il leader.",
+    "\u{1F4E1} Follow: off": "\u{1F4E1} Segui: spento",
+    "Follow is off": "Segui \xE8 spento",
+    "Connected": "Connesso",
+    "Not connected, retrying\u2026": "Non connesso, riprovo\u2026",
+    "Connecting\u2026": "Connessione\u2026",
+    "Now:": "Ora:",
+    "Nobody is leading right now": "Nessuno sta guidando in questo momento",
+    "In a band? Add your GitHub token in \u22EF \u2192 \u{1F464} Account.": "Sei in una band? Aggiungi il tuo token GitHub in \u22EF \u2192 \u{1F464} Account.",
+    "\u{1F4E1} Global lead: on": "\u{1F4E1} Leader globale: attivo",
+    "\u{1F4E1} Global lead: off": "\u{1F4E1} Leader globale: spento",
+    "Admins: while on, every song you open in the chord reader opens on every app in \u{1F4E1} Follow mode, guests included (needs your Firebase sign-in)": "Admin: quando \xE8 attivo, ogni canzone che apri nel lettore accordi si apre su ogni app in modalit\xE0 \u{1F4E1} Segui, ospiti compresi (serve il tuo accesso Firebase)",
+    "Global lead needs the admin's Firebase sign-in (\u{1F464} Account)": "Il leader globale richiede l'accesso Firebase dell'admin (\u{1F464} Account)",
+    "\u{1F4E1} Global lead on: any app in Follow mode opens the songs you open": "\u{1F4E1} Leader globale attivo: ogni app in modalit\xE0 Segui apre le canzoni che apri tu",
+    "Global lead off": "Leader globale spento",
+    "\u{1F4E1} Global lead: couldn't send the song:": "\u{1F4E1} Leader globale: impossibile inviare la canzone:",
+    "\u{1F4E1} Global lead: permission denied \u2014 paste the new Firebase rules": "\u{1F4E1} Leader globale: permesso negato \u2014 incolla le nuove regole Firebase",
+    "\u{1F4E1} \u201C{}\u201D from {}": "\u{1F4E1} \xAB{}\xBB da {}",
+    "\u{1F4E1} \u201C{}\u201D has no chord sheet": "\u{1F4E1} \xAB{}\xBB non ha accordi",
+    "Token saved: loading your band\u2026": "Token salvato: carico la tua band\u2026",
+    "\u{1F4E1} Following apps": "\u{1F4E1} App che seguono",
+    "{} now \xB7 Global lead on": "{} ora \xB7 Leader globale attivo",
+    "{} now \xB7 Global lead off": "{} ora \xB7 Leader globale spento",
+    "\u25CF following now": "\u25CF sta seguendo",
+    "last seen just now": "vista adesso",
+    "last seen {} min ago": "vista {} min fa",
+    "last seen {} h ago": "vista {} h fa",
+    "No app has followed in the last 24 hours": "Nessuna app ha seguito nelle ultime 24 ore",
+    "Sign in to Firebase (\u{1F464} Account) to see them": "Accedi a Firebase (\u{1F464} Account) per vederle",
+    "Guest": "Ospite",
+    "Audience page updated": "Pagina del pubblico aggiornata",
+    "Requests open": "Richieste aperte",
+    "Requests closed": "Richieste chiuse",
+    "Nothing recorded in this snapshot.": "Niente registrato in questa istantanea.",
+    "Fine serata off \u2014 the normal audience page is back": "Fine serata spenta \u2014 torna la pagina del pubblico normale",
+    "End the live: save the songs as a live setlist and push; Now playing disappears from the audience page": "Termina il live: salva le canzoni come scaletta live e fai push; Ora suoniamo sparisce dalla pagina del pubblico",
+    "Start a live: songs you open in the chord reader are shown in Now playing, marked played on close, and saved as a setlist on Stop": "Inizia un live: le canzoni che apri nel lettore accordi appaiono in Ora suoniamo, sono segnate suonate alla chiusura e salvate come scaletta allo Stop",
+    "\u25CF Start": "\u25CF Inizia",
+    "Couldn't load": "Impossibile caricare",
+    "No likes yet": "Ancora nessun like",
+    "\u21BB Re-upload": "\u21BB Ricarica",
+    "Past gig updated": "Serata passata aggiornata",
+    "Past gig created": "Serata passata creata",
+    "Past gigs": "Serate passate",
+    "None yet \u2014 upload a setlist or a snapshot above": "Ancora nessuna \u2014 carica una scaletta o un'istantanea qui sopra",
+    "Empty: using the real link.": "Vuoto: uso il link vero.",
+    "Link saved": "Link salvato",
+    "Using the real link": "Uso il link vero",
+    "Couldn't load the friends links": "Impossibile caricare i link amici",
+    "Requests from people who opened one of these links show \u{1F46B}": "Le richieste di chi ha aperto uno di questi link mostrano \u{1F46B}",
+    "No friends links yet": "Ancora nessun link amici",
+    "Friends link": "Link amici",
+    "QR code unavailable \u2014 use Copy": "QR code non disponibile \u2014 usa Copia",
+    "\u25CF Connecting\u2026": "\u25CF Connessione\u2026",
+    "\u25CF Offline \u2014 retrying": "\u25CF Offline \u2014 riprovo",
+    "\u25CF Not connected": "\u25CF Non connesso",
+    "\u25CB Not published": "\u25CB Non pubblicato",
+    "\u25B8 Controls": "\u25B8 Controlli",
+    "\u{1F4E3} Publish": "\u{1F4E3} Pubblica",
+    "\u{1F3A4} Gig & venue": "\u{1F3A4} Serata e locale",
+    "\u{1F4CD} Venue location not set \u2014 requests can't be checked": "\u{1F4CD} Posizione del locale non impostata \u2014 le richieste non si possono controllare",
+    "\u{1F4F1} Audience page": "\u{1F4F1} Pagina del pubblico",
+    "\u{1F440} Visits: couldn't load": "\u{1F440} Visite: impossibile caricare",
+    "\u{1F440} Visits: loading\u2026": "\u{1F440} Visite: caricamento\u2026",
+    "This live": "Questo live",
+    "Last live": "Ultimo live",
+    "This live: no visits yet": "Questo live: ancora nessuna visita",
+    "Visits are counted per live from \u25CF Start": "Le visite si contano per live da \u25CF Inizia",
+    "End the live: save the songs as a live setlist and push; requests and Now playing close on the audience page": "Termina il live: salva le canzoni come scaletta live e fai push; richieste e Ora suoniamo si chiudono nella pagina del pubblico",
+    "Start the live: requests open and Now playing shows the songs you open": "Inizia il live: le richieste si aprono e Ora suoniamo mostra le canzoni che apri",
+    "Most requested": "Pi\xF9 richieste",
+    "By person": "Per persona",
+    "Most relevant": "Pi\xF9 rilevanti",
+    "Oldest first": "Prima le pi\xF9 vecchie",
+    "Newest first": "Prima le pi\xF9 nuove",
+    "No requests waiting": "Nessuna richiesta in attesa",
+    "Publish a setlist to start taking requests": "Pubblica una scaletta per iniziare a ricevere richieste",
+    "Mark played": "Segna suonata",
+    "This setlist has no songs": "Questa scaletta non ha canzoni",
+    "No setlist \u2014 the audience sees every ready song": "Nessuna scaletta \u2014 il pubblico vede tutte le canzoni pronte",
+    "Unpublish": "Ritira",
+    "Fine serata is on: the audience page thanks people and lists tonight's songs. Tap to show the normal page again": "Fine serata \xE8 attiva: la pagina del pubblico ringrazia ed elenca le canzoni di stasera. Tocca per tornare alla pagina normale",
+    "Requests open by themselves on \u25CF Start and close on \u25A0 Stop and \u{1F319} Fine serata; this switch overrides that, e.g. for a break": "Le richieste si aprono da sole con \u25CF Inizia e si chiudono con \u25A0 Stop e \u{1F319} Fine serata; questo box le forza, es. per una pausa",
+    "App language (this device only)": "Lingua dell'app (solo questo dispositivo)",
+    "For a foot pedal that sends Up/Down keys. Off: the pedal scrolls the chord sheet. On: the chord reader auto-scrolls; a tap plays/pauses, a double press on Down/Up speeds up/slows down, holding a side scrolls": "Per un pedale che invia i tasti Su/Gi\xF9. Spento: il pedale scorre lo spartito. Acceso: il lettore scorre da solo; un tocco fa play/pausa, un doppio tocco su Gi\xF9/Su accelera/rallenta, tenere premuto un lato scorre",
+    "Ready to play: the audience can request it in Live on top of the setlist; filter by it in the Songs tab": "Pronta da suonare: il pubblico pu\xF2 richiederla in Live oltre alla scaletta; filtrabile nella scheda Canzoni",
+    "In My songs: only you see it; propose it to the band later": "In Le mie canzoni: solo tu la vedi; proponila alla band pi\xF9 avanti",
+    "Only you see it; can use My songs": "Solo tu la vedi; pu\xF2 usare Le mie canzoni",
+    "Collapse": "Comprimi",
+    "Expand": "Espandi",
+    "Rename": "Rinomina",
+    "Up": "Su",
+    "Down": "Gi\xF9",
+    "Leave section (already last)": "Esci dalla sezione (gi\xE0 ultima)",
+    "plays as {}": "suonata in {}",
+    "Tags": "Tag",
+    "No token yet.": "Ancora nessun token.",
+    "Add your token": "Aggiungi il tuo token",
+    "Not set up on this device \u2014 the": "Non configurato su questo dispositivo \u2014 la scheda",
+    "tab sets it up.": "lo configura.",
+    "\u23F8 Paused {}": "\u23F8 In pausa {}",
+    "\u25B6 Auto {}": "\u25B6 Auto {}",
+    "\xB7 {}, {}": "\xB7 {}, {}",
+    "\u{1F4E5} Proposals ({})": "\u{1F4E5} Proposte ({})",
+    "\u{1F648} Hidden ({})": "\u{1F648} Nascoste ({})",
+    "move": "spostarla",
+    "copy": "copiarla",
+    "proposal": "proposta",
+    "tab shows what the leads decided (its badge counts new answers; \u{1F5D1} Clear takes an answered one off the list).": "mostra cosa hanno deciso i leader (il badge conta le nuove risposte; \u{1F5D1} Togli toglie una proposta con risposta dalla lista).",
+    "; everyone reads": "; tutti leggono",
+    ": they make a free GitHub account; invite them on the org's People page into": ": si fa un account GitHub gratuito; invitalo nella pagina People dell'organizzazione in",
+    "or": "o",
+    "and": "e",
+    "; they make the token (see Using the app). If the org asks to approve tokens: org Settings \u2192 Personal access tokens.": "; si crea il token (vedi Usare l'app). Se l'organizzazione chiede di approvare i token: Settings dell'organizzazione \u2192 Personal access tokens.",
+    ") let leads run the gig and mates read it; you paste them in the console when they change.": ") fanno gestire la serata ai leader e la fanno leggere ai membri; le incolli nella console quando cambiano.",
+    "in the Songs toolbar (for the admin: the first section of the Admin tab, with the count on the tab button). Each change shows proposed vs now; where the band changed it meanwhile you pick (chords can": "nella barra delle Canzoni (per l'admin: la prima sezione della scheda Admin, con il conteggio sul pulsante). Ogni modifica mostra proposta e attuale; dove la band l'ha cambiata nel frattempo scegli tu (gli accordi possono fare",
+    "leads": "leader",
+    "mates": "membri",
+    "\u2764 Likes & \u{1F64B} Requests": "\u2764 Like e \u{1F64B} Richieste",
+    "\u2764 and \u{1F64B}": "\u2764 e \u{1F64B}",
+    "\u2764 Likes only": "Solo \u2764 like",
+    "\u{1F64B} Requests only": "Solo \u{1F64B} richieste",
+    "No entries": "Nessuna voce",
+    "The audience's requests and likes in Firebase now. Tap \u25B8 on a song to see, edit or remove them.": "Le richieste e i like del pubblico ora in Firebase. Tocca \u25B8 su una canzone per vederli, modificarli o toglierli.",
+    "1 entry": "1 voce",
+    "{} entries": "{} voci",
+    "\u{1F4AC} Messages and other requests": "\u{1F4AC} Messaggi e altre richieste",
+    "(not a song of this band: {})": "(non \xE8 una canzone di questa band: {})",
+    "Sign in to Firebase (Live tab) to see the likes and requests": "Accedi a Firebase (scheda Live) per vedere like e richieste",
+    "Firebase: permission denied (admin or lead sign-in needed)": "Firebase: permesso negato (serve l'accesso di un admin o di un leader)",
+    "a phone": "un telefono",
+    "Move to another song": "Sposta su un'altra canzone",
+    "Remove": "Togli",
+    "Remove this \u2764 like?": "Togliere questo \u2764 like?",
+    "Remove this \u{1F64B} request?": "Togliere questa \u{1F64B} richiesta?",
+    "Remove this message?": "Togliere questo messaggio?",
+    "The request goes from the Gigs tab's list too.": "La richiesta viene tolta anche dall'elenco della scheda Serate.",
+    "This can't be undone.": "Non si pu\xF2 annullare.",
+    "Text (up to 200 characters):": "Testo (fino a 200 caratteri):",
+    "Name (empty = no name):": "Nome (vuoto = nessun nome):",
+    "Message (empty = none):": "Messaggio (vuoto = nessuno):",
+    "The text can't be empty: use \u{1F5D1} to remove it": "Il testo non pu\xF2 essere vuoto: usa \u{1F5D1} per toglierlo",
+    "Request changed": "Richiesta cambiata",
+    'Moved to "{}"': 'Spostata su "{}"',
+    "Removed": "Tolto",
+    "Failed: {}": "Non riuscito: {}"
+  }
+);
+const I18N_EXACT = /* @__PURE__ */ new Map(), I18N_PAT = [];
+(function i18nInit() {
+  const reEsc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const addPat = (k, v) => {
+    const parts = k.split("{}");
+    I18N_PAT.push({ pre: parts[0], re: new RegExp("^" + parts.map(reEsc).join("([\\s\\S]*?)") + "$"), v });
+  };
+  for (const [k0, v] of Object.entries(I18N_IT)) {
+    const k = k0.replace(/\s+/g, " ").trim();
+    if (k.includes("{}")) addPat(k, v);
+    else I18N_EXACT.set(k, v);
+    if (/:$/.test(k) && !k.includes("{}")) addPat(k + " {}", v + " {}");
+  }
+  I18N_PAT.sort((a, b) => b.pre.length - a.pre.length);
+})();
+function trIt(text) {
+  const m = /^(\s*)([\s\S]*?)(\s*)$/.exec(text), k = m[2].replace(/\s+/g, " ");
+  if (!k || !/[A-Za-z]/.test(k)) return null;
+  let v = I18N_EXACT.get(k);
+  if (v == null) for (const p of I18N_PAT) {
+    if (p.pre && !k.startsWith(p.pre)) continue;
+    const r = p.re.exec(k);
+    if (!r) continue;
+    let i = 0;
+    v = p.v.replace(/\{(\d*)\}/g, (_, n) => {
+      var _a2;
+      const val = r[n ? +n : ++i];
+      return val == null ? "" : (_a2 = trIt(val)) != null ? _a2 : val;
+    });
+    break;
+  }
+  return v == null ? null : m[1] + v + m[3];
+}
+function tr(text) {
+  var _a2;
+  return appLang === "it" && typeof text === "string" ? (_a2 = trIt(text)) != null ? _a2 : text : text;
+}
+const I18N_SKIP = "script,style,textarea,input,.no-tr,.tag-chip,.pick-title,.pick-sub,.crd-body,#crd-scroll,#crd-editor-preview,#hl-editor-body,.prop-diff,#print-area,.adm-song-t";
+const I18N_ATTRS = ["title", "placeholder", "aria-label"];
+const i18nOrig = /* @__PURE__ */ new WeakMap();
+let i18nObs = null;
+function i18nText(n) {
+  const el = n.parentElement;
+  if (!el || el.closest(I18N_SKIP)) return;
+  const cur = n.data, o = i18nOrig.get(n);
+  if (o && o.it === cur) return;
+  const t = trIt(cur);
+  if (t == null || t === cur) {
+    if (o) i18nOrig.delete(n);
+    return;
+  }
+  i18nOrig.set(n, { en: cur, it: t });
+  n.data = t;
+}
+function i18nAttrs(el) {
+  if (el.closest(I18N_SKIP) && !/^(INPUT|TEXTAREA)$/.test(el.tagName)) return;
+  for (const a of I18N_ATTRS) {
+    if (!el.hasAttribute(a)) continue;
+    const v = el.getAttribute(a), o = i18nOrig.get(el) || {};
+    if (o[a] && o[a].it === v) continue;
+    const t = trIt(v);
+    if (t == null || t === v) continue;
+    o[a] = { en: v, it: t };
+    i18nOrig.set(el, o);
+    el.setAttribute(a, t);
+  }
+}
+function i18nTree(root) {
+  if (root.nodeType === 3) return i18nText(root);
+  if (root.nodeType !== 1) return;
+  i18nAttrs(root);
+  const w = document.createTreeWalker(
+    root,
+    5
+    /* elements + text */
+  );
+  let n;
+  while (n = w.nextNode()) n.nodeType === 3 ? i18nText(n) : i18nAttrs(n);
+}
+function i18nStart() {
+  if (typeof MutationObserver === "undefined" || !document.body) return;
+  i18nTree(document.body);
+  if (i18nObs) return;
+  i18nObs = new MutationObserver((ms) => {
+    for (const m of ms) {
+      if (m.type === "characterData") i18nText(m.target);
+      else if (m.type === "attributes") i18nAttrs(m.target);
+      else m.addedNodes.forEach(i18nTree);
+    }
+  });
+  i18nObs.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: I18N_ATTRS });
+}
+function i18nStop() {
+  if (i18nObs) {
+    i18nObs.disconnect();
+    i18nObs = null;
+  }
+  if (!document.body) return;
+  const w = document.createTreeWalker(document.body, 5);
+  let n;
+  while (n = w.nextNode()) {
+    const o = i18nOrig.get(n);
+    if (!o) continue;
+    if (n.nodeType === 3) {
+      if (n.data === o.it) n.data = o.en;
+    } else for (const a of I18N_ATTRS) if (o[a] && n.getAttribute(a) === o[a].it) n.setAttribute(a, o[a].en);
+    i18nOrig.delete(n);
+  }
+}
+function setAppLang(lang) {
+  appLang = lang === "it" ? "it" : "en";
+  try {
+    localStorage.setItem(LANG_KEY, appLang);
+  } catch {
+  }
+  document.documentElement.lang = appLang;
+  const cb = document.getElementById("lang-toggle");
+  if (cb) cb.checked = appLang === "it";
+  if (appLang === "it") i18nStart();
+  else i18nStop();
+}
+if (typeof window !== "undefined" && typeof window.confirm === "function") {
+  const c = window.confirm.bind(window), p = (_b = window.prompt) == null ? void 0 : _b.bind(window), a = (_c = window.alert) == null ? void 0 : _c.bind(window);
+  window.confirm = (msg) => c(tr(msg));
+  if (p) window.prompt = (msg, def) => p(tr(msg), def);
+  if (a) window.alert = (msg) => a(tr(msg));
+}
+function toast(msg, ms = 2600) {
+  const el = document.getElementById("toast");
+  el.textContent = msg;
+  el.classList.add("show");
+  clearTimeout(_tt);
+  _tt = setTimeout(() => el.classList.remove("show"), ms);
+}
+document.getElementById("f-title").addEventListener("keydown", (e) => e.key === "Enter" && saveSong());
+document.getElementById("f-set-name").addEventListener("keydown", (e) => e.key === "Enter" && saveSetlist());
+function getGithubConfig() {
+  let cfg;
+  try {
+    cfg = JSON.parse(localStorage.getItem(GH_CFG_KEY) || "null");
+  } catch {
+    return null;
+  }
+  if (cfg && (!cfg.branch || cfg.branch === "main")) {
+    cfg.branch = DATA_BRANCH;
+    localStorage.setItem(GH_CFG_KEY, JSON.stringify(cfg));
+  }
+  if (cfg) {
+    cfg.owner = DATA_OWNER;
+    cfg.repo = DATA_REPO;
+    cfg.branch = DATA_BRANCH;
+  }
+  return cfg;
+}
+const V2_BAND_SONG_FIELDS = ["key", "harp", "tryOut", "attrs", "hidden"];
+const V2_USER_SONG_FIELDS = ["capo", "autoSpeed", "lyricsOnly", "hl"];
+const V2_CAT_FIELDS = ["title", "tags"];
+const MINE_LINK = ["from", "fromSha", "fromSig"];
+const V2_DB_SKIP = ["songs", "setlists", "tuneUp", "chordsAsPlayed", "userSettings", "baseSha"];
+const V2_BAND_SKIP = ["songs", "members", "rev", "setlists", "tuneUp", "name"];
+function dataRepoOf(cfg) {
+  return { owner: DATA_OWNER, repo: DATA_REPO, branch: DATA_BRANCH };
+}
+function dataLogin(cfg) {
+  return (cfg == null ? void 0 : cfg.login) || "andreabarsanti-alt";
+}
+async function ghLoginEnsure(cfg) {
+  if (!(cfg == null ? void 0 : cfg.token) || cfg.login) return cfg;
+  const r = await fetch("https://api.github.com/user", { headers: { "Authorization": "token ".concat(cfg.token), "Accept": "application/vnd.github+json" }, cache: "no-store" });
+  if (!r.ok) throw new Error(r.status === 401 ? "the GitHub token was refused" : "GitHub user ".concat(r.status));
+  cfg.login = (await r.json()).login;
+  if (typeof renderAdminTabBtn === "function") setTimeout(renderAdminTabBtn, 0);
+  try {
+    const saved = JSON.parse(localStorage.getItem(GH_CFG_KEY) || "null");
+    if (saved && saved.token === cfg.token) {
+      saved.login = cfg.login;
+      localStorage.setItem(GH_CFG_KEY, JSON.stringify(saved));
+    }
+  } catch {
+  }
+  return cfg;
+}
+function userFileName(cfg) {
+  return "user_" + PROFILE + "_" + dataLogin(cfg) + ".json";
+}
+function userBranch(cfg) {
+  return (DATA_NS ? "user-next/" : "user/") + dataLogin(cfg);
+}
+function personalCfg(cfg) {
+  return { ...cfg, owner: DATA_OWNER, repo: PERSONAL_REPO, branch: userBranch(cfg) };
+}
+async function personalGet(cfg, path) {
+  const now = await repoGetFile(cfg, path, userBranch(cfg), PERSONAL_REPO).catch(() => null);
+  if (now) return now;
+  return await repoGetFile(cfg, path, userBranch(cfg)).catch(() => null) || (/^user_/.test(path) ? repoGetFile(cfg, path).catch(() => null) : null);
+}
+async function userFileGet(cfg) {
+  return personalGet(cfg, userFileName(cfg));
+}
+async function ensureBranch(cfg, name, headers, inRepo) {
+  const repo = inRepo || DATA_REPO, from = repo === PERSONAL_REPO ? "main" : DATA_BRANCH;
+  const base = "https://api.github.com/repos/".concat(DATA_OWNER, "/").concat(repo, "/git");
+  const r = await fetch("".concat(base, "/ref/heads/").concat(name), { headers, cache: "no-store" });
+  if (r.ok) return;
+  if (r.status !== 404) throw new Error("branch ".concat(name, ": ").concat(r.status));
+  const d = await fetch("".concat(base, "/ref/heads/").concat(from), { headers, cache: "no-store" });
+  if (d.status === 404 && repo === PERSONAL_REPO) throw new Error("your GitHub token can't reach ".concat(DATA_OWNER, "/").concat(PERSONAL_REPO, " \u2014 add that repo to the token (Contents: read and write)"));
+  if (!d.ok) throw new Error("branch ".concat(from, ": ").concat(d.status));
+  const sha = (await d.json()).object.sha;
+  const c = await fetch("".concat(base, "/refs"), { method: "POST", headers, body: JSON.stringify({ ref: "refs/heads/".concat(name), sha }) });
+  if (!c.ok && c.status !== 422) throw new Error("make branch ".concat(name, ": ").concat(c.status));
+}
+function keyShift(fromKey, toKey) {
+  const a = parseKeyName(fromKey), b = parseKeyName(toKey);
+  if (!a || !b) return null;
+  let d = ((b.idx - a.idx) % 12 + 12) % 12;
+  return d > 6 ? d - 12 : d;
+}
+function crdInKey(crd, crdKey, playKey) {
+  const d = keyShift(crdKey, playKey);
+  if (!crd || !d) return crd || "";
+  return withSpelling(playKey, () => transposeCrdText(crd, d));
+}
+const MINE_LEGACY_BAND = "two_of_us";
+function mineBandOf(m) {
+  return m && m.band || MINE_LEGACY_BAND;
+}
+function composeDb(cat, band, user, mine, bandId = PROFILE) {
+  const catSongs = (cat == null ? void 0 : cat.songs) || {}, us = (user == null ? void 0 : user.songs) || {};
+  const d = {};
+  for (const [k, v] of Object.entries(band || {})) if (!V2_BAND_SKIP.includes(k)) d[k] = v;
+  d.tuneUp = (user == null ? void 0 : user.tuneUp) !== void 0 ? !!user.tuneUp : !!band.tuneUp;
+  d.songs = [];
+  for (const [id, be] of Object.entries(band.songs || {})) {
+    const c = catSongs[id];
+    if (!c) continue;
+    const s = { id };
+    V2_CAT_FIELDS.forEach((f) => {
+      s[f] = c[f] || "";
+    });
+    s.origKey = c.origKey || "";
+    V2_BAND_SONG_FIELDS.forEach((f) => {
+      if (be[f] !== void 0) s[f] = be[f];
+    });
+    if (s.key === void 0) s.key = "";
+    const ue = us[id] || {};
+    V2_USER_SONG_FIELDS.forEach((f) => {
+      if (ue[f] !== void 0) s[f] = ue[f];
+    });
+    if (s.capo === void 0) s.capo = "";
+    const play = playKeyFor(s, d.tuneUp);
+    s.crd = c.crdKey && play ? crdInKey(c.crd, c.crdKey, play) : c.crd || "";
+    d.songs.push(s);
+  }
+  for (const [id, m] of Object.entries((mine == null ? void 0 : mine.songs) || {})) {
+    if (!m || mineBandOf(m) !== bandId) continue;
+    const inBand = d.songs.find((x) => x.id === id);
+    if (m.ref) {
+      const c = catSongs[id];
+      if (!c) continue;
+      if (inBand && !inBand.hidden) {
+        V2_USER_SONG_FIELDS.forEach((f) => {
+          var _a2;
+          if (((_a2 = us[id]) == null ? void 0 : _a2[f]) === void 0 && m[f] !== void 0) inBand[f] = m[f];
+        });
+        continue;
+      }
+      const s2 = inBand || { id };
+      if (inBand) {
+        s2.bandEntry = {};
+        V2_BAND_SONG_FIELDS.forEach((f) => {
+          if (inBand[f] !== void 0) s2.bandEntry[f] = inBand[f];
+        });
+        s2.bandHidden = true;
+      } else {
+        V2_CAT_FIELDS.forEach((f) => {
+          s2[f] = c[f] || "";
+        });
+        s2.origKey = c.origKey || "";
+      }
+      V2_BAND_SONG_FIELDS.forEach((f) => delete s2[f]);
+      [...V2_BAND_SONG_FIELDS, ...V2_USER_SONG_FIELDS].forEach((f) => {
+        if (m[f] !== void 0) s2[f] = m[f];
+      });
+      delete s2.hidden;
+      if (s2.key === void 0) s2.key = "";
+      if (s2.capo === void 0) s2.capo = "";
+      s2.mine = true;
+      s2.ref = true;
+      if (m.propose) s2.propose = true;
+      const play2 = playKeyFor(s2, d.tuneUp);
+      s2.crd = c.crdKey && play2 ? crdInKey(c.crd, c.crdKey, play2) : c.crd || "";
+      if (!inBand) d.songs.push(s2);
+      continue;
+    }
+    if (inBand) {
+      V2_USER_SONG_FIELDS.forEach((f) => {
+        var _a2;
+        if (((_a2 = us[id]) == null ? void 0 : _a2[f]) === void 0 && m[f] !== void 0) inBand[f] = m[f];
+      });
+      continue;
+    }
+    const s = { id, mine: true };
+    V2_CAT_FIELDS.forEach((f) => {
+      s[f] = m[f] || "";
+    });
+    s.origKey = m.origKey || "";
+    [...V2_BAND_SONG_FIELDS, ...V2_USER_SONG_FIELDS].forEach((f) => {
+      if (m[f] !== void 0) s[f] = m[f];
+    });
+    if (s.key === void 0) s.key = "";
+    if (s.capo === void 0) s.capo = "";
+    if (m.propose) s.propose = true;
+    MINE_LINK.forEach((f) => {
+      if (m[f]) s[f] = m[f];
+    });
+    if (m.share) s.share = true;
+    if (m.land) s.land = m.land;
+    let play = playKeyFor(s, d.tuneUp);
+    s.crd = m.crdKey && play ? crdInKey(m.crd, m.crdKey, play) : m.crd || "";
+    const cs = catSongs[id];
+    if (cs) {
+      s.ref = true;
+      delete s.share;
+      delete s.land;
+      if (cs.land && cs.land === mineSig(m)) {
+        V2_CAT_FIELDS.forEach((f) => {
+          s[f] = cs[f] || "";
+        });
+        s.origKey = cs.origKey || "";
+        play = playKeyFor(s, d.tuneUp);
+        s.crd = cs.crdKey && play ? crdInKey(cs.crd || "", cs.crdKey, play) : cs.crd || "";
+      }
+    }
+    d.songs.push(s);
+  }
+  d.setlists = [...band.setlists || [], ...((user == null ? void 0 : user.setlists) || []).map((sl) => ({ ...sl, mine: true }))];
+  d.setlists.forEach(slIids);
+  d.userSettings = (user == null ? void 0 : user.settings) || {};
+  d.chordsAsPlayed = true;
+  return d;
+}
+function collectUserSettings() {
+  return { keyboardMode, scrollPct: crdScrollPct, pedalAuto: pedalAutoMode, pedalTapSpeed };
+}
+function applyUserSettings(st) {
+  if (!st || typeof st !== "object") return;
+  if (typeof st.keyboardMode === "boolean") {
+    keyboardMode = st.keyboardMode;
+    localStorage.setItem(KB_MODE_KEY, keyboardMode ? "1" : "0");
+  }
+  if (Number.isFinite(st.scrollPct)) {
+    crdScrollPct = Math.max(5, Math.min(100, st.scrollPct));
+    localStorage.setItem("rep_crd_scroll_pct", crdScrollPct);
+  }
+  if (typeof st.pedalAuto === "boolean") {
+    pedalAutoMode = st.pedalAuto;
+    localStorage.setItem("rep_pedal_auto", pedalAutoMode ? "1" : "0");
+  }
+  if (typeof st.pedalTapSpeed === "boolean") {
+    pedalTapSpeed = st.pedalTapSpeed;
+    localStorage.setItem("rep_pedal_tap_swap", pedalTapSpeed ? "1" : "0");
+  }
+}
+function decomposeDb(d, cat, band, user, login, minePrev, bandId = PROFILE) {
+  var _a2;
+  if (d.songs.some((s) => s.tmp)) d = { ...d, songs: d.songs.filter((s) => !s.tmp) };
+  const catOut = { rev: ((cat == null ? void 0 : cat.rev) || 0) + 1, songs: { ...(cat == null ? void 0 : cat.songs) || {} } };
+  for (const [id, c] of Object.entries(catOut.songs)) if (c && "ugLink" in c) {
+    const { ugLink, ...rest } = c;
+    catOut.songs[id] = rest;
+  }
+  const bandOut = { tuneUp: !!d.tuneUp, songs: {}, members: (band == null ? void 0 : band.members) || { [login]: "lead" }, rev: ((band == null ? void 0 : band.rev) || 0) + 1 };
+  if (band == null ? void 0 : band.name) bandOut.name = band.name;
+  const userOut = { songs: {}, settings: collectUserSettings(), setlists: [], tuneUp: !!d.tuneUp };
+  const mineOut = { songs: {} }, otherMine = /* @__PURE__ */ new Set();
+  for (const [id, m] of Object.entries((minePrev == null ? void 0 : minePrev.songs) || {})) if (m && mineBandOf(m) !== bandId) {
+    mineOut.songs[id] = m;
+    otherMine.add(id);
+  }
+  for (const s of d.songs || []) {
+    if (s.mine && otherMine.has(s.id)) continue;
+    if (s.mine && !s.ref) {
+      mineOut.songs[s.id] = { ...mineEntry(s, d.tuneUp), band: bandId };
+      continue;
+    }
+    if (s.ref) mineOut.songs[s.id] = { ...mineRefEntry(s), band: bandId };
+    const prev = (_a2 = cat == null ? void 0 : cat.songs) == null ? void 0 : _a2[s.id];
+    const play = playKeyFor(s, d.tuneUp);
+    const orig = (s.origKey || "").trim();
+    let crd = s.crd || "", crdKey = null;
+    if (crd && play) {
+      const sameOrig = prev && (prev.origKey || "") === orig;
+      if (sameOrig && prev.crdKey && crdInKey(prev.crd, prev.crdKey, play) === crd) {
+        crd = prev.crd;
+        crdKey = prev.crdKey;
+      } else if (parseKeyName(orig)) {
+        crdKey = orig;
+        crd = crdInKey(crd, play, orig);
+      } else crdKey = play;
+    }
+    const c = { ...prev || {} };
+    V2_CAT_FIELDS.forEach((f) => {
+      c[f] = s[f] || "";
+    });
+    delete c.ugLink;
+    c.origKey = orig;
+    c.crd = crd;
+    c.crdKey = crd ? crdKey : null;
+    if (!prev && s.land) c.land = s.land;
+    catOut.songs[s.id] = c;
+    if (s.ref) continue;
+    const be = {}, ue = {};
+    V2_BAND_SONG_FIELDS.forEach((f) => {
+      const v = s[f];
+      if (v !== void 0 && v !== "" && v !== false && v !== null) be[f] = v;
+    });
+    if (be.key === void 0) be.key = "";
+    V2_USER_SONG_FIELDS.forEach((f) => {
+      const v = s[f];
+      if (v !== void 0 && v !== "" && v !== false && v !== null) ue[f] = v;
+    });
+    bandOut.songs[s.id] = be;
+    userOut.songs[s.id] = ue;
+  }
+  (d.setlists || []).forEach((sl) => (sl.items || []).forEach((it) => {
+    if (!it.iid) it.iid = uid();
+  }));
+  bandOut.setlists = (d.setlists || []).filter((sl) => !sl.mine);
+  userOut.setlists = (d.setlists || []).filter((sl) => sl.mine).map(({ mine, ...sl }) => sl);
+  for (const [k, v] of Object.entries(d)) if (!V2_DB_SKIP.includes(k)) bandOut[k] = v;
+  return { cat: catOut, band: bandOut, user: userOut, mine: mineOut };
+}
+function mineRefEntry(s) {
+  const m = { ref: true };
+  [...V2_BAND_SONG_FIELDS, ...V2_USER_SONG_FIELDS].forEach((f) => {
+    const v = s[f];
+    if (f !== "hidden" && v !== void 0 && v !== "" && v !== false && v !== null) m[f] = v;
+  });
+  if (s.propose) m.propose = true;
+  return m;
+}
+function mineEntry(s, tuneUp) {
+  const play = playKeyFor(s, tuneUp), orig = (s.origKey || "").trim();
+  let crd = s.crd || "", crdKey = null;
+  if (crd && play) {
+    if (parseKeyName(orig)) {
+      crdKey = orig;
+      crd = crdInKey(crd, play, orig);
+    } else crdKey = play;
+  }
+  const m = { origKey: orig, crd, crdKey: crd ? crdKey : null };
+  V2_CAT_FIELDS.forEach((f) => {
+    m[f] = s[f] || "";
+  });
+  [...V2_BAND_SONG_FIELDS, ...V2_USER_SONG_FIELDS].forEach((f) => {
+    const v = s[f];
+    if (v !== void 0 && v !== "" && v !== false && v !== null) m[f] = v;
+  });
+  if (s.propose) m.propose = true;
+  MINE_LINK.forEach((f) => {
+    if (s[f]) m[f] = s[f];
+  });
+  if (s.share) m.share = true;
+  if (s.land) m.land = s.land;
+  return m;
+}
+function mineSig(e) {
+  if (!e) return "";
+  const k = parseKeyName(e.origKey) ? String(e.origKey).trim() : e.crdKey;
+  const crd = e.crdKey && k ? crdInKey(e.crd || "", e.crdKey, k) : e.crd || "";
+  const t = [e.title || "", e.tags || "", String(e.origKey || "").trim(), crd.replace(/[ \t\u00a0]+/g, " ").replace(/ *\n */g, "\n").trim()].join("\n");
+  let h = 2166136261;
+  for (let i = 0; i < t.length; i++) {
+    h ^= t.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return (h >>> 0).toString(36);
+}
+function slIids(sl) {
+  ((sl == null ? void 0 : sl.items) || []).forEach((it, i) => {
+    if (!it.iid) it.iid = sl.id + ":" + i;
+  });
+  return sl;
+}
+function mineFileName(cfg) {
+  return "mine_" + dataLogin(cfg) + ".json";
+}
+async function repoGetFile(cfg, path, onBranch, inRepo) {
+  const { owner } = dataRepoOf(cfg), repo = inRepo || DATA_REPO, branch = onBranch || DATA_BRANCH;
+  const headers = { "Accept": "application/vnd.github.raw+json" };
+  if (cfg == null ? void 0 : cfg.token) headers["Authorization"] = "token ".concat(cfg.token);
+  const apiUrl = "https://api.github.com/repos/".concat(owner, "/").concat(repo, "/contents/").concat(path, "?ref=").concat(encodeURIComponent(branch), "&_=").concat(Date.now());
+  let res;
+  try {
+    res = await fetch(apiUrl, { headers, cache: "no-store" });
+  } catch (e) {
+    res = null;
+  }
+  if (res && res.ok) return JSON.parse(await res.text());
+  if (res && res.status === 404) return null;
+  if (!res) throw new Error("GitHub unreachable");
+  const err = await res.json().catch(() => ({}));
+  throw new Error(err.message || "GET ".concat(res.status));
+}
+const NO_TOKEN = "Set your GitHub token first (\u2B06 Push settings): the data is in a private repo";
+async function fetchRepoData(cfg) {
+  cfg = cfg || getGithubConfig();
+  if (!(cfg == null ? void 0 : cfg.token)) throw new Error(NO_TOKEN);
+  await ghLoginEnsure(cfg);
+  const head = await dataHead(cfg).catch(() => null);
+  const [band, cat, user, mine] = await Promise.all([
+    repoGetFile(cfg, BAND_FILE, head || void 0),
+    repoGetFile(cfg, SONGS_FILE, head || void 0),
+    userFileGet(cfg),
+    personalGet(cfg, mineFileName(cfg))
+  ]);
+  if (!band) return null;
+  const d = composeDb(cat, band, user, mine);
+  if (head) d.baseSha = head;
+  return d;
+}
+async function dataHead(cfg) {
+  const r = await fetch(
+    "https://api.github.com/repos/".concat(DATA_OWNER, "/").concat(DATA_REPO, "/git/ref/heads/").concat(DATA_BRANCH),
+    { headers: { "Authorization": "token ".concat(cfg.token), "Accept": "application/vnd.github.v3+json" }, cache: "no-store" }
+  );
+  if (!r.ok) throw new Error("head ".concat(r.status));
+  return (await r.json()).object.sha;
+}
+function clearGithubConfig() {
+  if (!confirm("Clear the saved GitHub settings (token included) on this device?")) return;
+  localStorage.removeItem(GH_CFG_KEY);
+  document.getElementById("gh-token").value = "";
+  toast("GitHub settings cleared");
+}
+let ghConfigIntent = "push";
+function openGithubConfigModal(intent) {
+  ghConfigIntent = intent || "push";
+  const cfg = getGithubConfig() || {};
+  document.getElementById("gh-token").value = cfg.token || "";
+  document.getElementById("gh-repo-label").textContent = "".concat(DATA_OWNER, "/").concat(DATA_REPO, " \xB7 ").concat(DATA_BRANCH);
+  document.getElementById("github-modal-title").textContent = ghConfigIntent === "pull" ? "Pull from GitHub" : ghConfigIntent === "none" ? "GitHub token" : "Push to GitHub";
+  document.getElementById("gh-save-btn").textContent = ghConfigIntent === "pull" ? "Save & Pull" : ghConfigIntent === "none" ? "Save" : "Save & Push";
+  openModal("github-modal");
+  document.getElementById("gh-token").focus();
+}
+async function saveGithubConfig() {
+  const token = document.getElementById("gh-token").value.trim();
+  if (!token) {
+    toast("Paste your GitHub token");
+    return;
+  }
+  const old = getGithubConfig();
+  const cfg = { token, owner: DATA_OWNER, repo: DATA_REPO, branch: DATA_BRANCH };
+  if ((old == null ? void 0 : old.token) === token && old.login) cfg.login = old.login;
+  try {
+    const r = await fetch("https://api.github.com/repos/".concat(DATA_OWNER, "/").concat(DATA_REPO), { headers: { "Authorization": "token ".concat(token), "Accept": "application/vnd.github+json" }, cache: "no-store" });
+    if (!r.ok) throw new Error(r.status === 401 ? "the token was refused" : r.status === 404 ? "the token can't see ".concat(DATA_OWNER, "/").concat(DATA_REPO) : "GitHub ".concat(r.status));
+    await ghLoginEnsure(cfg);
+  } catch (e) {
+    toast("Not saved: " + e.message, 5e3);
+    return;
+  }
+  localStorage.setItem(GH_CFG_KEY, JSON.stringify(cfg));
+  closeModal("github-modal");
+  myBandsRefresh(true);
+  renderAdminTabBtn();
+  if (IS_GUEST) {
+    toast("Token saved: loading your band\u2026");
+    setTimeout(hardReloadPage, 600);
+    return;
+  }
+  if (ghConfigIntent === "pull") doPull(cfg);
+  else if (ghConfigIntent === "none") toast("Token saved");
+  else doPush(cfg);
+}
+async function pushToGithub() {
+  openGithubConfigModal("push");
+}
+async function repoGetWithSha(cfg, path, headers) {
+  const url = "https://api.github.com/repos/".concat(cfg.owner, "/").concat(cfg.repo, "/contents/").concat(path, "?ref=").concat(encodeURIComponent(cfg.branch), "&_=").concat(Date.now());
+  const r = await fetch(url, { headers, cache: "no-store" });
+  if (r.status === 404) return { json: null };
+  if (!r.ok) {
+    const e = await r.json().catch(() => ({}));
+    throw new Error(e.message || "GET ".concat(r.status));
+  }
+  const meta = await r.json();
+  let text;
+  if (meta.content && meta.encoding === "base64") {
+    const bin = atob(meta.content.replace(/\n/g, ""));
+    text = new TextDecoder().decode(Uint8Array.from(bin, (ch) => ch.charCodeAt(0)));
+  } else {
+    const raw = await fetch(
+      "https://api.github.com/repos/".concat(cfg.owner, "/").concat(cfg.repo, "/git/blobs/").concat(meta.sha),
+      { headers: { ...headers, "Accept": "application/vnd.github.raw+json" }, cache: "no-store" }
+    );
+    if (!raw.ok) throw new Error("GET ".concat(path, " ").concat(raw.status));
+    text = await raw.text();
+  }
+  return { json: JSON.parse(text), sha: meta.sha, text };
+}
+async function repoPutFile(cfg, path, text, sha, headers) {
+  const bytes = new TextEncoder().encode(text);
+  let bin = "";
+  for (let i = 0; i < bytes.length; i += 32768) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 32768));
+  const body = { message: "Update ".concat(path, " via Repertoire app"), content: btoa(bin), branch: cfg.branch };
+  if (sha) body.sha = sha;
+  const r = await fetch("https://api.github.com/repos/".concat(cfg.owner, "/").concat(cfg.repo, "/contents/").concat(path), { method: "PUT", headers, body: JSON.stringify(body) });
+  if (!r.ok) {
+    const e = await r.json().catch(() => ({}));
+    throw new Error("".concat(path, ": ").concat(e.message || "PUT " + r.status));
+  }
+}
+async function doPush(cfg) {
+  var _a2, _b2;
+  const btn = document.getElementById("btn-push");
+  btn.disabled = true;
+  btn.textContent = "\u2191\u2026";
+  try {
+    const headers = {
+      "Authorization": "token ".concat(cfg.token),
+      "Content-Type": "application/json",
+      "Accept": "application/vnd.github.v3+json"
+    };
+    await ghLoginEnsure(cfg);
+    const userPath = userFileName(cfg), ucfg = personalCfg(cfg);
+    await ensureBranch(cfg, ucfg.branch, headers, PERSONAL_REPO);
+    const minePath = mineFileName(cfg);
+    const [cat, band, user, mine] = await Promise.all([
+      repoGetWithSha(cfg, SONGS_FILE, headers),
+      repoGetWithSha(cfg, BAND_FILE, headers),
+      repoGetWithSha(ucfg, userPath, headers),
+      repoGetWithSha(ucfg, minePath, headers)
+    ]);
+    if (!user.json) user.from = await personalGet(cfg, userPath);
+    if (!mine.json) mine.from = await personalGet(cfg, minePath);
+    const fbCaps = liveSignedIn() && fbIsAdmin === false && fbRole !== null && fbRole !== "lead";
+    const lead = (((_b2 = (_a2 = band.json) == null ? void 0 : _a2.members) == null ? void 0 : _b2[dataLogin(cfg)]) === "lead" || isAdmin()) && !fbCaps;
+    let catIn = cat.json;
+    if (lead) {
+      catIn = JSON.parse(JSON.stringify(cat.json || { songs: {} }));
+      await sharePickUp(cfg, catIn);
+    }
+    const out = decomposeDb(db, catIn, band.json, user.json || user.from, dataLogin(cfg), mine.json || mine.from);
+    const files = [[SONGS_FILE, out.cat, cat, cfg, true], [BAND_FILE, out.band, band, cfg, true], [userPath, out.user, user, ucfg, false]];
+    if (mine.json || mine.from || Object.keys(out.mine.songs).length) files.push([minePath, out.mine, mine, ucfg, false]);
+    let wrote = 0, held = 0;
+    for (const [path, obj, prev, c, shared] of files) {
+      if (prev.json) {
+        const same = { ...obj };
+        if ("rev" in same) same.rev = prev.json.rev;
+        if (JSON.stringify(same) === JSON.stringify(prev.json)) continue;
+      }
+      if (shared && !lead) {
+        held++;
+        continue;
+      }
+      await repoPutFile(c, path, JSON.stringify(obj, null, 1), prev.sha, headers);
+      wrote++;
+    }
+    let proposed = 0;
+    if (!lead) proposed = await proposalWrite(cfg, ucfg, headers, cat.json, band.json);
+    save();
+    const msg = [];
+    if (wrote) msg.push(lead ? "Pushed to GitHub!" : "Your own data pushed.");
+    if (proposed) msg.push("".concat(proposed, " change").concat(proposed > 1 ? "s" : "", " (songs or setlists) sent to the band's leads as a proposal."));
+    toast(msg.join(" ") || "Nothing to push: the repo already matches", msg.length > 1 ? 5500 : 2600);
+    if (lead && liveCanRun() === true) {
+      await liveArchiveFlush();
+      fbBackupPush(cfg);
+    }
+  } catch (err) {
+    toast("Push failed: " + err.message, 4e3);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "\u2B06 Push";
+  }
+}
+const FB_BACKUP_NODES = ["info", "songs", "poster", "requests", "likes", "visits", "liveVisits", "state", "past", "pastPoster", "pastLikes", "pastNotes", "notes"];
+async function fbBackupData() {
+  const data = { profile: PROFILE, nodes: {} }, missing = [];
+  for (const n of FB_BACKUP_NODES) {
+    try {
+      const v = await fbReq("GET", n);
+      if (v != null) data.nodes[n] = v;
+    } catch (e) {
+      missing.push(n);
+    }
+  }
+  const reqs = data.nodes.requests;
+  if (reqs && typeof reqs === "object") {
+    for (const r of Object.values(reqs)) if (r && typeof r === "object") delete r.loc;
+  }
+  if (missing.length) data.unreadable = missing;
+  return data;
+}
+async function gitBlobSha(bytes) {
+  const head = new TextEncoder().encode("blob ".concat(bytes.length, "\0"));
+  const all = new Uint8Array(head.length + bytes.length);
+  all.set(head);
+  all.set(bytes, head.length);
+  const h = new Uint8Array(await crypto.subtle.digest("SHA-1", all));
+  return [...h].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+async function fbBackupPush(cfg) {
+  var _a2;
+  if (!liveSignedIn() || !(cfg == null ? void 0 : cfg.token)) return;
+  try {
+    const data = await fbBackupData();
+    if (((_a2 = data.unreadable) == null ? void 0 : _a2.length) === FB_BACKUP_NODES.length) return;
+    const bytes = new TextEncoder().encode(JSON.stringify(data, null, 2));
+    const file = "firebase_backup/".concat(PROFILE, ".json");
+    const url = "https://api.github.com/repos/".concat(cfg.owner, "/").concat(cfg.repo, "/contents/").concat(file);
+    const headers = { "Authorization": "token ".concat(cfg.token), "Content-Type": "application/json", "Accept": "application/vnd.github.v3+json" };
+    let sha;
+    const g = await fetch("".concat(url, "?ref=").concat(encodeURIComponent(cfg.branch)), { headers, cache: "no-store" });
+    if (g.ok) {
+      sha = (await g.json()).sha;
+      if (sha && sha === await gitBlobSha(bytes)) return;
+    } else if (g.status !== 404) throw new Error("GET ".concat(g.status));
+    let bin = "";
+    for (let i = 0; i < bytes.length; i += 32768) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 32768));
+    const body = { message: "Firebase backup ".concat(file, " via Repertoire app"), content: btoa(bin), branch: cfg.branch };
+    if (sha) body.sha = sha;
+    const r = await fetch(url, { method: "PUT", headers, body: JSON.stringify(body) });
+    if (!r.ok) {
+      const e = await r.json().catch(() => ({}));
+      throw new Error(e.message || "PUT ".concat(r.status));
+    }
+    toast("Live and past gigs backed up to GitHub");
+  } catch (e) {
+    toast("Firebase backup failed: " + e.message, 4500);
+  }
+}
+async function pullFromGithub() {
+  const cfg = getGithubConfig();
+  if (!cfg) {
+    openGithubConfigModal("pull");
+    return;
+  }
+  doPull(cfg);
+}
+async function doPull(cfg) {
+  const btn = document.getElementById("btn-pull");
+  btn.disabled = true;
+  btn.textContent = "\u2B07\u2026";
+  try {
+    const d = await fetchRepoData(cfg);
+    if (!d) throw new Error("".concat(BAND_FILE, " not found on branch ").concat(cfg.branch));
+    if (!Array.isArray(d.songs)) throw new Error("Invalid data");
+    if (!d.tagMeta) d.tagMeta = db.tagMeta || {};
+    migrateCrdPlayed(d);
+    const lines = pullDiffLines(db, d);
+    if (lines && !confirm("Pull ".concat(PROFILE, " from the repo? This device's copy will change:\n\n").concat(lines.join("\n"), "\n\nChanges not pushed yet are lost."))) return;
+    db = d;
+    migrateAll();
+    save();
+    applyUserSettings(d.userSettings);
+    renderAll();
+    if (crdSongId) renderCrdBody();
+    toast(lines ? "Pulled from GitHub!" : "Already up to date");
+    proposalsRefresh(true);
+  } catch (err) {
+    toast("Pull failed: " + err.message, 4e3);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "\u2B07 Pull";
+  }
+}
+(function() {
+  const handle = document.getElementById("sets-resize");
+  const sidebar = document.getElementById("sets-sidebar");
+  let dragging = false, startX = 0, startW = 0;
+  function onStart(e) {
+    dragging = true;
+    handle.classList.add("dragging");
+    startX = e.touches ? e.touches[0].clientX : e.clientX;
+    startW = sidebar.offsetWidth;
+    e.preventDefault();
+  }
+  function onMove(e) {
+    if (!dragging) return;
+    const x = e.touches ? e.touches[0].clientX : e.clientX;
+    sidebar.style.width = Math.max(120, Math.min(480, startW + x - startX)) + "px";
+  }
+  function onEnd() {
+    if (!dragging) return;
+    dragging = false;
+    handle.classList.remove("dragging");
+  }
+  handle.addEventListener("mousedown", onStart);
+  handle.addEventListener("touchstart", onStart, { passive: false });
+  document.addEventListener("mousemove", onMove);
+  document.addEventListener("touchmove", onMove, { passive: false });
+  document.addEventListener("mouseup", onEnd);
+  document.addEventListener("touchend", onEnd);
+})();
+const APP_BUILD = "2026-12-12 16:15";
+document.getElementById("app-build").textContent = "Build " + APP_BUILD;
+const UG_TYPES = ["ukulele-chords", "bass-tabs", "drum-tabs", "power-tab", "chords", "tabs", "tab", "official", "pro"];
+function parseUGUrl(url) {
+  if (!url) return null;
+  const m = url.match(/\/tab\/([^/?#]+)\/([^/?#]+)/);
+  if (!m) return /ultimate-guitar\.com\/tab\/\d+/i.test(url) ? { title: "", artist: "", ugLink: normalizeUG(url) } : null;
+  const artistSlug = m[1];
+  let titleSlug = m[2].replace(/-\d+$/, "");
+  for (const t of UG_TYPES) {
+    if (titleSlug.endsWith("-" + t)) {
+      titleSlug = titleSlug.slice(0, -(t.length + 1));
+      break;
+    }
+  }
+  const toTitle = (s) => s.split("-").map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(" ");
+  return { title: toTitle(titleSlug), artist: toTitle(artistSlug), ugLink: normalizeUG(url) };
+}
+function openUGImport(noFocus) {
+  document.getElementById("ug-import-url").value = "";
+  for (const f of ["ug-import-title", "ug-import-tags"]) {
+    const el = document.getElementById(f);
+    el.value = "";
+    el.dataset.auto = "";
+  }
+  document.getElementById("ug-import-crd").value = "";
+  delete document.getElementById("ug-import-crd").dataset.key;
+  document.getElementById("ug-import-key").value = "";
+  document.getElementById("ug-import-orig").value = "";
+  document.getElementById("ug-import-play").textContent = "";
+  document.getElementById("ug-import-capo").value = "";
+  document.getElementById("ug-import-tryout").checked = false;
+  document.getElementById("ug-import-mine").checked = !iAmLead();
+  document.getElementById("ug-import-btn").disabled = true;
+  openModal("ug-import-modal");
+  if (!noFocus) setTimeout(() => document.getElementById("ug-import-url").focus(), 0);
+}
+function ugShareMeta(text) {
+  let t = String(text || "").split("\n").map((l) => l.trim()).filter(Boolean).join(" ").replace(/\s*(on|at|via|from)\s+ultimate[- ]?guitar(\.com)?\b.*$/i, "").replace(/^(check out|look at|i found|listen to)\s*:?\s*/i, "").replace(/[\s:\-–—|]+$/, "").trim();
+  const m = t.match(/^(.+?)\s+by\s+(.+)$/i);
+  if (!m) return { title: "", artist: "" };
+  const title = m[1].replace(/\s*\(?\b(official|chords|tabs?|ukulele chords|bass tabs|guitar pro|power tab|pro|ver(sion)?\s*\d+)\b\)?\s*$/ig, "").replace(/^["“'‘]+|["”'’]+$/g, "").trim();
+  return { title, artist: m[2].replace(/^["“'‘]+|["”'’]+$/g, "").trim() };
+}
+function pasteUGLink() {
+  var _a2;
+  const more = document.getElementById("hdr-more");
+  if (more.classList.contains("open")) toggleHdrMore();
+  const fail = () => toast("Can\u2019t read the clipboard");
+  if (!((_a2 = navigator.clipboard) == null ? void 0 : _a2.readText)) {
+    fail();
+    return;
+  }
+  navigator.clipboard.readText().then((t) => {
+    const link = String(t || "").match(UG_LINK_RE);
+    if (!link) {
+      toast("No Ultimate Guitar link in the clipboard \u2014 in the UG app: Share \u2192 Copy link");
+      return;
+    }
+    openUGImport(true);
+    document.getElementById("ug-import-url").value = link[0];
+    const meta = ugShareMeta(t.replace(link[0], ""));
+    if (meta.title) {
+      const el = document.getElementById("ug-import-title");
+      el.value = meta.title;
+      el.dataset.auto = "1";
+    }
+    if (meta.artist) {
+      const el = document.getElementById("ug-import-tags");
+      el.value = meta.artist;
+      el.dataset.auto = "1";
+    }
+    onUGImportInput();
+    if (!document.getElementById("ug-import-title").value.trim()) {
+      toast("This link has no song name \u2014 type the title, then copy the chords and tap \u{1F4CB} Paste chords", 4500);
+      return;
+    }
+    toast("Now copy the chords in the UG app and tap \u{1F4CB} Paste chords");
+  }, fail);
+}
+function onUGImportInput() {
+  const url = document.getElementById("ug-import-url").value.trim();
+  const parsed = parseUGUrl(url);
+  const fill = (id, v) => {
+    const el = document.getElementById(id);
+    if (v && (!el.value.trim() || el.dataset.auto === "1")) {
+      el.value = v;
+      el.dataset.auto = "1";
+    }
+  };
+  if (parsed) {
+    fill("ug-import-title", parsed.title);
+    fill("ug-import-tags", parsed.artist);
+  }
+  document.getElementById("ug-import-btn").disabled = !parsed;
+}
+function quickAddUGImport() {
+  const url = document.getElementById("ug-import-url").value.trim();
+  const parsed = parseUGUrl(url);
+  if (!parsed) return;
+  const titleEl = document.getElementById("ug-import-title");
+  const title = titleEl.value.trim();
+  if (!title) {
+    toast("Type the song title");
+    titleEl.focus();
+    return;
+  }
+  const tags = document.getElementById("ug-import-tags").value.trim() || parsed.artist || "";
+  db.songs.push({
+    id: uid(),
+    title,
+    tags,
+    key: document.getElementById("ug-import-key").value.trim(),
+    capo: document.getElementById("ug-import-capo").value.trim(),
+    harp: "",
+    origKey: document.getElementById("ug-import-orig").value.trim(),
+    crd: formSheetToPlay("ug-import-"),
+    tryOut: !document.getElementById("ug-import-tryout").checked,
+    lyricsOnly: false,
+    ...document.getElementById("ug-import-mine").checked ? { mine: true } : {}
+  });
+  save();
+  renderAll();
+  closeModal("ug-import-modal");
+  toast("Song added");
+}
+const UG_LINK_RE = /https?:\/\/\S*ultimate-guitar\.com\/\S+/i;
+function tidyPastedChords(t) {
+  return String(t || "").replace(/\r\n?/g, "\n").replace(/\[\/?(ch|tab)\]/g, "").replace(/ /g, " ").replace(/[ \t]+$/gm, "").replace(/\n{3,}/g, "\n\n").replace(/^\n+/, "").replace(/\s+$/, "");
+}
+function pasteCrdInto(id) {
+  var _a2;
+  const el = document.getElementById(id);
+  if (!el) return;
+  const fail = () => toast("Can\u2019t read the clipboard \u2014 long-press the box and Paste");
+  if (!((_a2 = navigator.clipboard) == null ? void 0 : _a2.readText)) {
+    fail();
+    return;
+  }
+  navigator.clipboard.readText().then((t) => {
+    if (!t || !t.trim()) {
+      toast("Clipboard is empty");
+      return;
+    }
+    const link = t.length < 400 && t.match(UG_LINK_RE);
+    if (link && id === "ug-import-crd" && document.getElementById("ug-import-url").value.trim()) {
+      toast("The clipboard still holds the link \u2014 copy the chords in the UG app first");
+      return;
+    }
+    if (link && id === "ug-import-crd") {
+      const lf = document.getElementById("ug-import-url");
+      lf.value = link[0];
+      lf.dispatchEvent(new Event("input", { bubbles: true }));
+      toast("UG link pasted \u2014 now copy the chords and Paste again");
+      return;
+    }
+    if (link) {
+      toast("That\u2019s a UG link \u2014 copy the chords in the UG app, then Paste");
+      return;
+    }
+    if (el.value.trim() && !confirm("Replace the current chord sheet with the pasted one?")) return;
+    const r = crdAutoFix(tidyPastedChords(t)), sum = crdFixSummary(r.notes);
+    el.value = r.text;
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+    const capoEl = document.getElementById(id.replace(/crd$/, "capo"));
+    const capo = r.capo && capoEl && !capoEl.value.trim() && r.capo !== "0";
+    if (capo) {
+      capoEl.value = r.capo;
+      capoEl.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+    toast("Chords pasted" + (sum || capo ? " \u2014 " + [sum, capo ? "capo " + r.capo + " from the sheet" : ""].filter(Boolean).join(", ") : ""), sum ? 4e3 : void 0);
+  }, fail);
+}
+document.getElementById("ug-import-url").addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && !document.getElementById("ug-import-btn").disabled) quickAddUGImport();
+});
+document.getElementById("ug-import-tags").addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && tagAcEl.style.display === "none" && !document.getElementById("ug-import-btn").disabled) quickAddUGImport();
+});
+const tagAcEl = document.getElementById("tag-ac");
+let tagAcTarget = null;
+function allTags() {
+  const s = /* @__PURE__ */ new Set();
+  db.songs.forEach((song) => (song.tags || "").split(",").map((t) => t.trim()).filter(Boolean).forEach((t) => s.add(t)));
+  return [...s].sort((a, b) => a.localeCompare(b));
+}
+function showTagAc(input) {
+  tagAcTarget = input;
+  const val = input.value;
+  const lastComma = val.lastIndexOf(",");
+  const partial = val.slice(lastComma + 1).trimStart().toLowerCase();
+  if (!partial) {
+    hideTagAc();
+    return;
+  }
+  const already = val.split(",").map((t) => t.trim().toLowerCase()).filter(Boolean);
+  const matches = allTags().filter((t) => t.toLowerCase().startsWith(partial) && !already.includes(t.toLowerCase()));
+  if (!matches.length) {
+    hideTagAc();
+    return;
+  }
+  const rect = input.getBoundingClientRect();
+  tagAcEl.style.left = rect.left + "px";
+  tagAcEl.style.top = rect.bottom + 4 + "px";
+  tagAcEl.style.width = rect.width + "px";
+  tagAcEl.innerHTML = matches.slice(0, 8).map(
+    (t) => '<div class="tag-ac-item" onmousedown="selectTagAc(event,'.concat(jsq(t), ')">').concat(esc(t), "</div>")
+  ).join("");
+  tagAcEl.style.display = "block";
+}
+function hideTagAc() {
+  tagAcEl.style.display = "none";
+  tagAcTarget = null;
+}
+function selectTagAc(e, tag) {
+  e.preventDefault();
+  if (!tagAcTarget) return;
+  const val = tagAcTarget.value;
+  const lastComma = val.lastIndexOf(",");
+  const prefix = lastComma >= 0 ? val.slice(0, lastComma + 1) + " " : "";
+  tagAcTarget.value = prefix + tag + ", ";
+  tagAcTarget.focus();
+  hideTagAc();
+}
+document.addEventListener("input", (e) => {
+  if (["f-tags", "ie-tags", "ug-import-tags"].includes(e.target.id)) showTagAc(e.target);
+});
+document.addEventListener("focusout", (e) => {
+  if (["f-tags", "ie-tags", "ug-import-tags"].includes(e.target.id)) setTimeout(hideTagAc, 150);
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && tagAcEl.style.display !== "none") {
+    hideTagAc();
+    e.stopPropagation();
+  }
+});
+const FB_CFG_KEY = "rep_firebase";
+const LIVE_SET_KEY = "rep_live_set_" + PROFILE + DATA_NS;
+const LIVE_VIEW_KEY = "rep_live_view_" + PROFILE + DATA_NS;
+const LIVE_GIG_KEY = "rep_live_gig_" + PROFILE + DATA_NS;
+const LIVE_IMG_KEY = "rep_live_img_" + PROFILE + DATA_NS;
+const LIVE_ROUND_KEY = "rep_live_round_" + PROFILE + DATA_NS;
+const LIVE_PUB_KEY = "rep_live_pub_" + PROFILE + DATA_NS;
+const LIVE_NOW_KEY = "rep_live_now_" + PROFILE + DATA_NS;
+function liveReqRound() {
+  if (liveState) return +liveState.reqRound || 0;
+  try {
+    return +localStorage.getItem(LIVE_ROUND_KEY) || 0;
+  } catch {
+    return 0;
+  }
+}
+function liveReqCounts() {
+  const out = {};
+  liveReqList().forEach((r) => {
+    if (r.songId && db.songs.some((s) => s.id === r.songId)) out[r.songId] = (out[r.songId] || 0) + 1;
+  });
+  return out;
+}
+function liveReqLoaded(r) {
+  const rr = liveReqRound();
+  return !!(r == null ? void 0 : r.locNote) || rr > 0 && +(r == null ? void 0 : r.at) > 0 && +r.at < rr - 6e5;
+}
+function liveLikeLoaded(phone) {
+  return String(phone).startsWith("snp");
+}
+function liveReqCountsOwn() {
+  const out = {};
+  liveReqList().forEach((r) => {
+    if (r.songId && !liveReqLoaded(r) && db.songs.some((s) => s.id === r.songId)) out[r.songId] = (out[r.songId] || 0) + 1;
+  });
+  return out;
+}
+function liveLikeCountsOwn() {
+  const out = {};
+  db.songs.forEach((s) => {
+    const v = liveLikes == null ? void 0 : liveLikes[fbKey(s.id)];
+    const n = v && typeof v === "object" ? Object.keys(v).filter((ph) => !liveLikeLoaded(ph)).length : 0;
+    if (n) out[s.id] = n;
+  });
+  return out;
+}
+function liveLikeRound() {
+  if (liveState) return +liveState.likeRound || 0;
+  try {
+    return +localStorage.getItem(LIVE_LIKE_ROUND_KEY) || 0;
+  } catch {
+    return 0;
+  }
+}
+const LIVE_LIKE_ROUND_KEY = "rep_live_like_round_" + PROFILE + DATA_NS;
+let liveState = null, liveStateP = null;
+function fbObj(x) {
+  if (Array.isArray(x)) {
+    const o = {};
+    x.forEach((v, i) => {
+      if (v != null) o[i] = v;
+    });
+    return o;
+  }
+  return x && typeof x === "object" ? x : {};
+}
+function tallyKeys(byId) {
+  return Object.fromEntries(Object.entries(byId || {}).filter(([, n]) => +n > 0).map(([id, n]) => [fbKey(id), +n]));
+}
+function liveStateErrMsg(e) {
+  return /permission/i.test((e == null ? void 0 : e.message) || "") ? "the Firebase rules need the new `state` part \u2014 paste the rules from FIREBASE_SETUP.md again" : (e == null ? void 0 : e.message) || "error";
+}
+function tallyRoundKey(round) {
+  return round === "backup" ? "backup" : "r" + (+round || 0);
+}
+function liveStateEnsure(fresh) {
+  if (liveState && !fresh) return Promise.resolve(liveState);
+  if (liveStateP) return liveStateP;
+  liveStateP = (async () => {
+    let st = await fbReq("GET", "state");
+    if (!st || typeof st !== "object") st = liveCanRun() === false ? {} : await liveStateMigrate();
+    liveState = st;
+    try {
+      if (st.reqRound) localStorage.setItem(LIVE_ROUND_KEY, String(st.reqRound));
+      if (st.likeRound) localStorage.setItem(LIVE_LIKE_ROUND_KEY, String(st.likeRound));
+    } catch {
+    }
+    return st;
+  })().finally(() => {
+    liveStateP = null;
+  });
+  return liveStateP;
+}
+async function liveStateRefresh() {
+  try {
+    await liveStateEnsure(true);
+  } catch (e) {
+    toast("Couldn't read the totals: " + liveStateErrMsg(e), 4500);
+    return;
+  }
+  if (document.getElementById("live-visits")) renderLiveVisits();
+}
+async function liveStateMigrate() {
+  const old = db.songTally || {};
+  const rounds = (m) => Object.fromEntries(Object.entries(m || {}).map(([r, c]) => [tallyRoundKey(r), tallyKeys(c)]).filter(([, c]) => Object.keys(c).length));
+  let rq = 0, lk = 0;
+  try {
+    rq = +localStorage.getItem(LIVE_ROUND_KEY) || 0;
+    lk = +localStorage.getItem(LIVE_LIKE_ROUND_KEY) || 0;
+  } catch {
+  }
+  const tally = { likes: rounds(old.likes), reqs: rounds(old.reqs) };
+  if (old.phones) tally.phones = { ...old.phones };
+  else if (+old.visits) tally.phones = { _older: +old.visits };
+  if (old.base) tally.base = { likes: tallyKeys(old.base.likes), reqs: tallyKeys(old.base.reqs), visits: +old.base.visits || 0, phones: +old.base.phones || 0 };
+  const st = { reqRound: rq || Date.now(), likeRound: lk || Date.now(), tally, migratedAt: Date.now() };
+  await fbReq("PUT", "state", st);
+  if (db.songTally) {
+    delete db.songTally;
+    save();
+  }
+  return st;
+}
+function liveTally() {
+  const t = (liveState == null ? void 0 : liveState.tally) || {};
+  if (!(liveState == null ? void 0 : liveState.tally) && !(liveState == null ? void 0 : liveState.stamp)) return {};
+  const idOf = {};
+  db.songs.forEach((x) => {
+    idOf[fbKey(x.id)] = x.id;
+  });
+  const songs = (m) => {
+    const o = {};
+    Object.entries(fbObj(m)).forEach(([k, n]) => {
+      if (idOf[k] && +n > 0) o[idOf[k]] = +n;
+    });
+    return o;
+  };
+  const rounds = (m) => {
+    const o = {};
+    Object.entries(fbObj(m)).forEach(([r, c]) => {
+      o[r[0] === "r" ? r.slice(1) : r] = songs(c);
+    });
+    return o;
+  };
+  const out = { likes: rounds(t.likes), reqs: rounds(t.reqs) };
+  const st = (liveState == null ? void 0 : liveState.stamp) || {};
+  const merge = (kind, counts) => Object.entries(counts).forEach(([rk, c]) => {
+    const r = rk[0] === "r" ? rk.slice(1) : rk, o = out[kind][r] = out[kind][r] || {};
+    Object.entries(c).forEach(([k, n]) => {
+      const id = idOf[k];
+      if (id && n > (o[id] || 0)) o[id] = n;
+    });
+  });
+  const lc = {}, rc = {};
+  Object.entries(fbObj(st.likes)).forEach(([rk, songsM]) => {
+    lc[rk] = {};
+    Object.entries(fbObj(songsM)).forEach(([k, ph]) => {
+      const n = Object.keys(fbObj(ph)).length;
+      if (n) lc[rk][k] = n;
+    });
+  });
+  Object.entries(fbObj(st.reqs)).forEach(([rk, ids]) => {
+    rc[rk] = {};
+    Object.values(fbObj(ids)).forEach((k) => {
+      if (typeof k === "string") rc[rk][k] = (rc[rk][k] || 0) + 1;
+    });
+  });
+  merge("likes", lc);
+  merge("reqs", rc);
+  if (t.phones) out.phones = { ...fbObj(t.phones) };
+  if (t.base) out.base = { likes: songs(t.base.likes), reqs: songs(t.base.reqs), visits: +t.base.visits || 0, phones: +t.base.phones || 0 };
+  return out;
+}
+const LIVE_GIG = PROFILE + DATA_NS;
+const FB_SETUP_URL = "https://github.com/andreabarsanti-alt/Repertoire/blob/main/FIREBASE_SETUP.md";
+const QR_LIB_URLS = [
+  "https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js",
+  "https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"
+];
+let fbIdToken = null, fbIdExp = 0;
+let liveReqs = {};
+let liveInfo = null;
+let liveES = null, liveESState = "off", liveTokenTimer = null, liveRetryTimer = null;
+let liveSeen = null;
+let liveFresh = /* @__PURE__ */ new Set();
+let liveShowDone = true, liveEditingSetup = false;
+const LIVE_LOC_KEY = "rep_live_loc_" + PROFILE + DATA_NS;
+const LIVE_NEAR_M = 300;
+function getLiveGig() {
+  try {
+    return JSON.parse(localStorage.getItem(LIVE_GIG_KEY) || "null") || {};
+  } catch {
+    return {};
+  }
+}
+function liveGigPatch() {
+  const g = getLiveGig(), at = g.when ? new Date(g.when).getTime() : NaN;
+  return { gigPlace: (g.place || "").trim().slice(0, 120) || null, gigAt: Number.isFinite(at) ? at : null };
+}
+let liveGigTimer = null;
+function liveSetGig() {
+  var _a2, _b2;
+  const place = ((_a2 = document.getElementById("live-gig-place")) == null ? void 0 : _a2.value) || "";
+  const when = ((_b2 = document.getElementById("live-gig-when")) == null ? void 0 : _b2.value) || "";
+  localStorage.setItem(LIVE_GIG_KEY, JSON.stringify({ place, when }));
+  if (!livePublished()) return;
+  clearTimeout(liveGigTimer);
+  liveGigTimer = setTimeout(async () => {
+    try {
+      await fbReq("PATCH", "info", liveGigPatch());
+      toast("Gig place/time updated on the audience page");
+    } catch (e) {
+      toast("Update failed: " + e.message, 4500);
+    }
+  }, 800);
+}
+const LIVE_IMG_MAX = 1200, LIVE_IMG_BYTES = 45e4;
+function getLiveImg() {
+  return localStorage.getItem(LIVE_IMG_KEY) || "";
+}
+function liveShrinkImage(file, max = LIVE_IMG_MAX, bytes = LIVE_IMG_BYTES) {
+  return new Promise((resolve, reject) => {
+    const isUrl = typeof file === "string", url = isUrl ? file : URL.createObjectURL(file), im = new Image();
+    const done = () => {
+      if (!isUrl) URL.revokeObjectURL(url);
+    };
+    im.onload = () => {
+      done();
+      const k = Math.min(1, max / Math.max(im.naturalWidth, im.naturalHeight));
+      let w = Math.round(im.naturalWidth * k), h = Math.round(im.naturalHeight * k), out = "";
+      for (let i = 0; i < 6; i++) {
+        const c = document.createElement("canvas");
+        c.width = w;
+        c.height = h;
+        const g = c.getContext("2d");
+        g.fillStyle = "#fff";
+        g.fillRect(0, 0, w, h);
+        g.drawImage(im, 0, 0, w, h);
+        out = c.toDataURL("image/jpeg", i < 3 ? 0.82 - i * 0.12 : 0.6);
+        if (out.length <= bytes) break;
+        if (i >= 2) {
+          w = Math.round(w * 0.8);
+          h = Math.round(h * 0.8);
+        }
+      }
+      resolve(out);
+    };
+    im.onerror = () => {
+      done();
+      reject(new Error("not an image this device can read"));
+    };
+    im.src = url;
+  });
+}
+async function livePushImg() {
+  const img = getLiveImg();
+  if (img) {
+    const at = Date.now();
+    await fbReq("PUT", "poster", { img, at });
+    await fbReq("PATCH", "info", { posterV: at });
+  } else {
+    await fbReq("PATCH", "info", { posterV: null });
+    await fbReq("DELETE", "poster");
+  }
+}
+async function livePickImg(input) {
+  var _a2;
+  const f = (_a2 = input.files) == null ? void 0 : _a2[0];
+  input.value = "";
+  if (!f) return;
+  let img;
+  try {
+    img = await liveShrinkImage(f);
+  } catch (e) {
+    toast("Image failed: " + e.message, 4500);
+    return;
+  }
+  try {
+    localStorage.setItem(LIVE_IMG_KEY, img);
+  } catch {
+    toast("Image too big to keep on this device");
+    return;
+  }
+  renderLive();
+  if (!livePublished()) {
+    toast("Image saved \u2014 it goes on the audience page when you publish");
+    return;
+  }
+  try {
+    await livePushImg();
+    toast("Image updated on the audience page");
+  } catch (e) {
+    toast("Image upload failed: " + e.message, 4500);
+  }
+}
+async function liveRemoveImg() {
+  if (!confirm("Remove the gig image?")) return;
+  localStorage.removeItem(LIVE_IMG_KEY);
+  renderLive();
+  if (!livePublished()) return;
+  try {
+    await livePushImg();
+    toast("Image removed from the audience page");
+  } catch (e) {
+    toast("Update failed: " + e.message, 4500);
+  }
+}
+function getVenueLoc() {
+  try {
+    return JSON.parse(localStorage.getItem(LIVE_LOC_KEY) || "null");
+  } catch {
+    return null;
+  }
+}
+function liveCaptureVenue(manual) {
+  if (!navigator.geolocation) {
+    if (manual) toast("Location isn't available on this device");
+    return;
+  }
+  navigator.geolocation.getCurrentPosition((p) => {
+    localStorage.setItem(LIVE_LOC_KEY, JSON.stringify({ lat: p.coords.latitude, lng: p.coords.longitude, acc: Math.round(p.coords.accuracy || 0), at: Date.now() }));
+    if (manual) toast("Venue location set");
+    renderLive();
+  }, (e) => {
+    if (manual) toast(e.code === 1 ? "Location permission denied \u2014 allow it for this site in Settings" : "Couldn't get your location", 4e3);
+  }, { enableHighAccuracy: true, timeout: 15e3, maximumAge: 6e4 });
+}
+function distM(a, b) {
+  const R = 6371e3, rad = Math.PI / 180;
+  const dLat = (b.lat - a.lat) * rad, dLng = (b.lng - a.lng) * rad;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+function fmtDist(m) {
+  return m < 1e3 ? Math.round(m / 10) * 10 + " m" : (m < 1e4 ? (m / 1e3).toFixed(1) : Math.round(m / 1e3)) + " km";
+}
+function liveLocState(r) {
+  const v = getVenueLoc(), l = r.loc;
+  if (!l || typeof l.lat !== "number" || typeof l.lng !== "number") return r.locNote ? liveLocNoteState(r.locNote) : "none";
+  if (!v) return "novenue";
+  return distM(v, l) <= LIVE_NEAR_M + Math.min(+l.acc || 0, 1500) + Math.min(+v.acc || 0, 1500) ? "near" : "far";
+}
+function liveLocNoteState(t) {
+  return /Not in the audience/i.test(t) ? "far" : /In the audience/i.test(t) ? "near" : /Venue not set/i.test(t) ? "novenue" : "none";
+}
+function liveLocBadge(r) {
+  const v = getVenueLoc();
+  const l = r.loc;
+  if ((!l || typeof l.lat !== "number") && r.locNote) {
+    const st = liveLocNoteState(r.locNote);
+    return '<span class="live-loc '.concat(st === "near" ? "near" : st === "far" ? "far" : "unknown", '" title="As checked when the snapshot was taken">').concat(esc(r.locNote), "</span>");
+  }
+  if (!l || typeof l.lat !== "number" || typeof l.lng !== "number") return '<span class="live-loc unknown" title="The phone didn\'t share its location">\u{1F4CD} No location</span>';
+  if (!v) return '<span class="live-loc unknown" title="Set the venue location to check">\u{1F4CD} Venue not set</span>';
+  const d = distM(v, l);
+  const limit = LIVE_NEAR_M + Math.min(+l.acc || 0, 1500) + Math.min(+v.acc || 0, 1500);
+  return d <= limit ? '<span class="live-loc near" title="'.concat(fmtDist(d), ' from where you set the venue">\u{1F4CD} In the audience</span>') : '<span class="live-loc far" title="'.concat(fmtDist(d), ' from where you set the venue">\u26A0 Not in the audience \xB7 ').concat(fmtDist(d), "</span>");
+}
+let liveBoardTimer = null, liveBoardLast = null;
+let liveAudio = null;
+function getFbConfig() {
+  try {
+    return JSON.parse(localStorage.getItem(FB_CFG_KEY) || "null");
+  } catch {
+    return null;
+  }
+}
+function saveFbConfig(c) {
+  if (c) localStorage.setItem(FB_CFG_KEY, JSON.stringify(c));
+  else localStorage.removeItem(FB_CFG_KEY);
+}
+function normDbUrl(u) {
+  u = (u || "").trim().replace(/\/+$/, "");
+  if (u && !/^https?:\/\//i.test(u)) u = "https://" + u;
+  return u;
+}
+function livePubIds() {
+  try {
+    return JSON.parse(localStorage.getItem(LIVE_PUB_KEY) || "null");
+  } catch {
+    return null;
+  }
+}
+function livePublished() {
+  return Array.isArray(livePubIds());
+}
+function setLivePub(ids) {
+  ids ? localStorage.setItem(LIVE_PUB_KEY, JSON.stringify(ids)) : localStorage.removeItem(LIVE_PUB_KEY);
+}
+function liveSignedIn() {
+  const c = getFbConfig();
+  return !!((c == null ? void 0 : c.apiKey) && (c == null ? void 0 : c.dbUrl) && (c == null ? void 0 : c.refreshToken));
+}
+function fbKey(id) {
+  return String(id).replace(/[.#$\[\]\/]/g, "_");
+}
+function fbAuthError(j) {
+  var _a2;
+  const m = ((_a2 = j == null ? void 0 : j.error) == null ? void 0 : _a2.message) || "";
+  if (/INVALID_LOGIN_CREDENTIALS|INVALID_PASSWORD|EMAIL_NOT_FOUND|INVALID_EMAIL/.test(m)) return "Wrong email or password";
+  if (/API key not valid|API_KEY_INVALID/i.test(m)) return "The Web API key is not valid \u2014 check it under Firebase settings";
+  if (/OPERATION_NOT_ALLOWED|PASSWORD_LOGIN_DISABLED/.test(m)) return "Email/Password sign-in is not enabled in Firebase (Authentication \u2192 Sign-in method)";
+  if (/TOO_MANY_ATTEMPTS/.test(m)) return "Too many attempts \u2014 try again in a few minutes";
+  return m || "Sign-in failed";
+}
+async function fbSignIn(email, password) {
+  const cfg = getFbConfig();
+  const r = await fetch("https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=".concat(encodeURIComponent(cfg.apiKey)), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email, password, returnSecureToken: true })
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(fbAuthError(j));
+  fbIdToken = j.idToken;
+  fbIdExp = Date.now() + (+j.expiresIn || 3600) * 1e3;
+  fbUid = j.localId || null;
+  fbIsAdmin = null;
+  saveFbConfig({ ...cfg, email, refreshToken: j.refreshToken, uid: fbUid });
+}
+async function fbToken() {
+  if (fbIdToken && Date.now() < fbIdExp - 6e4) return fbIdToken;
+  const cfg = getFbConfig();
+  if (!(cfg == null ? void 0 : cfg.refreshToken)) throw new Error("Not signed in");
+  const r = await fetch("https://securetoken.googleapis.com/v1/token?key=".concat(encodeURIComponent(cfg.apiKey)), {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: "grant_type=refresh_token&refresh_token=" + encodeURIComponent(cfg.refreshToken)
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) {
+    if (r.status === 400) {
+      saveFbConfig({ ...cfg, refreshToken: null });
+      liveDisconnect();
+      renderLive();
+      toast("Live: signed out of Firebase \u2014 sign in again");
+    }
+    throw new Error(fbAuthError(j));
+  }
+  fbIdToken = j.id_token;
+  fbIdExp = Date.now() + (+j.expires_in || 3600) * 1e3;
+  fbUid = j.user_id || fbUid;
+  if (j.refresh_token && j.refresh_token !== cfg.refreshToken || fbUid && cfg.uid !== fbUid)
+    saveFbConfig({ ...cfg, refreshToken: j.refresh_token || cfg.refreshToken, uid: fbUid });
+  return fbIdToken;
+}
+let fbUid = null, fbIsAdmin = null, fbRole = null, fbLogin = null;
+function liveCanRun() {
+  if (!liveSignedIn()) return true;
+  if (fbIsAdmin === true) return true;
+  if (fbRole === "lead" && ghCapsLead() !== true) return true;
+  return fbIsAdmin === null ? null : false;
+}
+function ghRole() {
+  var _a2, _b2;
+  const l = (_a2 = getGithubConfig()) == null ? void 0 : _a2.login, v = myBands();
+  if (!l || !v || v.login !== l) return null;
+  return ((_b2 = v.bands.find((b) => b.id === PROFILE)) == null ? void 0 : _b2.role) || "";
+}
+function ghCapsLead() {
+  var _a2;
+  const r = ghRole();
+  return r !== null && r !== "lead" && !(((_a2 = getGithubConfig()) == null ? void 0 : _a2.login) && ADMIN_LOGINS.includes(getGithubConfig().login));
+}
+function identityClash() {
+  var _a2;
+  if (!liveSignedIn()) return "";
+  const l = (_a2 = getGithubConfig()) == null ? void 0 : _a2.login;
+  if (!l) return "";
+  if (fbLogin && fbLogin !== l) return "This Firebase account belongs to GitHub user ".concat(fbLogin, ", but the token here is ").concat(l, "'s.");
+  if (fbIsAdmin !== false || fbRole === null) return "";
+  const g = ghRole();
+  if (g === null) return "";
+  const word = (r) => r === "lead" ? "a lead" : r === "mate" ? "a mate" : "not a member";
+  if ((g || "") !== (fbRole || "")) return "GitHub (".concat(l, ") says you're ").concat(word(g), " in this band, Firebase says ").concat(word(fbRole), ".");
+  return "";
+}
+let identityWarned = "";
+function identityCheck() {
+  const c = identityClash();
+  if (c && c !== identityWarned) toast("\u26A0 Your GitHub and Firebase sign-ins don't match \u2014 see \u22EF \u2192 \u{1F464} Account", 5e3);
+  identityWarned = c;
+}
+async function identityLink() {
+  var _a2, _b2, _c2;
+  const l = (_a2 = getGithubConfig()) == null ? void 0 : _a2.login, uid2 = fbMyUid();
+  if (!l || !uid2) return;
+  if (!confirm("Link this Firebase account (".concat(((_b2 = getFbConfig()) == null ? void 0 : _b2.email) || "", ") to GitHub user ").concat(l, "?"))) return;
+  try {
+    await fbRoot("PUT", "people/" + uid2, { email: String(((_c2 = getFbConfig()) == null ? void 0 : _c2.email) || "").toLowerCase().slice(0, 120), login: l, at: { ".sv": "timestamp" } });
+    fbLogin = l;
+    toast("Linked");
+    identityWarned = "";
+  } catch (e) {
+    toast("Couldn't link: " + e.message, 4e3);
+  }
+  renderAccount();
+  renderLiveTabs();
+}
+function liveIsMate() {
+  return liveSignedIn() && fbIsAdmin === false && (fbRole === "mate" || fbRole === "lead" && ghCapsLead() && ghRole() === "mate");
+}
+function renderLiveTabs() {
+  var _a2, _b2;
+  renderFollowBtn();
+  const lead = liveCanRun() !== false, member = lead || liveIsMate();
+  const show = (tab, on) => {
+    const b = document.querySelector('.tab-btn[data-tab="'.concat(tab, '"]'));
+    if (b) b.style.display = on ? "" : "none";
+    return on;
+  };
+  const okLive = show("live", lead), okPg = show("pastgigs", lead), okReq = show("requests", member && !lead);
+  const active = (_a2 = document.querySelector(".tab-btn.active")) == null ? void 0 : _a2.dataset.tab;
+  if (active === "live" && !okLive || active === "pastgigs" && !okPg || active === "requests" && !okReq)
+    (_b2 = document.querySelector('.tab-btn[data-tab="songs"]')) == null ? void 0 : _b2.click();
+}
+function liveRoleNote(what) {
+  var _a2, _b2;
+  const ok = liveCanRun();
+  if (ok === null) return '<div class="empty" style="padding:40px 10px">Checking your role in this band\u2026</div>';
+  const who = esc(((_a2 = getFbConfig()) == null ? void 0 : _a2.email) || "this account");
+  const band = esc(((_b2 = getProfiles().find((p) => p.id === PROFILE)) == null ? void 0 : _b2.name) || PROFILE);
+  return '<div class="empty" style="padding:40px 10px">'.concat(what, " is for ").concat(band, "'s leads.<br>You're signed in as <b>").concat(who, "</b>").concat(fbRole === "mate" ? ", a mate in this band" : ", not a member of this band", '.<br><br>\n    <button class="btn btn-secondary btn-sm" onclick="liveSignOut()">Sign out</button></div>');
+}
+function liveForgetAccount() {
+  liveDisconnect();
+  liveReqs = {};
+  liveSeen = null;
+  liveFresh.clear();
+  liveInfo = null;
+  liveBoardLast = null;
+  liveNowLast = null;
+  liveEtaLast = null;
+  liveLikes = null;
+  liveVisits = null;
+  liveLiveVisits = null;
+  liveFriends = null;
+  liveState = null;
+  livePg = null;
+  livePgLikes = null;
+  livePgNotes = null;
+  livePgGeneral = null;
+  livePgAt = 0;
+  liveVisitsAt = 0;
+  adminData = null;
+  fbIsAdmin = null;
+  fbRole = null;
+  fbLogin = null;
+  followDisconnect();
+  renderLiveBadge();
+  setTimeout(() => proposalsRefresh(true), 0);
+}
+function fbMyUid() {
+  var _a2;
+  return fbUid || ((_a2 = getFbConfig()) == null ? void 0 : _a2.uid) || null;
+}
+async function fbRoot(method, path, body) {
+  const cfg = getFbConfig();
+  const token = await fbToken();
+  const opts = { method, cache: "no-store" };
+  if (body !== void 0) {
+    opts.headers = { "Content-Type": "application/json" };
+    opts.body = JSON.stringify(body);
+  }
+  const r = await fetch("".concat(cfg.dbUrl, "/").concat(path, ".json?auth=").concat(encodeURIComponent(token)), opts);
+  const j = await r.json().catch(() => null);
+  if (!r.ok) throw new Error(j && j.error || "".concat(method, " ").concat(r.status));
+  return j;
+}
+async function liveWhoAmI() {
+  var _a2, _b2, _c2;
+  if (!liveSignedIn()) return;
+  try {
+    await fbToken();
+    const uid2 = fbMyUid();
+    if (!uid2) return;
+    const admins = await fbRoot("GET", "admins").catch(() => void 0);
+    if (admins === null) {
+      try {
+        await fbRoot("PUT", "admins/" + uid2, true);
+        fbIsAdmin = true;
+      } catch {
+        fbIsAdmin = false;
+      }
+    } else fbIsAdmin = !!(admins && admins[uid2] === true);
+    fbRole = await fbRoot("GET", "members/".concat(LIVE_GIG, "/").concat(uid2)).catch(() => null) || false;
+    const prev = await fbRoot("GET", "people/" + uid2).catch(() => null);
+    const me = { email: String(((_a2 = getFbConfig()) == null ? void 0 : _a2.email) || "").toLowerCase().slice(0, 120), at: { ".sv": "timestamp" } };
+    const gl = (_b2 = getGithubConfig()) == null ? void 0 : _b2.login, adminToken = gl && ADMIN_LOGINS.includes(gl) && !fbIsAdmin;
+    const login = (prev == null ? void 0 : prev.login) || (adminToken ? "" : gl);
+    if (login) me.login = login;
+    fbLogin = login || null;
+    await fbRoot("PUT", "people/" + uid2, me).catch(() => {
+    });
+  } catch {
+  }
+  if (fbIsAdmin === null) fbIsAdmin = false;
+  renderAdminTabBtn();
+  renderLiveTabs();
+  renderProfileSelect();
+  if (liveIsMate()) {
+    liveFetchInfo();
+    liveConnect();
+  } else if (liveCanRun()) {
+    if (livePublished()) liveConnect();
+    else liveFetchInfo();
+  }
+  renderLive();
+  renderRequestsTab();
+  renderAccount();
+  identityCheck();
+  followStart();
+  proposalsRefresh(true);
+  if ((_c2 = document.getElementById("tab-pastgigs")) == null ? void 0 : _c2.classList.contains("active")) renderPgTab();
+}
+async function fbReq(method, path, body) {
+  const cfg = getFbConfig();
+  const token = await fbToken();
+  const opts = { method, cache: "no-store" };
+  if (body !== void 0) {
+    opts.headers = { "Content-Type": "application/json" };
+    opts.body = JSON.stringify(body);
+  }
+  const r = await fetch("".concat(cfg.dbUrl, "/gigs/").concat(encodeURIComponent(LIVE_GIG)).concat(path ? "/" + path : "", ".json?auth=").concat(encodeURIComponent(token)), opts);
+  const j = await r.json().catch(() => null);
+  if (!r.ok) throw new Error(j && j.error || "".concat(method, " ").concat(r.status));
+  return j;
+}
+async function liveConnect() {
+  liveDisconnect();
+  const cfg = getFbConfig();
+  if (!liveSignedIn() || !livePublished()) {
+    renderLiveStatus();
+    return;
+  }
+  liveESState = "connecting";
+  renderLiveStatus();
+  let token;
+  try {
+    token = await fbToken();
+  } catch {
+    liveESState = "error";
+    renderLiveStatus();
+    liveRetrySoon();
+    return;
+  }
+  if (!livePublished()) return;
+  const es = new EventSource("".concat(cfg.dbUrl, "/gigs/").concat(encodeURIComponent(LIVE_GIG), "/requests.json?auth=").concat(encodeURIComponent(token)));
+  liveES = es;
+  const onData = (kind) => (e) => {
+    if (liveES !== es) return;
+    let m;
+    try {
+      m = JSON.parse(e.data);
+    } catch {
+      return;
+    }
+    if (m && typeof m.path === "string") liveApply(kind, m.path, m.data);
+    if (liveESState !== "live") {
+      liveESState = "live";
+      renderLiveStatus();
+    }
+  };
+  es.addEventListener("put", onData("put"));
+  es.addEventListener("patch", onData("patch"));
+  es.addEventListener("open", () => {
+    if (liveES === es) {
+      liveESState = "live";
+      renderLiveStatus();
+    }
+  });
+  es.addEventListener("auth_revoked", () => {
+    fbIdExp = 0;
+    liveConnect();
+  });
+  es.addEventListener("cancel", () => {
+    liveDisconnect();
+    liveESState = "error";
+    renderLiveStatus();
+    toast("Live requests: permission denied \u2014 check the Firebase rules", 4500);
+  });
+  es.onerror = () => {
+    if (liveES !== es) return;
+    if (es.readyState === 2) {
+      liveDisconnect();
+      liveESState = "error";
+      liveRetrySoon();
+    } else liveESState = "connecting";
+    renderLiveStatus();
+  };
+  liveTokenTimer = setTimeout(() => {
+    fbIdExp = 0;
+    liveConnect();
+  }, 45 * 60 * 1e3);
+  liveFetchInfo();
+}
+function liveDisconnect() {
+  clearTimeout(liveTokenTimer);
+  clearTimeout(liveRetryTimer);
+  if (liveES) {
+    const es = liveES;
+    liveES = null;
+    es.close();
+  }
+  liveESState = "off";
+}
+function liveRetrySoon() {
+  clearTimeout(liveRetryTimer);
+  liveRetryTimer = setTimeout(liveConnect, 1e4);
+}
+window.addEventListener("online", () => {
+  if (liveSignedIn() && livePublished() && liveESState !== "live") liveConnect();
+});
+async function liveFetchInfo() {
+  try {
+    liveInfo = await fbReq("GET", "info");
+  } catch {
+    return;
+  }
+  if (!liveInfo && livePublished()) {
+    setLivePub(null);
+    liveDisconnect();
+  }
+  renderLive();
+}
+function fbSetPath(obj, parts, val) {
+  let o = obj;
+  for (let i = 0; i < parts.length - 1; i++) {
+    if (!o[parts[i]] || typeof o[parts[i]] !== "object") {
+      if (val === null) return;
+      o[parts[i]] = {};
+    }
+    o = o[parts[i]];
+  }
+  const last = parts[parts.length - 1];
+  if (val === null) delete o[last];
+  else o[last] = val;
+}
+function liveApply(kind, path, data) {
+  const parts = path.split("/").filter(Boolean);
+  if (kind === "put") {
+    if (!parts.length) liveReqs = data && typeof data === "object" ? data : {};
+    else fbSetPath(liveReqs, parts, data);
+  } else {
+    Object.entries(data || {}).forEach(([k, v]) => fbSetPath(liveReqs, [...parts, ...k.split("/").filter(Boolean)], v));
+  }
+  liveOnReqsChanged();
+}
+function liveReqList() {
+  return Object.entries(liveReqs).filter(([, r]) => r && typeof r === "object" && (r.songId || r.text)).map(([id, r]) => ({ id, ...r })).map((r) => !r.songId && r.msg && r.text && r.msg.startsWith(r.text) ? { ...r, text: r.msg, msg: void 0 } : r);
+}
+function liveOnReqsChanged() {
+  const list = liveReqList();
+  if (liveSeen === null) liveSeen = new Set(list.map((r) => r.id));
+  else {
+    const fresh = list.filter((r) => !liveSeen.has(r.id));
+    fresh.forEach((r) => liveSeen.add(r.id));
+    const pending = fresh.filter((r) => !r.status);
+    if (pending.length && Date.now() > liveMuteUntil) liveAlert(pending);
+  }
+  list.forEach((r) => {
+    if (r.status) liveFresh.delete(r.id);
+  });
+  renderLiveBadge();
+  renderLiveLists();
+  clearTimeout(liveBoardTimer);
+  liveBoardTimer = setTimeout(liveSyncBoard, 800);
+}
+function liveReqLabel(r) {
+  var _a2;
+  if (r.text) return r.text;
+  return ((_a2 = db.songs.find((s) => s.id === r.songId)) == null ? void 0 : _a2.title) || "Unknown song";
+}
+let liveMuteUntil = 0;
+function liveAlert(reqs) {
+  reqs.forEach((r2) => liveFresh.add(r2.id));
+  liveBeep();
+  const r = reqs[reqs.length - 1];
+  toast(reqs.length > 1 ? "\u{1F64B} ".concat(reqs.length, " new requests") : "".concat(r.songId ? "\u{1F64B} Request" : "\u{1F4AC} Message", ": ").concat(liveReqLabel(r)).concat(r.name ? " \u2014 " + r.name : ""), 5e3);
+}
+function liveUnlockAudio() {
+  try {
+    liveAudio = liveAudio || new (window.AudioContext || window.webkitAudioContext)();
+    if (liveAudio.state === "suspended") liveAudio.resume();
+  } catch {
+  }
+}
+document.addEventListener("pointerdown", liveUnlockAudio, { capture: true });
+function liveBeep() {
+  try {
+    if (!liveAudio) return;
+    const ctx = liveAudio, t0 = ctx.currentTime;
+    [880, 1318.5].forEach((f, i) => {
+      const o = ctx.createOscillator(), g = ctx.createGain(), t = t0 + i * 0.16;
+      o.type = "sine";
+      o.frequency.value = f;
+      g.gain.setValueAtTime(1e-4, t);
+      g.gain.exponentialRampToValueAtTime(0.3, t + 0.02);
+      g.gain.exponentialRampToValueAtTime(1e-4, t + 0.35);
+      o.connect(g);
+      g.connect(ctx.destination);
+      o.start(t);
+      o.stop(t + 0.4);
+    });
+  } catch {
+  }
+}
+let liveEtaLast = null;
+function liveEtaMap() {
+  const played = (liveInfo == null ? void 0 : liveInfo.played) || {};
+  const ids = new Set(liveReqList().filter((r) => r.songId && r.status !== "dismissed").map((r) => r.songId));
+  if (!ids.size) return {};
+  const set = liveNoSet() ? [] : liveSetSongs(db.setlists.find((x) => x.id === liveSetId())).map((x) => x.id);
+  const hist = getLiveNow().hist || [];
+  const curId = liveRec ? hist.find((id) => set.includes(id)) : null;
+  const from = curId ? set.indexOf(curId) : 0;
+  const soon = new Set(set.slice(from).filter((id) => !played[fbKey(id)]).slice(0, 5));
+  const out = {};
+  ids.forEach((id) => {
+    const k = fbKey(id);
+    if (played[k]) out[k] = "played";
+    else if (soon.has(id)) out[k] = "soon";
+    else if (set.indexOf(id) >= from) out[k] = "later";
+  });
+  return out;
+}
+async function liveSyncEta() {
+  if (!livePublished() || !liveSignedIn() || liveCanRun() !== true) return;
+  const eta = liveEtaMap(), sig = JSON.stringify(eta);
+  if (sig === liveEtaLast) return;
+  try {
+    await fbReq("PUT", "info/eta", Object.keys(eta).length ? eta : null);
+    liveEtaLast = sig;
+  } catch {
+  }
+}
+async function liveSyncBoard() {
+  if (!livePublished() || !liveSignedIn() || liveCanRun() !== true) return;
+  liveSyncEta();
+  const counts = {};
+  liveReqList().forEach((r) => {
+    if (r.songId && !r.status) counts[fbKey(r.songId)] = (counts[fbKey(r.songId)] || 0) + 1;
+  });
+  const s = JSON.stringify(counts);
+  if (s === liveBoardLast) return;
+  try {
+    await fbReq("PUT", "info/requested", Object.keys(counts).length ? counts : null);
+    liveBoardLast = s;
+    if (liveInfo) liveInfo.requested = counts;
+  } catch {
+  }
+}
+function liveSetId() {
+  const id = localStorage.getItem(LIVE_SET_KEY);
+  return db.setlists.some((s) => s.id === id) ? id : null;
+}
+const LIVE_NO_SET = "__none__";
+function liveNoSet() {
+  return localStorage.getItem(LIVE_SET_KEY) === LIVE_NO_SET;
+}
+function liveChooseSet(id) {
+  localStorage.setItem(LIVE_SET_KEY, id);
+  renderLive();
+}
+const LIVE_EXTRA_KEY = "rep_live_extra_" + PROFILE + DATA_NS;
+function liveExtra() {
+  let v = null;
+  try {
+    v = JSON.parse(localStorage.getItem(LIVE_EXTRA_KEY) || "null");
+  } catch {
+  }
+  return { ready: v ? !!v.ready : true, useTag: !!(v == null ? void 0 : v.useTag), tag: (v == null ? void 0 : v.tag) || "" };
+}
+let liveExtraTimer = null;
+function liveSetExtra(ch) {
+  const v = { ...liveExtra(), ...ch };
+  try {
+    localStorage.setItem(LIVE_EXTRA_KEY, JSON.stringify(v));
+  } catch {
+  }
+  renderLive();
+  if (livePublished() && liveSignedIn()) {
+    clearTimeout(liveExtraTimer);
+    liveExtraTimer = setTimeout(() => livePublish(), 800);
+  }
+}
+function liveExtraMatch(s, ex = liveExtra()) {
+  const tagOn = ex.useTag && ex.tag;
+  if (!ex.ready && !tagOn) return false;
+  if (ex.ready && s.tryOut) return false;
+  if (tagOn && !(s.tags || "").split(",").some((t) => t.trim().toLowerCase() === ex.tag.toLowerCase())) return false;
+  return true;
+}
+function liveExtraBar() {
+  const ex = liveExtra(), tags = allTags();
+  return '<span class="live-grp" title="What the audience page offers on top of the setlist (the setlist is always on it). Both on = Ready songs with that tag"><span class="live-grp-l">Also offer</span>\n      <label class="tune-toggle cb"><input type="checkbox" '.concat(ex.ready ? "checked" : "", ' onchange="liveSetExtra({ ready: this.checked })"><span class="cb-on">Ready</span><span class="cb-off">Not by Ready</span></label>\n      <label class="tune-toggle cb"><input type="checkbox" ').concat(ex.useTag ? "checked" : "", ' onchange="liveSetExtra({ useTag: this.checked })"><span class="cb-on">Tagged</span><span class="cb-off">Not by tag</span></label>\n      <select class="profile-select live-extra-tag" onchange="liveSetExtra({ tag: this.value, useTag: !!this.value })" title="Tag">\n        <option value="">Tag\u2026</option>\n        ').concat(tags.map((t) => '<option value="'.concat(esc(t), '" ').concat(t === ex.tag ? "selected" : "", ">").concat(esc(t), "</option>")).join(""), "\n      </select></span>");
+}
+function liveAudienceSongs(sl) {
+  const out = liveSetSongs(sl).filter((s) => !s.hidden), seen = new Set(out.map((s) => s.id));
+  const ex = liveExtra();
+  db.songs.forEach((s) => {
+    if (!s.hidden && !s.mine && !seen.has(s.id) && liveExtraMatch(s, ex)) {
+      seen.add(s.id);
+      out.push(s);
+    }
+  });
+  return out;
+}
+function liveSetRows(sl) {
+  const seen = /* @__PURE__ */ new Set(), out = [];
+  ((sl == null ? void 0 : sl.items) || []).forEach((it) => {
+    if (it.type === "section") {
+      out.push({ section: it.name || "Section" });
+      return;
+    }
+    if (it.type !== "song") return;
+    const s = resolveItemSong(it);
+    if (s && !seen.has(s.id)) {
+      seen.add(s.id);
+      out.push({ song: s });
+    }
+  });
+  return out;
+}
+function liveSetSongs(sl) {
+  const seen = /* @__PURE__ */ new Set(), out = [];
+  if (!sl) return out;
+  resolvePlayableSongs(sl).forEach((s) => {
+    if (!seen.has(s.id)) {
+      seen.add(s.id);
+      out.push(s);
+    }
+  });
+  return out;
+}
+function liveSaveSetup() {
+  const apiKey = document.getElementById("live-api-key").value.trim();
+  const dbUrl = normDbUrl(document.getElementById("live-db-url").value);
+  const err = document.getElementById("live-err");
+  if (!apiKey || !dbUrl) {
+    err.textContent = "Both fields are needed";
+    return;
+  }
+  if (!/^https:\/\/[a-z0-9-]+(\.[a-z0-9-]+)*\.(firebaseio\.com|firebasedatabase\.app)$/i.test(dbUrl) && !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(dbUrl)) {
+    err.textContent = "The Database URL should look like https://\u2026firebasedatabase.app or https://\u2026firebaseio.com";
+    return;
+  }
+  const old = getFbConfig() || {};
+  const same = old.apiKey === apiKey && old.dbUrl === dbUrl;
+  saveFbConfig({ apiKey, dbUrl, email: old.email || "", refreshToken: same ? old.refreshToken : null });
+  if (!same) {
+    fbIdToken = null;
+    liveDisconnect();
+  }
+  liveEditingSetup = false;
+  renderLive();
+}
+async function liveDoSignIn() {
+  const email = document.getElementById("live-email").value.trim();
+  const pw = document.getElementById("live-password").value;
+  const err = document.getElementById("live-err");
+  if (!email || !pw) {
+    err.textContent = "Enter your email and password";
+    return;
+  }
+  err.textContent = "Signing in\u2026";
+  try {
+    await fbSignIn(email, pw);
+  } catch (e) {
+    err.textContent = e.message;
+    return;
+  }
+  liveForgetAccount();
+  toast("Signed in to Firebase");
+  renderLive();
+  await liveWhoAmI();
+  if (liveCanRun()) liveStateRefresh();
+}
+function liveSignOut() {
+  if (!confirm("Sign out of Firebase on this device? The audience page stays as it is; you will not get requests here until you sign in again.")) return;
+  const cfg = getFbConfig();
+  saveFbConfig({ ...cfg, refreshToken: null, uid: null });
+  fbIdToken = null;
+  fbUid = null;
+  liveForgetAccount();
+  renderLive();
+  renderAdminTabBtn();
+  renderLiveTabs();
+}
+const FOLLOW_KEY = "rep_follow_" + PROFILE + DATA_NS;
+let followES = null, followState = "off", followData = {}, followTimer = null, followRetry = null;
+let followSeenAt = 0, followWant = null, followServed = /* @__PURE__ */ new Set(), followLast = "";
+function followMode() {
+  try {
+    return localStorage.getItem(FOLLOW_KEY) || "";
+  } catch {
+    return "";
+  }
+}
+function followCanLead() {
+  return !IS_GUEST && liveSignedIn() && liveCanRun() === true;
+}
+function followCanFollowBand() {
+  return !IS_GUEST && liveSignedIn() && (liveCanRun() === true || liveIsMate());
+}
+function followCanFollow() {
+  return true;
+}
+function followModeOk(m = followMode()) {
+  return m === "lead" ? followCanLead() : m === "follow";
+}
+function followBandOk() {
+  const m = followMode();
+  return m === "lead" ? followCanLead() : m === "follow" && followCanFollowBand();
+}
+function followStateNow() {
+  return followMode() === "follow" && !followBandOk() ? gfState : followState;
+}
+function followPath(sub) {
+  return "follow/".concat(encodeURIComponent(LIVE_GIG)).concat(sub ? "/" + sub : "");
+}
+function followSig(s) {
+  const t = sheetTextFor(s).replace(/[ \t\u00a0]+/g, " ").replace(/ *\n */g, "\n").trim() + "\n" + (s.key || "") + "\n" + (s.title || "");
+  let h = 2166136261;
+  for (let i = 0; i < t.length; i++) {
+    h ^= t.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return (h >>> 0).toString(36);
+}
+function followWho() {
+  var _a2, _b2;
+  return ((_a2 = getGithubConfig()) == null ? void 0 : _a2.login) || String(((_b2 = getFbConfig()) == null ? void 0 : _b2.email) || "").split("@")[0] || "lead";
+}
+function renderFollowBtn() {
+  const b = document.getElementById("follow-btn");
+  if (!b) return;
+  const show = followCanFollow();
+  b.style.display = show ? "" : "none";
+  const m = followModeOk() ? followMode() : "";
+  b.textContent = m === "lead" ? "\u{1F4E1} Lead" : m === "follow" ? "\u{1F4E1} Following" : "\u{1F4E1}";
+  const fs = followStateNow();
+  b.classList.toggle("on", !!m && fs === "live");
+  b.classList.toggle("err", !!m && fs === "error");
+  const st = !m ? "off" : fs === "live" ? "connected" : fs === "error" ? "not connected, retrying" : "connecting";
+  const cur = [followData.cur, gfCur].filter((c) => c == null ? void 0 : c.at).sort((a, b2) => b2.at - a.at)[0];
+  b.title = (followCanLead() ? "\u{1F4E1} Lead" : "\u{1F442} Follow") + ": tap to switch " + (m ? "off" : "on") + " \xB7 " + st + (m && (cur == null ? void 0 : cur.title) ? " \xB7 last: " + cur.title + (cur.by ? " (" + cur.by + ")" : "") : "");
+  if (IS_GUEST) renderGuest();
+}
+function followToggle() {
+  const on = followModeOk() ? followMode() : "";
+  const m = on ? "" : followCanLead() ? "lead" : "follow";
+  setFollowMode(m);
+  toast(m === "lead" ? "\u{1F4E1} Lead on: songs you open open on the followers' devices" : m === "follow" ? "\u{1F4E1} Following the lead" : "Follow lead off");
+}
+function setFollowMode(m) {
+  try {
+    m ? localStorage.setItem(FOLLOW_KEY, m) : localStorage.removeItem(FOLLOW_KEY);
+  } catch {
+  }
+  followDisconnect();
+  followStart();
+  if (m === "follow") {
+    followSeenAt = 0;
+    gfSeenAt = 0;
+  } else gfAppGone();
+  renderFollowBtn();
+}
+function followDisconnect() {
+  clearTimeout(followTimer);
+  clearTimeout(followRetry);
+  if (followES) {
+    const es = followES;
+    followES = null;
+    es.close();
+  }
+  followState = "off";
+  followData = {};
+  followWant = null;
+  gfStop();
+  renderFollowBtn();
+}
+async function followStart() {
+  if (followMode() === "follow") gfStart();
+  if (followES || !followBandOk()) {
+    renderFollowBtn();
+    return;
+  }
+  const cfg = getFbConfig();
+  let token;
+  followState = "connecting";
+  renderFollowBtn();
+  try {
+    token = await fbToken();
+  } catch {
+    followState = "error";
+    renderFollowBtn();
+    followRetry = setTimeout(followStart, 1e4);
+    return;
+  }
+  if (followES || !followBandOk()) return;
+  const es = new EventSource("".concat(cfg.dbUrl, "/").concat(followPath(), ".json?auth=").concat(encodeURIComponent(token)));
+  followES = es;
+  let first = true;
+  const onData = (kind) => (e) => {
+    if (followES !== es) return;
+    let msg;
+    try {
+      msg = JSON.parse(e.data);
+    } catch {
+      return;
+    }
+    if (!msg || typeof msg.path !== "string") return;
+    const parts = msg.path.split("/").filter(Boolean);
+    if (kind === "put") {
+      if (!parts.length) followData = msg.data || {};
+      else fbSetPath(followData, parts, msg.data);
+    } else for (const [k, v] of Object.entries(msg.data || {})) fbSetPath(followData, [...parts, ...k.split("/").filter(Boolean)], v);
+    followState = "live";
+    followOnChange(first);
+    first = false;
+    renderFollowBtn();
+  };
+  es.addEventListener("put", onData("put"));
+  es.addEventListener("patch", onData("patch"));
+  es.addEventListener("auth_revoked", () => {
+    fbIdExp = 0;
+    followDisconnect();
+    followStart();
+  });
+  es.addEventListener("cancel", () => {
+    followDisconnect();
+    followState = "error";
+    renderFollowBtn();
+    toast("\u{1F4E1} Follow lead: permission denied \u2014 paste the new Firebase rules", 5e3);
+  });
+  es.onerror = () => {
+    if (followES !== es) return;
+    if (es.readyState === 2) {
+      followDisconnect();
+      followState = "error";
+      renderFollowBtn();
+      followRetry = setTimeout(followStart, 1e4);
+    } else {
+      followState = "connecting";
+      renderFollowBtn();
+    }
+  };
+  followTimer = setTimeout(() => {
+    fbIdExp = 0;
+    followDisconnect();
+    followStart();
+  }, 45 * 60 * 1e3);
+}
+window.addEventListener("online", () => {
+  if (followModeOk() && followStateNow() !== "live") {
+    followDisconnect();
+    followStart();
+  }
+});
+function followOnChange(first) {
+  var _a2, _b2;
+  const m = followMode();
+  if (m === "lead") {
+    followServe();
+    return;
+  }
+  if (m !== "follow") return;
+  const cur = followData.cur;
+  if (followWant) {
+    const got2 = (_a2 = followData.songs) == null ? void 0 : _a2[fbKey(followWant.id)];
+    if (got2 && got2.id === followWant.id) {
+      const id = followWant.id;
+      followWant = null;
+      followStore(got2);
+      followOpen(id, true);
+      return;
+    }
+  }
+  if (!(cur == null ? void 0 : cur.id) || !cur.at || cur.at === followSeenAt) return;
+  const stale = first && Date.now() - cur.at > 10 * 60 * 1e3;
+  followSeenAt = cur.at;
+  followWant = null;
+  if (stale) return;
+  const mine = db.songs.find((x) => x.id === cur.id && !x.tmp);
+  if ((mine == null ? void 0 : mine.crd) && (!cur.sig || followSig(mine) === cur.sig)) {
+    followOpen(cur.id);
+    return;
+  }
+  const got = (_b2 = followData.songs) == null ? void 0 : _b2[fbKey(cur.id)];
+  if (got && got.id === cur.id && got.sig === cur.sig) {
+    followStore(got);
+    followOpen(cur.id, true);
+    return;
+  }
+  followWant = { id: cur.id, at: cur.at };
+  toast("\u{1F4E1} Getting \u201C".concat(cur.title || "the song", "\u201D from ").concat(cur.by || "the lead", "\u2026"), 3e3);
+  fbRoot("PUT", followPath("want/" + fbMyUid()), { id: cur.id, at: { ".sv": "timestamp" } }).catch((e) => {
+    followWant = null;
+    toast("\u{1F4E1} Couldn't ask for the song: " + e.message, 4e3);
+  });
+}
+function followOpen(id, fresh, by) {
+  var _a2;
+  if (db.songs.some((x) => x.tmp && x.id !== id)) db.songs = db.songs.filter((x) => !x.tmp || x.id === id);
+  const s = db.songs.find((x) => x.id === id);
+  if (!(s == null ? void 0 : s.crd)) {
+    toast("\u{1F4E1} That song has no chord sheet here", 3e3);
+    return;
+  }
+  const rd = document.getElementById("crd-reader");
+  if (crdSongId === id && !rd.classList.contains("hidden")) return;
+  openCrdReader(id);
+  if (fresh === "tmp") toast("\u{1F4E1} \u201C".concat(s.title, "\u201D from ").concat(by || "the lead"), 3e3);
+  else if (fresh) toast("\u{1F4E1} \u201C".concat(s.title, "\u201D came from ").concat(((_a2 = followData.cur) == null ? void 0 : _a2.by) || "the lead", " (not pushed yet: \u2B07 Pull later replaces it)"), 3500);
+}
+function followStore(p) {
+  var _a2;
+  let s = db.songs.find((x) => x.id === p.id), isNew = !s;
+  if (s == null ? void 0 : s.tmp) {
+    delete s.tmp;
+    isNew = true;
+  }
+  if (!s) {
+    s = { id: p.id };
+    if (p.mine) s.mine = true;
+    db.songs.push(s);
+  }
+  V2_CAT_FIELDS.forEach((f) => {
+    s[f] = p[f] || "";
+  });
+  s.origKey = p.origKey || "";
+  V2_BAND_SONG_FIELDS.forEach((f) => {
+    if (p[f] !== void 0 && p[f] !== null) s[f] = p[f];
+    else delete s[f];
+  });
+  if (s.key === void 0) s.key = "";
+  if (isNew) s.capo = (_a2 = p.capo) != null ? _a2 : "";
+  const play = playKeyFor(s, db.tuneUp);
+  s.crd = p.crdKey && play ? crdInKey(p.crd || "", p.crdKey, play) : p.crd || "";
+  save();
+  renderAll();
+}
+function followPayload(s) {
+  var _a2;
+  const p = { id: s.id, crd: sheetTextFor(s), crdKey: sheetKeyFor(s) || null, origKey: s.origKey || "", capo: (_a2 = s.capo) != null ? _a2 : "", sig: followSig(s), at: { ".sv": "timestamp" } };
+  V2_CAT_FIELDS.forEach((f) => {
+    p[f] = s[f] || "";
+  });
+  V2_BAND_SONG_FIELDS.forEach((f) => {
+    if (s[f] !== void 0 && s[f] !== "" && s[f] !== false) p[f] = s[f];
+  });
+  if (s.mine) p.mine = true;
+  return p;
+}
+function followLeadSend(s) {
+  if (followMode() !== "lead" || !followModeOk() || !s) return;
+  followLast = s.id;
+  followServed.clear();
+  fbRoot("PATCH", followPath(), { cur: { id: s.id, title: String(s.title || "").slice(0, 120), at: { ".sv": "timestamp" }, by: followWho(), sig: followSig(s) }, songs: null, want: null }).catch((e) => toast("\u{1F4E1} Couldn't send the song to the band: " + e.message, 4e3));
+}
+function followServe() {
+  var _a2;
+  if (!followModeOk("lead")) return;
+  for (const [uid2, w] of Object.entries(followData.want || {})) {
+    if (!(w == null ? void 0 : w.id) || followServed.has(uid2 + ":" + w.at)) continue;
+    followServed.add(uid2 + ":" + w.at);
+    const s = db.songs.find((x) => x.id === w.id);
+    if (!s || ((_a2 = followData.songs) == null ? void 0 : _a2[fbKey(s.id)])) continue;
+    fbRoot("PUT", followPath("songs/" + fbKey(s.id)), followPayload(s)).catch((e) => toast("\u{1F4E1} Couldn't send the song: " + e.message, 4e3));
+  }
+}
+let IS_GUEST = false;
+function localHasSongs() {
+  var _a2;
+  try {
+    return (((_a2 = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null")) == null ? void 0 : _a2.songs) || []).length > 0;
+  } catch {
+    return true;
+  }
+}
+const GF_DB_DEFAULT = "https://two-of-us-live-default-rtdb.europe-west1.firebasedatabase.app";
+const GF_PATH = "gfollow/" + (DATA_NS ? "next" : "live");
+const GLEAD_KEY = "rep_glead" + DATA_NS;
+const GF_APP_KEY = "rep_app_id";
+const GF_BEAT_MS = 2 * 60 * 1e3;
+let gfES = null, gfState = "off", gfCur = null, gfSeenAt = 0, gfRetry = null, gfTimer = null, gfBeatT = null;
+function gfDb() {
+  var _a2;
+  return ((_a2 = getFbConfig()) == null ? void 0 : _a2.dbUrl) || GF_DB_DEFAULT;
+}
+function gfAppId() {
+  let id = "";
+  try {
+    id = localStorage.getItem(GF_APP_KEY) || "";
+  } catch {
+  }
+  if (!/^[A-Za-z0-9_-]{16,40}$/.test(id)) {
+    const a = crypto.getRandomValues(new Uint8Array(16));
+    id = Array.from(a, (b) => "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"[b & 63]).join("");
+    try {
+      localStorage.setItem(GF_APP_KEY, id);
+    } catch {
+    }
+  }
+  return id;
+}
+async function gfReq(method, sub, body) {
+  const opts = { method, cache: "no-store" };
+  if (body !== void 0) {
+    opts.headers = { "Content-Type": "application/json" };
+    opts.body = JSON.stringify(body);
+  }
+  const r = await fetch("".concat(gfDb(), "/").concat(GF_PATH, "/").concat(sub, ".json"), opts);
+  if (!r.ok) throw new Error("".concat(method, " ").concat(r.status));
+  return r.json().catch(() => null);
+}
+function gfDevice() {
+  const ua = navigator.userAgent || "";
+  const os = /iPad/.test(ua) || /Macintosh/.test(ua) && navigator.maxTouchPoints > 1 ? "iPad" : /iPhone/.test(ua) ? "iPhone" : /Android/.test(ua) ? "Android" : /Mac OS X/.test(ua) ? "Mac" : /Windows/.test(ua) ? "Windows" : /Linux/.test(ua) ? "Linux" : "Device";
+  const app = PRINT_STANDALONE ? "home-screen app" : /CriOS|Chrome\//.test(ua) ? "Chrome" : /FxiOS|Firefox\//.test(ua) ? "Firefox" : /Safari\//.test(ua) ? "Safari" : "browser";
+  return os + " \xB7 " + app;
+}
+function gfWho() {
+  var _a2, _b2;
+  if (IS_GUEST) return "Guest";
+  return (((_a2 = getGithubConfig()) == null ? void 0 : _a2.login) || String(((_b2 = getFbConfig()) == null ? void 0 : _b2.email) || "").split("@")[0] || "No sign-in").slice(0, 60);
+}
+function gfBeat() {
+  if (followMode() !== "follow" || !gfES) return;
+  const e = { at: { ".sv": "timestamp" }, who: gfWho(), dev: gfDevice().slice(0, 60) };
+  if (!IS_GUEST) e.band = PROFILE.slice(0, 64);
+  gfReq("PUT", "apps/" + gfAppId(), e).catch(() => {
+  });
+}
+function gfAppGone() {
+  gfReq("DELETE", "apps/" + gfAppId()).catch(() => {
+  });
+}
+function gfStart() {
+  if (gfES || followMode() !== "follow") return;
+  clearTimeout(gfRetry);
+  gfState = "connecting";
+  const es = new EventSource("".concat(gfDb(), "/").concat(GF_PATH, "/cur.json"));
+  gfES = es;
+  let first = true;
+  const onData = (kind) => (e) => {
+    if (gfES !== es) return;
+    let msg;
+    try {
+      msg = JSON.parse(e.data);
+    } catch {
+      return;
+    }
+    if (!msg || typeof msg.path !== "string") return;
+    const parts = msg.path.split("/").filter(Boolean);
+    if (!parts.length && kind === "put") gfCur = msg.data || null;
+    else {
+      const box = { cur: gfCur || {} };
+      if (kind === "put") fbSetPath(box, ["cur", ...parts], msg.data);
+      else for (const [k, v] of Object.entries(msg.data || {})) fbSetPath(box, ["cur", ...parts, ...k.split("/").filter(Boolean)], v);
+      gfCur = box.cur;
+    }
+    if (gfState !== "live") {
+      gfState = "live";
+      gfBeat();
+    }
+    gfOnChange(first);
+    first = false;
+    renderFollowBtn();
+  };
+  es.addEventListener("put", onData("put"));
+  es.addEventListener("patch", onData("patch"));
+  es.addEventListener("cancel", () => {
+    gfStop();
+    gfState = "error";
+    renderFollowBtn();
+    toast("\u{1F4E1} Global lead: permission denied \u2014 paste the new Firebase rules", 5e3);
+  });
+  es.onerror = () => {
+    if (gfES !== es) return;
+    if (es.readyState === 2) {
+      gfStop();
+      gfState = "error";
+      renderFollowBtn();
+      gfRetry = setTimeout(() => {
+        if (followMode() === "follow") {
+          gfStart();
+          renderFollowBtn();
+        }
+      }, 1e4);
+    } else {
+      gfState = "connecting";
+      renderFollowBtn();
+    }
+  };
+  gfBeatT = setInterval(gfBeat, GF_BEAT_MS);
+  gfTimer = setTimeout(() => {
+    gfStop();
+    gfStart();
+    renderFollowBtn();
+  }, 45 * 60 * 1e3);
+}
+function gfStop() {
+  clearTimeout(gfRetry);
+  clearTimeout(gfTimer);
+  clearInterval(gfBeatT);
+  if (gfES) {
+    const es = gfES;
+    gfES = null;
+    es.close();
+  }
+  gfState = "off";
+}
+function gfTmpSong(p) {
+  var _a2;
+  db.songs = db.songs.filter((x) => !x.tmp);
+  const s = { id: p.id, tmp: true };
+  V2_CAT_FIELDS.forEach((f) => {
+    s[f] = p[f] || "";
+  });
+  s.origKey = p.origKey || "";
+  V2_BAND_SONG_FIELDS.forEach((f) => {
+    if (p[f] !== void 0 && p[f] !== null) s[f] = p[f];
+  });
+  if (s.key === void 0) s.key = "";
+  s.capo = (_a2 = p.capo) != null ? _a2 : "";
+  const play = playKeyFor(s, db.tuneUp);
+  s.crd = p.crdKey && play ? crdInKey(p.crd || "", p.crdKey, play) : p.crd || "";
+  db.songs.push(s);
+  return s;
+}
+function gfOnChange(first) {
+  if (followMode() !== "follow") return;
+  const cur = gfCur;
+  if (!(cur == null ? void 0 : cur.id) || !cur.at || cur.at === gfSeenAt) return;
+  const stale = first && Date.now() - cur.at > 10 * 60 * 1e3;
+  gfSeenAt = cur.at;
+  if (stale) return;
+  gfOpenCur();
+}
+function gfOpenCur() {
+  var _a2;
+  const cur = gfCur;
+  if (!(cur == null ? void 0 : cur.id)) return;
+  const mine = db.songs.find((x) => x.id === cur.id && !x.tmp);
+  if (mine == null ? void 0 : mine.crd) {
+    followOpen(cur.id);
+    return;
+  }
+  if (!((_a2 = cur.song) == null ? void 0 : _a2.crd) || cur.song.id !== cur.id) {
+    toast("\u{1F4E1} \u201C".concat(cur.title || "The song", "\u201D has no chord sheet"), 3e3);
+    return;
+  }
+  if (crdSongId === cur.id && !document.getElementById("crd-reader").classList.contains("hidden")) return;
+  gfTmpSong(cur.song);
+  followOpen(cur.id, "tmp", cur.by);
+}
+function gleadOn() {
+  try {
+    return localStorage.getItem(GLEAD_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+function gleadSend(s) {
+  if (!gleadOn() || !s || s.tmp || !isAdmin()) return;
+  fbRoot("PUT", GF_PATH + "/cur", { id: s.id, title: String(s.title || "").slice(0, 120), at: { ".sv": "timestamp" }, by: followWho(), song: followPayload(s) }).catch((e) => toast("\u{1F4E1} Global lead: couldn't send the song: " + e.message, 4e3));
+}
+async function setGlobalLead(on) {
+  if (on && !(liveSignedIn() && fbIsAdmin === true)) {
+    toast("Global lead needs the admin's Firebase sign-in (\u{1F464} Account)", 4e3);
+    renderGleadToggle();
+    return;
+  }
+  try {
+    on ? localStorage.setItem(GLEAD_KEY, "1") : localStorage.removeItem(GLEAD_KEY);
+  } catch {
+  }
+  renderGleadToggle();
+  if (on) {
+    const s = crdSongId && !document.getElementById("crd-reader").classList.contains("hidden") ? db.songs.find((x) => x.id === crdSongId) : null;
+    if (s) gleadSend(s);
+    toast("\u{1F4E1} Global lead on: any app in Follow mode opens the songs you open", 3500);
+  } else {
+    fbRoot("PUT", GF_PATH + "/cur", null).catch(() => {
+    });
+    toast("Global lead off");
+  }
+  if (adminFollow) renderAdminTab();
+}
+function renderGleadToggle() {
+  const w = document.getElementById("glead-wrap"), c = document.getElementById("glead-toggle");
+  if (w) w.style.display = isAdmin() ? "" : "none";
+  if (c) c.checked = gleadOn();
+}
+function renderGuest() {
+  const el = document.getElementById("guest-panel");
+  if (!el) return;
+  el.classList.toggle("hidden", !IS_GUEST);
+  if (!IS_GUEST) return;
+  const on = followMode() === "follow", st = gfState, cur = gfCur;
+  const stTxt = !on ? "Follow is off" : st === "live" ? "Connected" : st === "error" ? "Not connected, retrying\u2026" : "Connecting\u2026";
+  el.innerHTML = '<div class="guest-box">\n      <h2>\u{1F4E1} Follow the lead</h2>\n      <p class="guest-dim">Guest mode: this device has no GitHub token, so it has no songs of its own. Follow shows the songs the lead opens.</p>\n      <label class="tune-toggle cb guest-follow"><input type="checkbox" '.concat(on ? "checked" : "", ' onchange="followToggle(); this.blur()"><span class="cb-on">\u{1F4E1} Following</span><span class="cb-off">\u{1F4E1} Follow: off</span></label>\n      <div class="guest-st">').concat(esc(stTxt), "</div>\n      ").concat(on && st === "live" ? (cur == null ? void 0 : cur.id) ? '<div class="guest-cur"><span>Now: <b class="no-tr">'.concat(esc(cur.title || ""), "</b>").concat(cur.by ? ' <span class="guest-dim">('.concat(esc(cur.by), ")</span>") : "", '</span> <button class="btn btn-primary btn-sm" onclick="gfOpenCur()">Open</button></div>') : '<div class="guest-dim">Nobody is leading right now</div>' : "", '\n      <p class="guest-dim">In a band? Add your GitHub token in \u22EF \u2192 \u{1F464} Account.</p>\n    </div>');
+}
+function guestBoot() {
+  var _a2, _b2;
+  document.body.classList.add("guest");
+  db = { songs: [], setlists: [], tagMeta: {}, tuneUp: false, chordsAsPlayed: true };
+  syncTuneToggles();
+  renderFollowBtn();
+  renderGleadToggle();
+  followStart();
+  renderGuest();
+  syncHeaderHeight();
+  setTimeout(() => updateCheck(true), 3e3);
+  (_b2 = (_a2 = document.fonts) == null ? void 0 : _a2.ready) == null ? void 0 : _b2.then(syncHeaderHeight);
+}
+let adminFollow = null, adminFollowBusy = false;
+async function adminFollowLoad() {
+  if (adminFollowBusy) return;
+  adminFollowBusy = true;
+  try {
+    adminFollow = { apps: await fbRoot("GET", GF_PATH + "/apps") || {} };
+  } catch (e) {
+    adminFollow = { err: liveSignedIn() ? e.message : "Sign in to Firebase (\u{1F464} Account) to see them" };
+  }
+  adminFollowBusy = false;
+  renderAdminTab();
+}
+function gfAgo(at) {
+  const m = Math.round((Date.now() - at) / 6e4);
+  return m < 1 ? "just now" : m < 60 ? m + " min ago" : Math.round(m / 60) + " h ago";
+}
+function adminFollowHtml() {
+  if (!adminFollow) {
+    if (!adminFollowBusy) setTimeout(adminFollowLoad, 0);
+    return '<div class="adm-sec"><div class="adm-sec-h">\u{1F4E1} Following apps</div><div class="adm-dim">Loading\u2026</div></div>';
+  }
+  const now = Date.now();
+  const apps = Object.entries(adminFollow.apps || {}).filter(([, a]) => a && typeof a.at === "number" && now - a.at < 24 * 36e5).sort((a, b) => b[1].at - a[1].at);
+  const live = apps.filter(([, a]) => now - a.at < GF_BEAT_MS * 2 + 3e4).length;
+  const rows = apps.map(([id, a]) => '<div class="adm-member"><span>'.concat(id === gfAppId() ? "\u{1F4F1} " : "", "<b>").concat(esc(a.who || "Guest"), '</b> <span class="adm-dim">').concat(esc(a.dev || "")).concat(a.band ? " \xB7 " + esc(adminBandName(a.band)) : "", '</span></span>\n      <span class="adm-dim">').concat(now - a.at < GF_BEAT_MS * 2 + 3e4 ? "\u25CF following now" : "last seen " + esc(gfAgo(a.at)), "</span></div>")).join("");
+  return '<div class="adm-sec"><div class="adm-sec-h">\u{1F4E1} Following apps <span class="adm-dim">'.concat(live, " now \xB7 Global lead ").concat(gleadOn() ? "on" : "off", '</span>\n      <button class="btn btn-secondary btn-sm btn-icon" onclick="adminFollow=null;renderAdminTab()" title="Reload">\u21BB</button></div>\n    ').concat(adminFollow.err ? '<div class="adm-warn">'.concat(esc(adminFollow.err), "</div>") : rows || '<div class="adm-dim">No app has followed in the last 24 hours</div>', "</div>");
+}
+async function livePublish() {
+  var _a2;
+  const sl = db.setlists.find((s) => s.id === liveSetId());
+  if (!sl && !liveNoSet()) {
+    toast("Pick a setlist (or No setlist) first");
+    return;
+  }
+  const songs = liveAudienceSongs(sl);
+  if (!songs.length) {
+    toast("No songs to publish");
+    return;
+  }
+  const wasPub = livePublished();
+  const payload = Object.fromEntries(songs.map((s, i) => [fbKey(s.id), livePubSong(s, i)]));
+  const prof = getProfiles().find((p) => p.id === PROFILE);
+  let patch;
+  try {
+    await fbReq("PUT", "songs", payload);
+    patch = { title: (prof == null ? void 0 : prof.name) || PROFILE, view: liveView(), songsV: Date.now(), updatedAt: Date.now(), ...liveGigPatch() };
+    await liveStateEnsure().catch(() => {
+    });
+    const round = liveReqRound();
+    if (round) patch.reqRound = round;
+    const likeRound = liveLikeRound();
+    if (likeRound) patch.likeRound = likeRound;
+    patch.now = liveNowPayload();
+    if (!wasPub || !liveInfo) patch.open = !!liveRec && !(liveInfo == null ? void 0 : liveInfo.end);
+    patch.liveRound = liveRec ? liveRec.startedAt : null;
+    await fbReq("PATCH", "info", patch);
+  } catch (e) {
+    toast("Publish failed: " + e.message, 4500);
+    return;
+  }
+  try {
+    await livePushImg();
+  } catch (e) {
+    toast("Published, but the image failed: " + e.message + " \u2014 check the Firebase rules (poster)", 6e3);
+  }
+  setLivePub(songs.map((s) => s.id));
+  liveEtaLast = null;
+  liveSyncEta();
+  liveNowLast = JSON.stringify((_a2 = patch.now) != null ? _a2 : null);
+  if (!getVenueLoc()) liveCaptureVenue(false);
+  toast(wasPub ? "Audience page updated" : 'Published "'.concat((sl == null ? void 0 : sl.name) || "No setlist", '" \u2014 ').concat(liveRec ? "requests are open" : "requests open when you \u25CF Start the live"));
+  if (!wasPub || liveESState !== "live") liveConnect();
+  else liveFetchInfo();
+}
+function liveView() {
+  return "titles";
+}
+async function liveUnpublish() {
+  if (!confirm("Take the setlist off the audience page? It will say nothing is on right now. Requests already sent stay here until you clear them.")) return;
+  try {
+    await fbReq("DELETE", "info");
+    await fbReq("DELETE", "songs");
+    await fbReq("DELETE", "poster").catch(() => {
+    });
+  } catch (e) {
+    toast("Unpublish failed: " + e.message, 4500);
+    return;
+  }
+  setLivePub(null);
+  liveInfo = null;
+  liveBoardLast = null;
+  liveNowLast = null;
+  liveEtaLast = null;
+  liveDisconnect();
+  renderLive();
+  toast("Audience page cleared");
+}
+async function liveRoundPatch(on) {
+  if (!liveSignedIn()) return;
+  const upd = {};
+  if (on) upd.liveVisits = null;
+  if (livePublished() && liveInfo) Object.assign(upd, { "info/open": on, "info/liveRound": on ? liveRec.startedAt : null, "info/updatedAt": Date.now() });
+  if (!Object.keys(upd).length) return;
+  try {
+    await fbReq("PATCH", "", upd);
+    if (upd["info/open"] !== void 0) {
+      liveInfo.open = on;
+      if (on) liveInfo.liveRound = liveRec.startedAt;
+      else delete liveInfo.liveRound;
+    }
+    if (on) liveLiveVisits = {};
+  } catch (e) {
+    toast("Couldn't update the audience page: " + e.message, 4e3);
+  }
+  renderLive();
+}
+async function liveSetOpen(open) {
+  try {
+    await fbReq("PATCH", "info", { open, updatedAt: Date.now() });
+  } catch (e) {
+    toast("Failed: " + e.message);
+    renderLive();
+    return;
+  }
+  if (liveInfo) liveInfo.open = open;
+  renderLive();
+  toast(open ? "Requests open" : "Requests closed");
+}
+function liveRepoTarget() {
+  const cfg = getGithubConfig();
+  const headers = { "Accept": "application/vnd.github.v3+json" };
+  if (cfg == null ? void 0 : cfg.token) headers["Authorization"] = "token ".concat(cfg.token);
+  return { owner: DATA_OWNER, repo: DATA_REPO, branch: DATA_BRANCH, headers };
+}
+let livePastFiles = null, livePastErr = "", livePastData = {}, livePastOpenFile = null;
+async function livePastOpen() {
+  openModal("req-archive-modal");
+  loadPdfLib().catch(() => {
+  });
+  livePastOpenFile = null;
+  await livePastFetchList();
+}
+async function livePastFetchList() {
+  livePastFiles = null;
+  livePastErr = "";
+  renderLivePast();
+  const t = liveRepoTarget();
+  try {
+    const r = await fetch("https://api.github.com/repos/".concat(t.owner, "/").concat(t.repo, "/contents/live_snapshots/").concat(PROFILE, "?ref=").concat(encodeURIComponent(t.branch), "&_=").concat(Date.now()), { headers: t.headers, cache: "no-store" });
+    if (r.status === 404) livePastFiles = [];
+    else if (!r.ok) throw new Error("GET ".concat(r.status));
+    else livePastFiles = (await r.json()).filter((f) => f.type === "file" && /\.json$/.test(f.name)).map((f) => f.path);
+  } catch (e) {
+    livePastErr = e.message;
+    livePastFiles = [];
+  }
+  renderLivePast();
+  await Promise.all(livePastFiles.slice().sort().reverse().slice(0, 30).map(livePastLoad));
+  renderLivePast();
+  if (document.getElementById("pg-snap-select")) renderPgTab();
+}
+async function livePastLoad(path) {
+  if (livePastData[path] && !livePastData[path].error) return;
+  const t = liveRepoTarget();
+  try {
+    const r = await fetch("https://api.github.com/repos/".concat(t.owner, "/").concat(t.repo, "/contents/").concat(path, "?ref=").concat(encodeURIComponent(t.branch)), { headers: { ...t.headers, "Accept": "application/vnd.github.raw+json" }, cache: "no-store" });
+    if (!r.ok) throw new Error("GET ".concat(r.status));
+    livePastData[path] = JSON.parse(await r.text());
+  } catch (e) {
+    livePastData[path] = { error: e.message };
+  }
+}
+async function livePastToggle(path) {
+  livePastOpenFile = livePastOpenFile === path ? null : path;
+  renderLivePast();
+  if (!livePastOpenFile || livePastData[path] && !livePastData[path].error) return;
+  await livePastLoad(path);
+  renderLivePast();
+}
+function renderLivePast() {
+  const el = document.getElementById("req-archive-list");
+  if (!el) return;
+  const fmt = (iso) => iso ? new Date(iso).toLocaleString([], { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
+  const nameDate = (path) => {
+    const m = path.match(/(\d{4})-(\d\d)-(\d\d)_(\d\d)-(\d\d)\.json$/);
+    return m ? fmt(new Date(+m[1], m[2] - 1, +m[3], +m[4], +m[5]).toISOString()) : path.split("/").pop();
+  };
+  const body = (d, path) => {
+    if (!d) return '<div class="live-past-body">Loading\u2026</div>';
+    if (d.error) return '<div class="live-past-body">Couldn\'t load: '.concat(esc(d.error), "</div>");
+    const au = d.audience || {}, gig = au.gig || d.gig || {}, v = au.visits;
+    const head = [
+      gig.place,
+      gig.when && fmt(gig.when),
+      (au.setlist || d.setlist) && "Setlist: ".concat(au.setlist || d.setlist),
+      au.published === false && "not published",
+      au.requestsOpen === false && "requests closed"
+    ].filter(Boolean).map(esc).join(" \xB7 ");
+    const now = au.nowPlaying || (au.earlier || []).length ? "\u{1F3B6} ".concat([au.nowPlaying && "Now: ".concat(au.nowPlaying), (au.earlier || []).length && "Earlier: ".concat(au.earlier.join(", "))].filter(Boolean).map(esc).join(" \xB7 ")) : "";
+    const vis = v ? "\u{1F440} ".concat(v.phones, " phone").concat(v.phones === 1 ? "" : "s", " \xB7 ").concat(v.visits, " visit").concat(v.visits === 1 ? "" : "s").concat(v.last ? " \xB7 last ".concat(esc(fmt(v.last))) : "") : "";
+    const likes = (d.likes || []).length ? '<div class="live-past-sub">\u2764 Likes</div>' + d.likes.map((l) => '<div class="live-past-like"><span>'.concat(esc(l.title || "Unknown song"), "</span><span>\u2764 ").concat(+l.count || 0, "</span></div>")).join("") : "";
+    const acts = '<div class="live-past-acts">\n      <button class="btn btn-secondary btn-sm" onclick="livePastToSetlist('.concat(jsq(path), ')" title="Make a setlist of the songs played, in order">\u29C9 Save as setlist</button>\n      ').concat((d.likes || []).some((l) => +l.count > 0) ? '<button class="btn btn-secondary btn-sm" onclick="livePastLoadLikes('.concat(jsq(path), ')" title="Bring the live likes up to this snapshot\'s counts">\u2764 Load likes</button>') : "", "\n      ").concat((d.requests || []).length ? '<button class="btn btn-secondary btn-sm" onclick="livePastLoadReqs('.concat(jsq(path), ')" title="Add this snapshot\'s requests to the requests in the Gigs tab">\u{1F64B} Load requests</button>') : "", '\n      <button class="btn btn-secondary btn-sm" onclick="livePastPdf(').concat(jsq(path), ')" title="A PDF of this snapshot to share with the band">\u2399 PDF</button>\n      <button class="btn btn-danger btn-sm" onclick="livePastDelete(').concat(jsq(path), ')" title="Delete this snapshot">\u{1F5D1} Delete</button></div>');
+    return '<div class="live-past-body">'.concat(acts).concat([head, now, vis].filter(Boolean).map((x) => '<div class="live-past-head">'.concat(x, "</div>")).join(""), "\n      ").concat(likes).concat((au.played || []).length ? '<div class="live-past-sub">\u{1F3B6} Played (Now playing history)</div><div class="live-past-set">'.concat(au.played.map((e, i) => "<div>".concat(i + 1, ". ").concat(esc(e.title || "Unknown song"), ' <span class="live-past-meta">').concat(esc(e.at ? new Date(e.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : ""), "</span></div>")).join(""), "</div>") : "").concat(d.likes ? '<div class="live-past-sub">Requests</div>' : "", "\n      ").concat((d.requests || []).map((r) => '<div class="live-past-req'.concat(r.status && r.status !== "pending" ? " done" : "", '">\n        <div class="live-req-title">').concat(r.text != null && !r.songId ? '<span class="live-free">\u{1F4AC} '.concat(esc(r.text), "</span>") : esc(r.title || "Unknown song"), '</div>\n        <div class="live-req-who"><span class="live-req-name').concat(r.name ? "" : " anon", '">\u{1F464} ').concat(esc(r.name || "Anonymous"), '</span><span class="live-loc unknown">').concat(esc(r.location || ""), "</span></div>\n        ").concat(r.msg ? '<div class="live-req-from">\u201C'.concat(esc(r.msg), "\u201D</div>") : "", '\n        <div class="live-req-time">').concat(esc(fmt(r.at)), " \xB7 ").concat(esc(r.status === "played" ? "\u2713 Played" : r.status === "dismissed" ? "Dismissed" : "Pending"), "</div>\n      </div>")).join("") || "<div>No requests</div>", "</div>");
+  };
+  const local = liveArchiveQueue().map((it) => ({ path: it.file, data: it.data, local: true }));
+  const remote = (livePastFiles || []).filter((p) => !local.some((l) => l.path === p)).map((p) => ({ path: p, data: livePastData[p] }));
+  const all = [...local, ...remote].sort((a, b) => b.path.localeCompare(a.path));
+  el.innerHTML = (livePastErr ? '<div class="live-err">Couldn\'t list the archive: '.concat(esc(livePastErr), "</div>") : "") + (livePastFiles === null ? '<div class="empty" style="padding:20px">Loading\u2026</div>' : "") + (all.map((a) => '<div class="live-past">\n      <button class="live-past-row" onclick="livePastToggle('.concat(jsq(a.path), ')">\n        <span>').concat(livePastOpenFile === a.path ? "\u25BE" : "\u25B8", " ").concat(esc(nameDate(a.path))).concat((() => {
+    var _a2, _b2, _c2, _d, _e;
+    const pl = ((_c2 = (_b2 = (_a2 = a.data) == null ? void 0 : _a2.audience) == null ? void 0 : _b2.gig) == null ? void 0 : _c2.place) || ((_e = (_d = a.data) == null ? void 0 : _d.gig) == null ? void 0 : _e.place);
+    return pl ? ' <span class="live-past-place">\xB7 '.concat(esc(pl), "</span>") : "";
+  })(), '</span>\n        <span class="live-past-meta">').concat(a.data && !a.data.error ? (() => {
+    var _a2;
+    const n = (a.data.requests || []).length, l = (a.data.likes || []).reduce((x, y) => x + (+y.count || 0), 0), v = (_a2 = a.data.audience) == null ? void 0 : _a2.visits;
+    return ["".concat(n, " request").concat(n === 1 ? "" : "s"), a.data.likes && "\u2764 ".concat(l), v && "\u{1F440} ".concat(v.phones)].filter(Boolean).join(" \xB7 ");
+  })() : "").concat(a.local ? " \xB7 not pushed yet" : "", "</span>\n      </button>\n      ").concat(livePastOpenFile === a.path ? body(a.data, a.path) : "", "\n    </div>")).join("") || (livePastFiles === null ? "" : '<div class="empty" style="padding:20px">No archived requests yet \u2014 tap \u{1F4F8} Snapshot live in the Live tab to save one</div>'));
+}
+async function livePastDelete(path) {
+  const local = liveArchiveQueue().some((x) => x.file === path);
+  const remote = (livePastFiles || []).includes(path);
+  const cfg = getGithubConfig();
+  if (remote && (!(cfg == null ? void 0 : cfg.token) || !(cfg == null ? void 0 : cfg.owner) || !(cfg == null ? void 0 : cfg.repo))) {
+    toast("Set up \u2B06 Push (GitHub token) to delete a pushed snapshot", 4e3);
+    return;
+  }
+  if (!confirm("Delete the snapshot ".concat(path.split("/").pop().replace(/\.json$/, ""), "? Its likes, requests and comments record is removed for good (past gigs already uploaded keep theirs)."))) return;
+  if (remote) {
+    const headers = { "Authorization": "token ".concat(cfg.token), "Content-Type": "application/json", "Accept": "application/vnd.github.v3+json" };
+    const url = "https://api.github.com/repos/".concat(cfg.owner, "/").concat(cfg.repo, "/contents/").concat(path);
+    try {
+      const g = await fetch("".concat(url, "?ref=").concat(encodeURIComponent(cfg.branch), "&_=").concat(Date.now()), { headers, cache: "no-store" });
+      if (g.ok) {
+        const sha = (await g.json()).sha;
+        const r = await fetch(url, { method: "DELETE", headers, body: JSON.stringify({ message: "Delete live snapshot ".concat(path.split("/").pop(), " via Repertoire app"), sha, branch: cfg.branch }) });
+        if (!r.ok) {
+          const e = await r.json().catch(() => ({}));
+          throw new Error(e.message || "DELETE ".concat(r.status));
+        }
+      } else if (g.status !== 404) throw new Error("GET ".concat(g.status));
+    } catch (e) {
+      toast("Snapshot not deleted: " + e.message, 4500);
+      return;
+    }
+    livePastFiles = livePastFiles.filter((p) => p !== path);
+  }
+  if (local) liveArchiveSave(liveArchiveQueue().filter((x) => x.file !== path));
+  delete livePastData[path];
+  if (livePastOpenFile === path) livePastOpenFile = null;
+  renderLivePast();
+  if (document.getElementById("pg-snap-select")) renderPgTab();
+  toast("Snapshot deleted");
+}
+function livePastGet(path) {
+  const it = liveArchiveQueue().find((x) => x.file === path);
+  const d = it ? it.data : livePastData[path];
+  return d && !d.error ? d : null;
+}
+function livePastLabel(path, d) {
+  var _a2, _b2, _c2;
+  const m = path.match(/(\d{4})-(\d\d)-(\d\d)_(\d\d)-(\d\d)\.json$/);
+  const dt = m ? new Date(+m[1], m[2] - 1, +m[3], +m[4], +m[5]) : new Date((d == null ? void 0 : d.savedAt) || Date.now());
+  const place = ((_b2 = (_a2 = d == null ? void 0 : d.audience) == null ? void 0 : _a2.gig) == null ? void 0 : _b2.place) || ((_c2 = d == null ? void 0 : d.gig) == null ? void 0 : _c2.place) || "";
+  return { dt, place, date: dt.toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" }) };
+}
+function livePastSongIds(d) {
+  var _a2;
+  const seen = /* @__PURE__ */ new Set(), out = [];
+  const add = (id) => {
+    if (id && !seen.has(id) && db.songs.some((s) => s.id === id)) {
+      seen.add(id);
+      out.push(id);
+    }
+  };
+  (((_a2 = d.audience) == null ? void 0 : _a2.played) || []).forEach((e) => add(e.songId));
+  return out;
+}
+function livePastToSetlist(path) {
+  const d = livePastGet(path);
+  if (!d) return;
+  const ids = livePastSongIds(d);
+  if (!ids.length) {
+    toast("No played songs in this snapshot");
+    return;
+  }
+  const { date, place } = livePastLabel(path, d);
+  let name = "Played ".concat(date).concat(place ? " \xB7 " + place : ""), base = name, n = 2;
+  while (db.setlists.some((x) => x.name === name)) name = "".concat(base, " (").concat(n++, ")");
+  db.setlists.push({ id: uid(), name, type: "generic", items: ids.map((id) => ({ type: "song", songId: id })) });
+  activeSetId = db.setlists[db.setlists.length - 1].id;
+  selectedItemIdx = null;
+  save();
+  renderSets();
+  renderSetDetail();
+  toast('Setlist "'.concat(name, '" made (').concat(ids.length, " songs) \u2014 it's in the Setlists tab"), 4e3);
+}
+function liveReqDupIds(reqs) {
+  const seen = /* @__PURE__ */ new Set(), dup = [];
+  Object.keys(reqs).sort().forEach((id) => {
+    const r = reqs[id];
+    if (!r || typeof r !== "object") return;
+    const k = [r.at, r.songId || "", (r.text || "").trim(), (r.name || "").trim(), (r.msg || "").trim()].join("|");
+    if (seen.has(k)) dup.push(id);
+    else seen.add(k);
+  });
+  return dup;
+}
+async function liveDedupeReqs() {
+  let read;
+  try {
+    read = fbObj(await fbReq("GET", "requests"));
+  } catch (e) {
+    toast("Couldn't read the requests: " + e.message, 4e3);
+    return;
+  }
+  const dup = liveReqDupIds(read);
+  if (!dup.length) {
+    toast("No copies found");
+    renderRequestsTab();
+    return;
+  }
+  const by = {};
+  dup.forEach((id) => {
+    var _a2;
+    const r = read[id];
+    const t = r.songId ? ((_a2 = db.songs.find((s) => s.id === r.songId)) == null ? void 0 : _a2.title) || "Song" : "\u{1F4AC} " + (r.text || "").slice(0, 30);
+    by[t] = (by[t] || 0) + 1;
+  });
+  const lines = Object.entries(by).sort((a, b) => b[1] - a[1]).slice(0, 12).map(([t, n]) => "".concat(t, ": ").concat(n)).join("\n");
+  if (!confirm("Delete ".concat(dup.length, " exact cop").concat(dup.length === 1 ? "y" : "ies", " of requests (same time, song, name and message as one that stays)?\n\n").concat(lines))) return;
+  try {
+    await fbReq("PATCH", "requests", Object.fromEntries(dup.map((id) => [id, null])));
+  } catch (e) {
+    toast("Not deleted: " + e.message, 4500);
+    return;
+  }
+  dup.forEach((id) => {
+    delete liveReqs[id];
+    liveSeen == null ? void 0 : liveSeen.delete(id);
+    liveFresh.delete(id);
+  });
+  liveOnReqsChanged();
+  renderRequestsTab();
+  renderLive();
+  toast("".concat(dup.length, " cop").concat(dup.length === 1 ? "y" : "ies", " deleted"));
+}
+async function livePastLoadReqs(path) {
+  const d = livePastGet(path);
+  if (!d) return;
+  if (!liveSignedIn()) {
+    toast("Sign in on the Live tab first");
+    return;
+  }
+  const key = (at, r) => "".concat(at, "|").concat(r.songId || "", "|").concat(r.songId ? "" : (r.text || "").trim().toLowerCase(), "|").concat((r.name || "").trim().toLowerCase());
+  try {
+    Object.assign(liveReqs, fbObj(await fbReq("GET", "requests")));
+  } catch (e) {
+    toast("Couldn't read the requests: " + e.message, 4e3);
+    return;
+  }
+  const have = new Set(liveReqList().map((r) => key(r.at || 0, r)));
+  const items = [], skipped = { dup: 0, gone: 0 };
+  (d.requests || []).forEach((r) => {
+    const at = Date.parse(r.at) || 0;
+    if (!r.songId && !(r.text || "").trim()) return;
+    if (r.songId && !db.songs.some((s) => s.id === r.songId)) {
+      skipped.gone++;
+      return;
+    }
+    if (have.has(key(at, r))) {
+      skipped.dup++;
+      return;
+    }
+    have.add(key(at, r));
+    const b = r.songId ? { songId: r.songId } : { text: String(r.text).trim().slice(0, 200) };
+    if (r.name) b.name = String(r.name).slice(0, 40);
+    if (r.msg) b.msg = String(r.msg).slice(0, 200);
+    if (r.status === "played" || r.status === "dismissed") b.status = r.status;
+    if (r.location) b.locNote = String(r.location).slice(0, 80);
+    items.push({ at, b });
+  });
+  const extra = [skipped.dup && "".concat(skipped.dup, " already there"), skipped.gone && "".concat(skipped.gone, " for songs no longer in your list")].filter(Boolean).join(", ");
+  if (!items.length) {
+    toast("Nothing to load".concat(extra ? " \u2014 " + extra : ""), 4e3);
+    return;
+  }
+  const { date } = livePastLabel(path, d);
+  if (!confirm("Load ".concat(items.length, " request").concat(items.length === 1 ? "" : "s", " from the ").concat(date, " snapshot into the requests (Gigs tab)?\n\nThey're added to the requests already there \u2014 nothing is replaced or deleted.").concat(extra ? "\nSkipped: ".concat(extra, ".") : ""))) return;
+  let n = 0, oldRules = false;
+  liveMuteUntil = Date.now() + 15e3;
+  try {
+    for (const it of items) {
+      let body = { ...it.b, at: it.at || Date.now() }, res;
+      if (!oldRules) {
+        try {
+          res = await fbReq("POST", "requests", body);
+        } catch (e) {
+          oldRules = true;
+        }
+      }
+      if (oldRules) {
+        const { locNote, ...rest } = it.b;
+        body = { ...rest, at: { ".sv": "timestamp" } };
+        res = await fbReq("POST", "requests", body);
+        body.at = Date.now();
+      }
+      if (res == null ? void 0 : res.name) liveReqs[res.name] = body;
+      n++;
+    }
+  } catch (e) {
+    toast("Stopped after ".concat(n, ": ").concat(e.message), 5e3);
+  }
+  liveMuteUntil = Date.now() + 5e3;
+  if (liveSeen) Object.keys(liveReqs).forEach((id) => liveSeen.add(id));
+  liveOnReqsChanged();
+  if (n) toast("".concat(n, " request").concat(n === 1 ? "" : "s", " loaded into the requests (Gigs tab)").concat(oldRules ? " \u2014 with today's time and no location: paste the new Firebase rules to keep them" : ""), oldRules ? 6e3 : 3500);
+}
+async function livePastLoadLikes(path) {
+  const d = livePastGet(path);
+  if (!d) return;
+  if (!liveSignedIn()) {
+    toast("Sign in on the Live tab first");
+    return;
+  }
+  let cur;
+  try {
+    cur = await fbReq("GET", "likes") || {};
+  } catch (e) {
+    toast("Couldn't read the likes: " + e.message, 4e3);
+    return;
+  }
+  const stamp = (path.match(/(\d{4})-(\d\d)-(\d\d)_(\d\d)-(\d\d)/) || []).slice(1).join("") || String(Date.parse(d.savedAt) || Date.now());
+  const patch = {};
+  let add = 0, songs = 0, gone = 0;
+  (d.likes || []).forEach((l) => {
+    const want = Math.min(+l.count || 0, 500);
+    if (!want) return;
+    if (!db.songs.some((s) => s.id === l.songId)) {
+      gone++;
+      return;
+    }
+    const k = fbKey(l.songId), have = cur[k] && typeof cur[k] === "object" ? cur[k] : {};
+    let need = want - Object.keys(have).length;
+    if (need <= 0) return;
+    songs++;
+    for (let i = 0; need > 0 && i < want + 500; i++) {
+      const id = "snp".concat(stamp, "_").concat(String(i).padStart(3, "0"));
+      if (have[id]) continue;
+      patch["".concat(k, "/").concat(id)] = true;
+      need--;
+      add++;
+    }
+  });
+  if (!add) {
+    toast("Nothing to load \u2014 the live likes are already at the snapshot's counts".concat(gone ? " (".concat(gone, " song").concat(gone === 1 ? "" : "s", " no longer in your list)") : ""), 4500);
+    return;
+  }
+  const { date } = livePastLabel(path, d);
+  if (!confirm("Load ".concat(add, " like").concat(add === 1 ? "" : "s", " on ").concat(songs, " song").concat(songs === 1 ? "" : "s", " from the ").concat(date, " snapshot into the live likes?\n\nEach song is brought up to its count in the snapshot; songs already at or above it are left alone, and nothing is removed.").concat(gone ? "\nSkipped: ".concat(gone, " song").concat(gone === 1 ? "" : "s", " no longer in your list.") : ""))) return;
+  try {
+    await fbReq("PATCH", "likes", patch);
+  } catch (e) {
+    toast("Likes not loaded: " + e.message, 4500);
+    return;
+  }
+  await liveLoadLikes();
+  toast("".concat(add, " like").concat(add === 1 ? "" : "s", " loaded"));
+}
+function livePastPdf(path) {
+  const d = livePastGet(path);
+  if (!d) return;
+  const { dt, place } = livePastLabel(path, d);
+  const prof = getProfiles().find((p) => p.id === (d.profile || PROFILE));
+  const title = "".concat((prof == null ? void 0 : prof.name) || d.profile || PROFILE, " \xB7 ").concat(dt.toLocaleDateString([], { weekday: "short", day: "numeric", month: "short", year: "numeric" }));
+  pdfShareFlow(() => buildSnapshotPdf(d, title, place), pdfFileName("".concat(title).concat(place ? " " + place : "")));
+}
+function buildSnapshotPdf(d, title, place) {
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF({ unit: "pt", format: "a4" });
+  const W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight(), M = 46, bottom = H - 46;
+  const clean = (t) => String(t != null ? t : "").replace(/[^\x20-\x7E\xA0-\xFF]/g, "").replace(/\s+/g, " ").trim();
+  const tm = (iso) => iso ? new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "";
+  let y = M;
+  const ensure = (h) => {
+    if (y + h > bottom) {
+      doc.addPage();
+      y = M;
+    }
+  };
+  const line = (txt, { size = 11, font = "times", style = "normal", color = 0, indent = 0, right = "" } = {}) => {
+    doc.setFont(font, style);
+    doc.setFontSize(size);
+    doc.setTextColor(color);
+    const lines = doc.splitTextToSize(clean(txt), W - 2 * M - indent - (right ? 60 : 0));
+    ensure(lines.length * size * 1.25 + 2);
+    doc.text(lines, M + indent, y + size, { lineHeightFactor: 1.2 });
+    if (right) doc.text(clean(right), W - M, y + size, { align: "right" });
+    y += lines.length * size * 1.25 + 2;
+  };
+  const head = (t) => {
+    y += 12;
+    ensure(30);
+    line(t.toUpperCase(), { size: 9, font: "helvetica", style: "bold" });
+    doc.setLineWidth(0.6);
+    doc.line(M, y, W - M, y);
+    y += 6;
+  };
+  line(title, { size: 18, style: "bold" });
+  const au = d.audience || {}, gig = au.gig || {};
+  const sub = [place, gig.when && new Date(gig.when).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }), au.setlist && "Setlist: " + au.setlist].filter(Boolean).join(" \xB7 ");
+  if (sub) line(sub, { size: 11, color: 90 });
+  y += 4;
+  doc.setLineWidth(1.5);
+  doc.line(M, y, W - M, y);
+  y += 6;
+  const played = au.played || [];
+  if (played.length) {
+    head("Played (".concat(played.length, ")"));
+    played.forEach((e, i) => line("".concat(i + 1, ".  ").concat(e.title || "Unknown song"), { right: tm(e.at) }));
+  }
+  const likes = d.likes || [];
+  if (likes.length) {
+    head("Audience likes (".concat(likes.reduce((a, l) => a + (+l.count || 0), 0), ")"));
+    likes.forEach((l) => line(l.title || "Unknown song", { right: "likes " + (+l.count || 0) }));
+  }
+  const reqs = d.requests || [];
+  if (reqs.length) {
+    head("Requests and comments (".concat(reqs.length, ")"));
+    reqs.forEach((r) => {
+      const what = r.songId ? r.title || "Unknown song" : '"' + (r.text || "") + '"';
+      const st = r.status === "played" ? "played" : r.status === "dismissed" ? "dismissed" : "pending";
+      line(what, { style: r.songId ? "bold" : "italic", right: tm(r.at) });
+      line("".concat(r.name || "Anonymous", " \xB7 ").concat(st).concat(r.msg ? ' \xB7 "' + r.msg + '"' : ""), { size: 9, color: 110, indent: 12 });
+    });
+  }
+  const v = au.visits;
+  if (v) {
+    head("Audience page");
+    line("".concat(v.phones, " phones \xB7 ").concat(v.visits, " visits"));
+  }
+  if (!played.length && !likes.length && !reqs.length) {
+    y += 10;
+    line("Nothing recorded in this snapshot.", { color: 110 });
+  }
+  return doc;
+}
+const LIVE_ARCHIVE_KEY = "rep_req_archive_" + PROFILE + DATA_NS;
+function liveArchiveQueue() {
+  try {
+    return JSON.parse(localStorage.getItem(LIVE_ARCHIVE_KEY) || "[]") || [];
+  } catch {
+    return [];
+  }
+}
+function liveArchiveSave(q) {
+  try {
+    if (q.length) localStorage.setItem(LIVE_ARCHIVE_KEY, JSON.stringify(q));
+    else localStorage.removeItem(LIVE_ARCHIVE_KEY);
+  } catch {
+  }
+}
+function liveSnapshotData() {
+  const now = /* @__PURE__ */ new Date(), pad = (n) => String(n).padStart(2, "0");
+  const stamp = "".concat(now.getFullYear(), "-").concat(pad(now.getMonth() + 1), "-").concat(pad(now.getDate()), "_").concat(pad(now.getHours()), "-").concat(pad(now.getMinutes()));
+  const sl = db.setlists.find((x) => x.id === liveSetId());
+  const gig = getLiveGig();
+  const plain = (h) => h.replace(/<[^>]*>/g, "").trim();
+  const title = (id) => {
+    var _a2;
+    return ((_a2 = db.songs.find((x) => x.id === id)) == null ? void 0 : _a2.title) || "";
+  };
+  const { cur, prevs } = liveNowSongs();
+  const st = liveVisits ? liveVisitStats(liveLiveVisits) : null;
+  const likes = liveLikeCounts();
+  return {
+    file: "live_snapshots/".concat(PROFILE, "/").concat(stamp, ".json"),
+    data: {
+      profile: PROFILE,
+      savedAt: now.toISOString(),
+      audience: {
+        published: livePublished(),
+        requestsOpen: liveInfo ? liveInfo.open === true : null,
+        setlist: sl ? sl.name : "",
+        songs: (livePubIds() || []).length,
+        view: liveView(),
+        gig: { place: gig.place || "", when: gig.when || "" },
+        nowPlaying: cur ? cur.title || "" : "",
+        earlier: prevs.map((x) => x.title || ""),
+        played: getLiveNow().log.map((e) => ({ songId: e.id, title: title(e.id), at: new Date(e.at).toISOString() })),
+        visits: st ? { phones: st.phones, visits: st.visits, today: st.today, lastHour: st.hour, last: st.last ? new Date(st.last).toISOString() : "" } : null
+      },
+      requests: liveReqList().slice().sort((a, b) => (a.at || 0) - (b.at || 0)).map((r) => ({
+        at: r.at ? new Date(r.at).toISOString() : "",
+        ...r.songId ? { songId: r.songId, title: title(r.songId) } : { text: r.text || "" },
+        name: r.name || "",
+        ...r.msg ? { msg: r.msg } : {},
+        status: r.status || "pending",
+        location: plain(liveLocBadge(r))
+      })),
+      likes: Object.entries(likes).sort((a, b) => b[1] - a[1]).map(([id, n]) => ({ songId: id, title: title(id), count: n }))
+    }
+  };
+}
+let liveSnapBusy = false;
+async function liveSnapshot() {
+  if (liveSnapBusy) return;
+  liveSnapBusy = true;
+  try {
+    liveVisitsBusy = false;
+    await liveLoadVisits();
+    await liveLoadLikes();
+    const q = liveArchiveQueue();
+    q.push(liveSnapshotData());
+    liveArchiveSave(q);
+    await liveArchiveFlush(true);
+  } finally {
+    liveSnapBusy = false;
+  }
+}
+async function liveArchiveFlush(verbose) {
+  const q = liveArchiveQueue();
+  if (!q.length) return;
+  const cfg = getGithubConfig();
+  if (!(cfg == null ? void 0 : cfg.token) || !(cfg == null ? void 0 : cfg.owner) || !(cfg == null ? void 0 : cfg.repo)) {
+    if (verbose) toast("Snapshot saved on this iPad \u2014 it goes to GitHub with the next \u2B06 Push once that is set up", 4500);
+    return;
+  }
+  const headers = { "Authorization": "token ".concat(cfg.token), "Content-Type": "application/json", "Accept": "application/vnd.github.v3+json" };
+  let sent = 0;
+  while (q.length) {
+    const it = q[0];
+    try {
+      const bytes = new TextEncoder().encode(JSON.stringify(it.data, null, 2));
+      let bin = "";
+      bytes.forEach((b) => bin += String.fromCharCode(b));
+      const url = "https://api.github.com/repos/".concat(cfg.owner, "/").concat(cfg.repo, "/contents/").concat(it.file);
+      let sha;
+      const g = await fetch("".concat(url, "?ref=").concat(encodeURIComponent(cfg.branch)), { headers });
+      if (g.ok) sha = (await g.json()).sha;
+      const body = { message: "Live snapshot ".concat(it.file.split("/").pop(), " via Repertoire app"), content: btoa(bin), branch: cfg.branch };
+      if (sha) body.sha = sha;
+      const r = await fetch(url, { method: "PUT", headers, body: JSON.stringify(body) });
+      if (!r.ok) {
+        const e = await r.json().catch(() => ({}));
+        throw new Error(e.message || "PUT ".concat(r.status));
+      }
+    } catch (e) {
+      liveArchiveSave(q);
+      toast("Snapshot not pushed (kept on this iPad, retried later): " + e.message, 4500);
+      return;
+    }
+    q.shift();
+    sent++;
+    liveArchiveSave(q);
+  }
+  if (sent) toast("Snapshot saved to GitHub".concat(sent > 1 ? " (".concat(sent, " snapshots)") : ""));
+}
+async function liveClearRequests() {
+  if (!confirm("Clear all requests and the played list? Do this before each gig \u2014 the audience page's Played and Requested marks are emptied too. Likes stay (\u2764 Likes \u2192 Reset clears them).")) return;
+  let read;
+  try {
+    await liveStateEnsure(true);
+    read = fbObj(await fbReq("GET", "requests"));
+  } catch (e) {
+    toast("Clear cancelled \u2014 couldn't read the requests: " + liveStateErrMsg(e), 4500);
+    return;
+  }
+  const round = Date.now();
+  const upd = {};
+  Object.keys(read).forEach((id) => {
+    upd["requests/" + id] = null;
+  });
+  upd["state/reqRound"] = round;
+  if (livePublished()) Object.assign(upd, { "info/played": null, "info/requested": null, "info/reqRound": round });
+  try {
+    await fbReq("PATCH", "", upd);
+  } catch (e) {
+    toast("Clear failed: " + e.message, 4500);
+    return;
+  }
+  Object.keys(read).forEach((id) => {
+    delete liveReqs[id];
+    liveSeen == null ? void 0 : liveSeen.delete(id);
+    liveFresh.delete(id);
+  });
+  liveBoardLast = null;
+  liveSyncBoard();
+  if (liveInfo) {
+    delete liveInfo.played;
+    delete liveInfo.requested;
+    if (livePublished()) liveInfo.reqRound = round;
+  }
+  await liveStateRefresh();
+  renderLiveBadge();
+  renderLive();
+  toast("Requests cleared");
+}
+function livePubSong(s, o) {
+  return { id: s.id, k: fbKey(s.id), t: s.title || "", g: (s.tags || "").split(",").map((t) => t.trim()).filter(Boolean), o };
+}
+async function liveEnsurePublished(songId) {
+  const ids = livePubIds(), s = db.songs.find((x) => x.id === songId);
+  if (!ids || ids.includes(songId) || !s) return;
+  await fbReq("PUT", "songs/" + fbKey(s.id), livePubSong(s, ids.length));
+  await fbReq("PATCH", "info", { songsV: Date.now() });
+  setLivePub([...ids, songId]);
+}
+async function liveSetPlayed(songId, on) {
+  const k = fbKey(songId);
+  if (on) await liveEnsurePublished(songId).catch(() => {
+  });
+  await fbReq("PATCH", "info/played", { [k]: on ? Date.now() : null });
+  if (liveInfo) {
+    liveInfo.played = liveInfo.played || {};
+    if (on) liveInfo.played[k] = Date.now();
+    else delete liveInfo.played[k];
+  }
+  if (on) {
+    const pend = liveReqList().filter((r) => r.songId === songId && !r.status);
+    if (pend.length) await fbReq("PATCH", "requests", Object.fromEntries(pend.map((r) => ["".concat(r.id, "/status"), "played"])));
+  }
+  liveEndRefresh();
+  liveSyncEta();
+  renderLiveLists();
+}
+async function liveToggleSongPlayed(songId) {
+  var _a2;
+  const on = !((_a2 = liveInfo == null ? void 0 : liveInfo.played) == null ? void 0 : _a2[fbKey(songId)]);
+  try {
+    await liveSetPlayed(songId, on);
+  } catch (e) {
+    toast("Failed: " + e.message);
+  }
+}
+async function liveMarkReq(id, status) {
+  var _a2;
+  const r = liveReqs[id];
+  if (!r) return;
+  liveFresh.delete(id);
+  try {
+    if (status === "played" && r.songId) await liveSetPlayed(r.songId, true);
+    else {
+      await fbReq("PATCH", "requests/".concat(encodeURIComponent(id)), { status: status || null });
+      if (!status && r.status === "played" && r.songId && ((_a2 = liveInfo == null ? void 0 : liveInfo.played) == null ? void 0 : _a2[fbKey(r.songId)])) await liveSetPlayed(r.songId, false);
+    }
+  } catch (e) {
+    toast("Failed: " + e.message);
+  }
+}
+async function liveDeleteReq(id) {
+  var _a2;
+  const r = liveReqs[id];
+  if (!r) return;
+  const what = r.text ? '"'.concat(r.text, '"') : ((_a2 = db.songs.find((x) => x.id === r.songId)) == null ? void 0 : _a2.title) || "this song";
+  if (!confirm("Delete ".concat(r.songId ? "the request for " : "").concat(what).concat(r.name ? " from " + r.name : "", "? This can't be undone."))) return;
+  try {
+    await fbReq("DELETE", "requests/".concat(encodeURIComponent(id)));
+  } catch (e) {
+    toast("Delete failed: " + e.message);
+    return;
+  }
+  liveFresh.delete(id);
+  if (liveReqs[id]) {
+    delete liveReqs[id];
+    liveOnReqsChanged();
+  }
+  toast("Request deleted");
+}
+async function liveMarkReqGroup(gi, status) {
+  var _a2;
+  const g = liveReqGroupsShown[gi];
+  if (!g) return;
+  const unplay = !status && g.reqs.some((r) => r.status === "played") && g.reqs[0].songId;
+  try {
+    for (const r of g.reqs) {
+      liveFresh.delete(r.id);
+      if (liveReqs[r.id]) await fbReq("PATCH", "requests/".concat(encodeURIComponent(r.id)), { status: status || null });
+    }
+    if (unplay && ((_a2 = liveInfo == null ? void 0 : liveInfo.played) == null ? void 0 : _a2[fbKey(g.reqs[0].songId)])) await liveSetPlayed(g.reqs[0].songId, false);
+  } catch (e) {
+    toast("Failed: " + e.message);
+  }
+}
+async function liveDeleteReqGroup(gi) {
+  var _a2;
+  const g = liveReqGroupsShown[gi];
+  if (!g) return;
+  const r0 = g.reqs[0];
+  const what = r0.text ? '"'.concat(r0.text, '"') : ((_a2 = db.songs.find((x) => x.id === r0.songId)) == null ? void 0 : _a2.title) || "this song";
+  if (!confirm("Delete all ".concat(g.reqs.length, " requests for ").concat(what, "? This can't be undone."))) return;
+  let n = 0;
+  for (const r of g.reqs) {
+    try {
+      await fbReq("DELETE", "requests/".concat(encodeURIComponent(r.id)));
+      n++;
+    } catch (e) {
+      toast("Delete failed: " + e.message);
+      break;
+    }
+    liveFresh.delete(r.id);
+    delete liveReqs[r.id];
+  }
+  liveOnReqsChanged();
+  if (n) toast("".concat(n, " request").concat(n > 1 ? "s" : "", " deleted"));
+}
+function liveAutoPlayed(id) {
+  var _a2;
+  if (!liveSignedIn()) return;
+  const ids = livePubIds();
+  if (!ids || ((_a2 = liveInfo == null ? void 0 : liveInfo.played) == null ? void 0 : _a2[fbKey(id)]) || !db.songs.some((s) => s.id === id)) return;
+  liveSetPlayed(id, true).catch((e) => toast("Couldn't mark it played: " + e.message, 4500));
+}
+function liveEndSongs() {
+  const seen = /* @__PURE__ */ new Set(), out = [];
+  const played = (liveInfo == null ? void 0 : liveInfo.played) || {}, anyPlayed = Object.keys(played).length > 0;
+  const add = (id) => {
+    const s = db.songs.find((x) => x.id === id);
+    if (s && !seen.has(id) && (!anyPlayed || played[fbKey(id)])) {
+      seen.add(id);
+      out.push(s);
+    }
+  };
+  getLiveNow().log.forEach((e) => add(e.id));
+  Object.entries(played).sort((a, b) => a[1] - b[1]).forEach(([k]) => {
+    const s = db.songs.find((x) => fbKey(x.id) === k);
+    if (s) add(s.id);
+  });
+  return out;
+}
+async function liveSongDeleted(id) {
+  var _a2;
+  if (!liveSignedIn() || !livePublished()) return;
+  const k = fbKey(id);
+  try {
+    if ((_a2 = liveInfo == null ? void 0 : liveInfo.played) == null ? void 0 : _a2[k]) {
+      await fbReq("PATCH", "info/played", { [k]: null });
+      delete liveInfo.played[k];
+    }
+    const ids = livePubIds();
+    if (ids.includes(id)) {
+      const keep = ids.filter((x) => x !== id).map((x) => db.songs.find((s) => s.id === x)).filter(Boolean);
+      await fbReq("DELETE", "songs/" + k);
+      await fbReq("PATCH", "info", { songsV: Date.now() });
+      setLivePub(keep.map((s) => s.id));
+    }
+    await liveEndRefresh();
+  } catch (e) {
+    toast("Audience page not updated: " + e.message, 4500);
+  }
+  renderLiveLists();
+}
+async function liveEndRefresh() {
+  if (!(liveInfo == null ? void 0 : liveInfo.end) || !livePublished()) return;
+  const songs = liveEndSongs().map((s) => ({ id: s.id, k: fbKey(s.id), t: s.title || "" }));
+  if (JSON.stringify(songs) === JSON.stringify(liveInfo.end.songs || [])) return;
+  try {
+    await fbReq("PUT", "info/end/songs", songs);
+    liveInfo.end.songs = songs;
+  } catch {
+  }
+}
+async function liveSetEnd(on, quiet) {
+  if (!liveSignedIn() || !livePublished()) {
+    if (!quiet) toast("Publish the audience page first");
+    return;
+  }
+  let end = null;
+  if (on) {
+    const songs = liveEndSongs();
+    end = { at: Date.now(), songs: songs.map((s) => ({ id: s.id, k: fbKey(s.id), t: s.title || "" })) };
+  }
+  const open = on ? false : !!liveRec;
+  try {
+    await fbReq("PATCH", "info", { end, open, updatedAt: Date.now() });
+  } catch (e) {
+    if (!quiet) toast("Failed: " + e.message, 4500);
+    return;
+  }
+  if (liveInfo) {
+    if (end) liveInfo.end = end;
+    else delete liveInfo.end;
+    liveInfo.open = open;
+  }
+  renderLive();
+  if (!quiet) toast(on ? "\u{1F319} Fine serata on \u2014 ".concat(end.songs.length, " song").concat(end.songs.length === 1 ? "" : "s", " listed for hearts") : "Fine serata off \u2014 the normal audience page is back");
+}
+function getLiveNow() {
+  try {
+    const v = JSON.parse(localStorage.getItem(LIVE_NOW_KEY) || "null");
+    if (v && Array.isArray(v.hist)) return { on: !!liveRec, open: !!v.open, hist: v.hist, log: Array.isArray(v.log) ? v.log : [] };
+  } catch {
+  }
+  return { on: !!liveRec, open: false, hist: [], log: [] };
+}
+function saveLiveNow(v) {
+  localStorage.setItem(LIVE_NOW_KEY, JSON.stringify({ open: v.open, hist: v.hist, log: v.log || [] }));
+}
+function liveNowSongs() {
+  const v = getLiveNow(), song = (id) => db.songs.find((s) => s.id === id) || null;
+  const list = v.hist.map(song).filter(Boolean).slice(0, 4);
+  return v.open && list.length && list[0].id === v.hist[0] ? { cur: list[0], prevs: list.slice(1) } : { cur: null, prevs: list.slice(0, 3) };
+}
+function liveNowPayload() {
+  if (!getLiveNow().on) return null;
+  const { cur, prevs } = liveNowSongs();
+  const one = (s) => s ? { id: s.id, k: fbKey(s.id), t: s.title || "" } : null;
+  return cur || prevs.length ? { cur: one(cur), prevs: prevs.map(one), prev: one(prevs[0]), at: Date.now() } : null;
+}
+let liveNowLast = null;
+async function liveNowPush() {
+  renderLiveNow();
+  if (!livePublished()) renderLiveLists();
+  if (!liveSignedIn()) {
+    if (liveRec) toast("Now playing not sent: signed out of Firebase (Live tab)", 4e3);
+    return;
+  }
+  if (!livePublished()) return;
+  const now = liveNowPayload();
+  const sig = JSON.stringify(now && { cur: now.cur, prevs: now.prevs });
+  if (sig === liveNowLast) return;
+  try {
+    await fbReq("PUT", "info/now", now);
+    liveNowLast = sig;
+    if (liveInfo) liveInfo.now = now;
+  } catch (e) {
+    toast("Now playing not sent: " + e.message, 4500);
+  }
+}
+function liveNowOpen(id) {
+  var _a2;
+  const v = getLiveNow();
+  v.hist = [id, ...v.hist.filter((x) => x !== id)].slice(0, 4);
+  v.open = true;
+  if (((_a2 = v.log[v.log.length - 1]) == null ? void 0 : _a2.id) !== id) v.log.push({ id, at: Date.now() });
+  saveLiveNow(v);
+  liveNowPush();
+  liveSyncEta();
+  if (liveSignedIn() && livePublished()) liveEnsurePublished(id).catch(() => {
+  });
+}
+function liveNowClose(id) {
+  const v = getLiveNow();
+  if (v.hist[0] !== id || !v.open) return;
+  v.open = false;
+  saveLiveNow(v);
+  liveNowPush();
+}
+function liveNowStopped() {
+  const v = getLiveNow();
+  v.open = false;
+  saveLiveNow(v);
+  liveNowLast = void 0;
+  liveNowPush();
+  renderLiveRec();
+}
+function liveNowClear() {
+  if (!confirm("Clear the Now playing list and its full history? The audience page stops showing these songs.")) return;
+  const v = getLiveNow();
+  v.hist = [];
+  v.log = [];
+  v.open = false;
+  saveLiveNow(v);
+  liveNowPush();
+  toast("Now playing cleared");
+}
+function renderLiveNow() {
+  const el = document.getElementById("live-now");
+  if (!el) return;
+  const v = getLiveNow(), { cur, prevs } = liveNowSongs();
+  const t = (s) => s ? "<b>".concat(esc(s.title), "</b>") : "\u2014";
+  const what = cur || prevs.length ? "".concat(t(cur), " \xB7 before: ").concat(prevs.length ? prevs.map(t).join(", ") : "\u2014") : v.on ? "open a song in the chord reader" : "";
+  const kind = liveRec ? LIVE_KINDS[liveRec.kind] || "Gig" : "";
+  const where = !v.on ? " <i>(not started \u2014 opening a song changes nothing)</i>" : '<b class="live-now-rec">\u25CF LIVE \xB7 '.concat(esc(kind), "</b>") + (!livePublished() ? " <i>(shown once published)</i>" : "");
+  const sum = document.getElementById("live-now-sum");
+  if (sum) sum.textContent = !v.on ? "\xB7 not started" : "\xB7 LIVE" + (cur ? " \xB7 " + cur.title : "");
+  el.innerHTML = "<span>".concat(where ? where.trim() + " " : "").concat(what, '</span><span class="live-visits-btns">\n    <button class="btn btn-').concat(v.on ? "secondary" : "primary", ' btn-sm" onclick="liveRecButton()" title="').concat(v.on ? "End the live: save the songs as a live setlist and push; Now playing disappears from the audience page" : "Start a live: songs you open in the chord reader are shown in Now playing, marked played on close, and saved as a setlist on Stop", '">').concat(v.on ? "\u25A0 Stop" : "\u25CF Start", '</button>\n    <button class="btn btn-secondary btn-sm" onclick="liveNowClear()" title="Forget the current and earlier songs">Clear</button></span>');
+}
+let liveLikes = null, liveLikesErr = "";
+async function liveLoadLikes() {
+  if (!liveSignedIn()) return;
+  try {
+    liveLikes = await fbReq("GET", "likes") || {};
+    liveLikesErr = "";
+  } catch (e) {
+    liveLikesErr = /permission/i.test(e.message) ? "rules" : "error";
+  }
+  renderLiveLikes();
+  renderLiveLists();
+}
+function liveLikeCounts() {
+  const byKey = {};
+  Object.entries(liveLikes || {}).forEach(([k, v]) => {
+    const n = v && typeof v === "object" ? Object.keys(v).length : 0;
+    if (n) byKey[k] = n;
+  });
+  const out = {};
+  db.songs.forEach((s) => {
+    const n = byKey[fbKey(s.id)];
+    if (n) out[s.id] = n;
+  });
+  return out;
+}
+function renderLiveLikes() {
+  const el = document.getElementById("live-likes");
+  if (!el) return;
+  let txt, rows = "", sum = "";
+  if (liveLikesErr === "rules") txt = "Likes aren't counted yet \u2014 paste the new Firebase rules (setup guide, step 3)";
+  else if (liveLikes === null) txt = liveLikesErr ? "Couldn't load" : "Loading\u2026";
+  else {
+    const counts = liveLikeCounts();
+    const list = Object.keys(counts).map((id) => db.songs.find((s) => s.id === id)).filter(Boolean).sort((a, b) => counts[b.id] - counts[a.id] || (a.title || "").localeCompare(b.title || ""));
+    const total = list.reduce((a, s) => a + counts[s.id], 0);
+    txt = total ? "<b>".concat(total, "</b> like").concat(total === 1 ? "" : "s", " on <b>").concat(list.length, "</b> song").concat(list.length === 1 ? "" : "s") : "No likes yet";
+    sum = total ? "\xB7 ".concat(total) : "";
+    rows = list.map((s) => '<div class="live-like-row"><span>'.concat(esc(s.title), '</span><span class="live-likes">\u2764 ').concat(counts[s.id], "</span></div>")).join("");
+  }
+  const sumEl = document.getElementById("live-likes-sum");
+  if (sumEl) sumEl.textContent = sum;
+  el.innerHTML = '<div class="live-venue live-visits"><span>'.concat(txt, '</span><span class="live-visits-btns">\n    <button class="btn btn-secondary btn-sm btn-icon" onclick="liveLoadLikes()" title="Refresh">\u21BB</button>\n    <button class="btn btn-secondary btn-sm" onclick="liveResetLikes()" title="Set every song\'s likes back to zero">Reset</button></span></div>').concat(rows);
+}
+async function liveResetLikes() {
+  if (!confirm("Reset all likes to zero? The hearts on the audience phones are emptied too.")) return;
+  let read;
+  try {
+    await liveStateEnsure(true);
+    read = fbObj(await fbReq("GET", "likes"));
+  } catch (e) {
+    toast("Reset cancelled \u2014 couldn't read the likes: " + liveStateErrMsg(e), 4500);
+    return;
+  }
+  const round = Date.now();
+  const upd = {};
+  Object.entries(read).forEach(([k, v]) => {
+    const phones = Object.keys(fbObj(v));
+    if (phones.length) phones.forEach((ph) => {
+      upd["likes/".concat(k, "/").concat(ph)] = null;
+    });
+    else upd["likes/" + k] = null;
+  });
+  upd["state/likeRound"] = round;
+  if (livePublished()) upd["info/likeRound"] = round;
+  try {
+    await fbReq("PATCH", "", upd);
+  } catch (e) {
+    toast("Reset failed: " + e.message, 4500);
+    return;
+  }
+  if (liveInfo && livePublished()) liveInfo.likeRound = round;
+  await liveStateRefresh();
+  await liveLoadLikes();
+  toast("Likes reset");
+}
+const LIVE_PAST_IMG_MAX = 600, LIVE_PAST_IMG_BYTES = 12e4, LIVE_PAST_MS = 12e4;
+let livePgGeneral = null, livePgGeneralErr = "";
+let livePg = null, livePgLikes = null, livePgNotes = null, livePgErr = "", livePgAt = 0, livePgBusy = false;
+const livePgOpen = /* @__PURE__ */ new Set();
+function livePgYmd(d) {
+  const p = (n) => String(n).padStart(2, "0");
+  return "".concat(d.getFullYear(), "-").concat(p(d.getMonth() + 1), "-").concat(p(d.getDate()));
+}
+function livePgDateLabel(at) {
+  const d = new Date(at);
+  return d.toLocaleDateString([], { weekday: "short", day: "numeric", month: "short", ...d.getFullYear() !== (/* @__PURE__ */ new Date()).getFullYear() ? { year: "numeric" } : {} });
+}
+async function livePgLoad() {
+  if (!liveSignedIn() || livePgBusy) return;
+  livePgBusy = true;
+  livePgAt = Date.now();
+  try {
+    livePg = await fbReq("GET", "past") || {};
+    livePgErr = "";
+    try {
+      livePgLikes = await fbReq("GET", "pastLikes") || {};
+    } catch (e) {
+      livePgErr = /permission/i.test(e.message) ? "rules" : "error";
+    }
+    if (liveCanRun() !== false) try {
+      livePgNotes = await fbReq("GET", "pastNotes") || {};
+    } catch (e) {
+      livePgErr = /permission/i.test(e.message) ? "rules" : "error";
+    }
+  } catch (e) {
+    livePgErr = /permission/i.test(e.message) ? "rules" : "error";
+  }
+  if (liveCanRun() !== false) try {
+    livePgGeneral = await fbReq("GET", "notes") || {};
+    livePgGeneralErr = "";
+  } catch (e) {
+    livePgGeneralErr = /permission/i.test(e.message) ? "rules" : "error";
+  }
+  livePgBusy = false;
+  renderLivePg();
+}
+function livePgLikeCount(likes, k) {
+  var _a2;
+  const n = (_a2 = likes == null ? void 0 : likes._night) == null ? void 0 : _a2[k];
+  return Object.keys((likes == null ? void 0 : likes[k]) || {}).length + (typeof n === "number" ? n : 0);
+}
+let pgeId = null, pgeOld = null;
+function pgeSnapOptions() {
+  const local = liveArchiveQueue().map((it) => it.file);
+  return [.../* @__PURE__ */ new Set([...local, ...livePastFiles || []])].sort().reverse().map((p) => {
+    const l = livePastLabel(p, livePastGet(p));
+    return { p, label: "".concat(l.dt.toLocaleString([], { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })).concat(l.place ? " \xB7 " + l.place : "").concat(local.includes(p) ? " \xB7 not pushed yet" : "") };
+  });
+}
+function pgeSetOptions() {
+  const live = db.setlists.filter((sl) => sl.type === "live").sort((a, b) => (b.date || "").localeCompare(a.date || ""));
+  const gen = db.setlists.filter((sl) => sl.type !== "live").sort((a, b) => a.name.localeCompare(b.name, void 0, { sensitivity: "base" }));
+  return [...live, ...gen];
+}
+async function livePgEditOpen(id, prefill = {}) {
+  if (!liveSignedIn()) {
+    toast("Sign in to Firebase in the Live tab first", 3500);
+    return;
+  }
+  try {
+    if (!livePg) livePg = await fbReq("GET", "past") || {};
+  } catch (e) {
+    toast("Couldn't load past gigs: " + e.message + (/permission/i.test(e.message) ? " \u2014 paste the new Firebase rules (setup guide, step 3)" : ""), 6e3);
+    return;
+  }
+  if (liveLikes === null) await liveLoadLikes();
+  pgeId = id && livePg[id] ? id : null;
+  pgeOld = pgeId ? livePg[pgeId] : null;
+  const g = pgeOld, $ = (x) => document.getElementById(x);
+  $("pge-title").textContent = g ? "Edit past gig \u2014 ".concat(livePgDateLabel(g.at)) : "New past gig";
+  $("pge-save").textContent = g ? "\u21BB Re-upload" : "\u2B06 Upload";
+  const sets = pgeSetOptions(), snaps = pgeSnapOptions();
+  const att = (g == null ? void 0 : g.setlist) && db.setlists.find((x) => x.id === g.setlist);
+  $("pge-set").innerHTML = (att ? "" : '<option value="">Choose a setlist\u2026</option>') + sets.map((sl) => '<option value="'.concat(sl.id, '">').concat(esc(sl.date ? formatSetDate(sl.date) + " \xB7 " : "")).concat(esc(sl.type === "live" ? liveKindLabel(sl) + " \xB7 " : "")).concat(esc(sl.name), "</option>")).join("");
+  $("pge-set").value = att ? att.id : "";
+  $("pge-name").value = (g == null ? void 0 : g.name) || "";
+  $("pge-name").dataset.auto = !(g == null ? void 0 : g.name) || g.nameAuto || att && g.name === att.name ? "1" : "";
+  $("pge-date").value = g ? livePgYmd(new Date(g.at)) : "";
+  $("pge-hide").checked = !!(g == null ? void 0 : g.hideSongs);
+  const used = new Set((g == null ? void 0 : g.sources) || []);
+  $("pge-snap").innerHTML = snaps.length ? snaps.map((s) => '<option value="'.concat(esc(s.p), '">').concat(esc(s.label)).concat(used.has("snap:" + s.p) ? " (already added)" : "", "</option>")).join("") : '<option value="">No snapshots</option>';
+  $("pge-add-snap").checked = false;
+  $("pge-add-snap").disabled = !snaps.length;
+  const lk = Object.values(liveLikeCountsOwn()).reduce((a, n) => a + n, 0), rq = Object.values(liveReqCountsOwn()).reduce((a, n) => a + n, 0);
+  const liveKey = "live:".concat(liveLikeRound(), ":").concat(liveReqRound());
+  const cm = liveReqList().filter((r) => r.songId ? r.msg : r.text).length;
+  $("pge-live-label").textContent = $("pge-live-label-off").textContent = used.has(liveKey) ? "Live likes, requests and comments now (already added)" : "Live likes, requests and comments now (\u2764 ".concat(lk, " \xB7 \u{1F64B} ").concat(rq).concat(cm ? " \xB7 \u{1F4AC} " + cm : "", ")");
+  $("pge-add-live").checked = false;
+  $("pge-add-live").disabled = !lk && !rq && !cm || used.has(liveKey);
+  $("pge-use-img").checked = true;
+  pgeSetChanged(true);
+  if (!g && prefill.set && db.setlists.some((x) => x.id === prefill.set)) {
+    $("pge-set").value = prefill.set;
+    pgeSetChanged();
+  }
+  if (prefill.snap && snaps.some((x) => x.p === prefill.snap)) {
+    $("pge-snap").value = prefill.snap;
+    $("pge-add-snap").checked = true;
+  }
+  openModal("pg-edit-modal");
+  if (livePastFiles === null && !livePastFetching) {
+    livePastFetching = true;
+    livePastFetchList().finally(() => {
+      livePastFetching = false;
+    });
+  }
+}
+function livePgSetSig(sl, withName, withImg) {
+  return JSON.stringify([liveSetSongs(sl).map((s) => s.id), withName ? sl.name : "", withImg && sl.img ? sl.img.length + ":" + sl.img.slice(-40) : ""]);
+}
+function pgeSetChanged(init) {
+  const $ = (x) => document.getElementById(x), sl = db.setlists.find((x) => x.id === $("pge-set").value);
+  $("pge-img-row").style.display = (sl == null ? void 0 : sl.img) ? "" : "none";
+  if (sl && $("pge-name").dataset.auto) $("pge-name").value = sl.name;
+  if (init || !sl) return;
+  if (sl.date) $("pge-date").value = sl.date;
+}
+async function livePgEditSave() {
+  const $ = (x) => document.getElementById(x);
+  const date = $("pge-date").value, name = $("pge-name").value.trim().slice(0, 80);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    toast("Pick a date");
+    return;
+  }
+  const hide = $("pge-hide").checked, old = pgeOld;
+  const sl = db.setlists.find((x) => x.id === $("pge-set").value);
+  if (!sl) {
+    toast("Pick its setlist");
+    return;
+  }
+  const songs = liveSetSongs(sl).map((s) => ({ id: s.id, k: fbKey(s.id), t: s.title || "" }));
+  if (!hide && !songs.length && !confirm("That setlist has no songs. Save the past gig anyway (only name, date and image show)?")) return;
+  const addSnap = $("pge-add-snap").checked && $("pge-snap").value, addLive = $("pge-add-live").checked;
+  const sources = [...(old == null ? void 0 : old.sources) || []];
+  if (addSnap && sources.includes("snap:" + addSnap) && !confirm("That snapshot was already added to this gig. Add its likes, requests and comments again?")) return;
+  closeModal("pg-edit-modal");
+  let id = pgeId;
+  if (!id) {
+    id = date;
+    for (let n = 2; livePg[id]; n++) id = "".concat(date, "-").concat(n);
+  }
+  const oldDate = old ? livePgYmd(new Date(old.at)) : "";
+  const at = old && oldDate === date ? old.at : (/* @__PURE__ */ new Date(date + "T21:00")).getTime();
+  try {
+    let posterV = (old == null ? void 0 : old.posterV) || null;
+    const useImg = !!(sl.img && $("pge-use-img").checked);
+    if (useImg) {
+      const small = await liveShrinkImage(sl.img, LIVE_PAST_IMG_MAX, LIVE_PAST_IMG_BYTES);
+      posterV = Date.now();
+      await fbReq("PUT", "pastPoster/" + id, { img: small, at: posterV });
+    }
+    const addL = {}, addR = {}, notes = [];
+    let likesRound = old == null ? void 0 : old.likesRound, reqRound = old == null ? void 0 : old.reqRound;
+    const sum = (into, from) => Object.entries(from).forEach(([k, n]) => {
+      if (n > 0) into[k] = (into[k] || 0) + n;
+    });
+    if (addSnap) {
+      await livePastLoad(addSnap);
+      const d = livePastGet(addSnap);
+      if (d) {
+        const g = livePgSnapGig(addSnap, d), saved = d.savedAt ? new Date(d.savedAt).getTime() : 0;
+        sum(addL, g.likes);
+        sum(addR, g.reqs);
+        notes.push(...g.notes);
+        if (saved >= liveLikeRound()) likesRound = liveLikeRound();
+        else if (likesRound === void 0) likesRound = songTallyRoundAt("likes", saved);
+        if (saved >= liveReqRound()) reqRound = liveReqRound();
+        else if (reqRound === void 0) reqRound = songTallyRoundAt("reqs", saved);
+        if (!sources.includes("snap:" + addSnap)) sources.push("snap:" + addSnap);
+      }
+    }
+    if (addLive) {
+      sum(addL, liveLikeCountsOwn());
+      sum(addR, liveReqCountsOwn());
+      const have = new Set(notes.map((n) => n.at + "|" + n.text));
+      liveReqList().forEach((r) => {
+        var _a2;
+        const title = r.songId ? ((_a2 = db.songs.find((x) => x.id === r.songId)) == null ? void 0 : _a2.title) || "Song" : "";
+        const txt = (r.songId ? r.msg ? "".concat(title, ": ").concat(r.msg) : "" : r.text || "").trim().slice(0, 200);
+        const at2 = +r.at || Date.now();
+        if (txt && !have.has(at2 + "|" + txt)) {
+          have.add(at2 + "|" + txt);
+          notes.push({ text: txt, ...r.name ? { name: String(r.name).slice(0, 40) } : {}, at: at2 });
+        }
+      });
+      likesRound = liveLikeRound();
+      reqRound = liveReqRound();
+      sources.push("live:".concat(likesRound, ":").concat(reqRound));
+    }
+    const prof = getProfiles().find((p) => p.id === PROFILE);
+    const entry = {
+      at,
+      band: (prof == null ? void 0 : prof.name) || PROFILE,
+      songs,
+      posterV,
+      ...name ? { name } : {},
+      ...name && $("pge-name").dataset.auto && name === sl.name ? { nameAuto: true } : {},
+      setlist: sl.id,
+      setSig: livePgSetSig(sl, !!(name && $("pge-name").dataset.auto && name === sl.name), useImg),
+      ...useImg ? { setImg: true } : {},
+      ...hide ? { hideSongs: true } : {},
+      ...sl.type === "live" && liveKindOf(sl) === "showcase" ? { kind: "showcase" } : {},
+      ...sources.length ? { sources } : {},
+      ...likesRound !== void 0 ? { likesRound } : {},
+      ...reqRound !== void 0 ? { reqRound } : {}
+    };
+    await fbReq("PUT", "past/" + id, entry);
+    livePg = { ...livePg || {}, [id]: entry };
+    const end = liveInfo == null ? void 0 : liveInfo.end;
+    if (end && livePublished() && (addLive || Math.abs(at - (+end.at || 0)) < 36 * 36e5)) {
+      try {
+        await fbReq("PATCH", "info/end", { pastId: id });
+        end.pastId = id;
+      } catch {
+      }
+    }
+    const mergeInto = async (node, add) => {
+      if (!Object.keys(add).length) return;
+      const cur = await fbReq("GET", "pastLikes/".concat(id, "/").concat(node)) || {};
+      Object.entries(add).forEach(([sid, n]) => {
+        const k = fbKey(sid);
+        cur[k] = (+cur[k] || 0) + n;
+      });
+      await fbReq("PUT", "pastLikes/".concat(id, "/").concat(node), cur);
+      livePgLikes = { ...livePgLikes || {}, [id]: { ...(livePgLikes == null ? void 0 : livePgLikes[id]) || {}, [node]: cur } };
+    };
+    await mergeInto("_night", addL);
+    await mergeInto("_req", addR);
+    for (const n of notes) await fbReq("POST", "pastNotes/".concat(id), n);
+    if (notes.length) await livePgLoad();
+    const extra = [Object.keys(addL).length && "likes", Object.keys(addR).length && "requests", notes.length && "".concat(notes.length, " comment").concat(notes.length === 1 ? "" : "s")].filter(Boolean);
+    toast("".concat(old ? "Past gig updated" : "Past gig created").concat(extra.length ? " \u2014 added " + extra.join(", ") : ""), 3500);
+  } catch (e) {
+    toast("Save failed: " + e.message + (/permission/i.test(e.message) ? " \u2014 paste the new Firebase rules (setup guide, step 3)" : ""), 6e3);
+    return;
+  }
+  renderLivePg();
+  renderPgTab();
+  if (activeSetId) renderSetDetail();
+}
+function livePgReupload(id) {
+  const g = livePg == null ? void 0 : livePg[id];
+  if (g) livePgEditOpen(id);
+}
+async function livePgDelete(id) {
+  const g = livePg == null ? void 0 : livePg[id];
+  if (!g || !confirm("Remove the past gig of ".concat(livePgDateLabel(g.at)).concat(g.name ? " (" + g.name + ")" : "", " from the audience page? Its likes and comments are deleted too."))) return;
+  try {
+    await fbReq("DELETE", "past/" + id);
+    await fbReq("DELETE", "pastPoster/" + id).catch(() => {
+    });
+    await fbReq("DELETE", "pastLikes/" + id).catch(() => {
+    });
+    await fbReq("DELETE", "pastNotes/" + id).catch(() => {
+    });
+  } catch (e) {
+    toast("Remove failed: " + e.message, 4500);
+    return;
+  }
+  delete livePg[id];
+  if (livePgLikes) delete livePgLikes[id];
+  if (livePgNotes) delete livePgNotes[id];
+  toast("Past gig removed");
+  renderLivePg();
+  renderSetDetail();
+}
+function renderPgTab() {
+  const root = document.getElementById("pastgigs-root");
+  if (!root) return;
+  if (!liveSignedIn()) {
+    root.innerHTML = '<div class="empty" style="padding:40px 10px">Set up and sign in on the <a href="#" onclick="event.preventDefault();document.querySelector(\'.tab-btn[data-tab=live]\').click()">Live</a> tab to manage past gigs</div>';
+    return;
+  }
+  if (!liveCanRun()) {
+    root.innerHTML = liveRoleNote("Past gigs");
+    return;
+  }
+  root.innerHTML = liveGigControlsHtml().replace('<div class="live-gig-boxes">', '<div class="gig-cols"><div class="gig-left"><section class="live-col" id="gig-requests"></section>' + liveBox("likes", '\u2764 Likes <span class="live-box-sum" id="live-likes-sum"></span>', '<div id="live-likes"></div>', false) + '</div><section class="live-col"><div class="live-gig-boxes">') + liveBox("pg", '\u{1F5C2} Past gigs on the audience page <span class="live-box-sum" id="live-pg-sum"></span>', '<div class="live-bar pg-bar">\n      <button class="btn btn-primary btn-sm" onclick="livePgEditOpen(null)" title="Make a past gig from a setlist (its songs, name and image), and add likes, requests and comments from a \u{1F4F8} snapshot or the live">+ New past gig</button>\n      <span class="live-status">\u270E on a gig edits it \u2014 setlist, name, date, or add likes, requests and comments from a snapshot or tonight</span>\n    </div>\n    <div class="live-venue live-visits" id="pg-visits"></div>\n    <div class="pg-list"><div id="live-pg"></div></div>', false) + "</section></div>";
+  liveGigControlsRender();
+  renderRequestsTab();
+  renderLivePg();
+  renderPgVisits();
+  if (Date.now() - liveVisitsAt > LIVE_VISITS_MS) liveLoadVisits();
+  if (Date.now() - livePgAt > LIVE_PAST_MS) livePgLoad();
+  if (livePastFiles === null && !livePastFetching) {
+    livePastFetching = true;
+    livePastFetchList().finally(() => {
+      livePastFetching = false;
+    });
+  }
+}
+let livePastFetching = false;
+function livePgSnapGig(path, d) {
+  var _a2, _b2, _c2, _d;
+  const gw = ((_b2 = (_a2 = d.audience) == null ? void 0 : _a2.gig) == null ? void 0 : _b2.when) ? new Date(d.audience.gig.when) : null;
+  let dt = gw && !isNaN(gw) ? gw : livePastLabel(path, d).dt;
+  if (!gw || isNaN(gw)) {
+    if (dt.getHours() < 6) dt = new Date(dt.getTime() - 864e5);
+    dt = /* @__PURE__ */ new Date(livePgYmd(dt) + "T21:00");
+  }
+  const songs = livePastSongIds(d).map((id) => db.songs.find((s) => s.id === id)).filter(Boolean);
+  const likes = {};
+  (d.likes || []).forEach((l) => {
+    if (l.songId && +l.count > 0 && db.songs.some((s) => s.id === l.songId)) likes[l.songId] = +l.count;
+  });
+  const notes = (d.requests || []).map((r) => {
+    const txt = r.songId ? r.msg ? "".concat(r.title || "Song", ": ").concat(r.msg) : "" : r.text || "";
+    return txt.trim() ? { text: txt.trim().slice(0, 200), ...r.name ? { name: String(r.name).slice(0, 40) } : {}, at: r.at ? new Date(r.at).getTime() : Date.now() } : null;
+  }).filter(Boolean);
+  const reqs = {};
+  (d.requests || []).forEach((r) => {
+    if (r.songId && db.songs.some((s) => s.id === r.songId)) reqs[r.songId] = (reqs[r.songId] || 0) + 1;
+  });
+  return { at: dt.getTime(), place: ((_d = (_c2 = d.audience) == null ? void 0 : _c2.gig) == null ? void 0 : _d.place) || "", songs, likes, notes, reqs };
+}
+async function livePgDeleteGeneral(nid) {
+  if (!confirm("Delete this comment for good?")) return;
+  try {
+    await fbReq("DELETE", "notes/".concat(nid));
+  } catch (e) {
+    toast("Delete failed: " + e.message, 4500);
+    return;
+  }
+  if (livePgGeneral) delete livePgGeneral[nid];
+  renderLivePg();
+}
+async function livePgDeleteNote(id, nid) {
+  if (!confirm("Delete this comment for good?")) return;
+  try {
+    await fbReq("DELETE", "pastNotes/".concat(id, "/").concat(nid));
+  } catch (e) {
+    toast("Delete failed: " + e.message, 4500);
+    return;
+  }
+  if (livePgNotes == null ? void 0 : livePgNotes[id]) delete livePgNotes[id][nid];
+  renderLivePg();
+}
+function livePgToggle(el) {
+  if (el.open) livePgOpen.add(el.dataset.id);
+  else livePgOpen.delete(el.dataset.id);
+}
+function renderLivePg() {
+  const el = document.getElementById("live-pg");
+  if (!el) return;
+  let head, rows = "", sum = "";
+  if (livePgErr === "rules") head = "Past gigs need the new Firebase rules \u2014 paste them again (setup guide, step 3)";
+  else if (livePg === null) head = livePgErr ? "Couldn't load" : "Loading\u2026";
+  else {
+    const list = Object.entries(livePg).filter(([, g]) => g && g.at).sort((a, b) => b[1].at - a[1].at);
+    sum = list.length ? "\xB7 ".concat(list.length) : "";
+    head = list.length ? "<b>".concat(list.length, "</b> on the audience page (shown while nothing is published)") : "None yet \u2014 upload a setlist or a snapshot above";
+    rows = list.map(([id, g]) => {
+      const songs = Array.isArray(g.songs) ? g.songs : Object.values(g.songs || {});
+      const likes = (livePgLikes == null ? void 0 : livePgLikes[id]) || {}, notes = (livePgNotes == null ? void 0 : livePgNotes[id]) || {};
+      const tOf = (k) => {
+        var _a2, _b2;
+        return ((_a2 = songs.find((x) => x.k === k)) == null ? void 0 : _a2.t) || ((_b2 = db.songs.find((x) => fbKey(x.id) === k)) == null ? void 0 : _b2.title) || "Unknown song";
+      };
+      const keys = /* @__PURE__ */ new Set([...songs.map((x) => x.k), ...Object.keys(likes).filter((k) => k[0] !== "_"), ...Object.keys(likes._night || {}), ...Object.keys(likes._req || {})]);
+      const lc = [...keys].map((k) => ({ t: tOf(k), n: livePgLikeCount(likes, k), q: +(likes._req || {})[k] || 0 })).filter((x) => x.n || x.q).sort((a, b) => b.n - a.n || b.q - a.q);
+      const total = lc.reduce((a, x) => a + x.n, 0), rq = lc.reduce((a, x) => a + x.q, 0);
+      const nl = Object.entries(notes).filter(([, n]) => n && n.text).sort((a, b) => (b[1].at || 0) - (a[1].at || 0));
+      return '<details class="live-pg-row" data-id="'.concat(esc(id), '" ').concat(livePgOpen.has(id) ? "open" : "", ' ontoggle="livePgToggle(this)">\n        <summary><span class="live-pg-t">').concat(g.name ? "<b>".concat(esc(g.name), "</b> \xB7 ") : "", "<b>").concat(esc(livePgDateLabel(g.at)), "</b>\n          <small>").concat((() => {
+        const a = g.setlist && db.setlists.find((x) => x.id === g.setlist);
+        return !a ? "\u26A0 no setlist (\u270E to attach one) \xB7 " : "\u{1F517} ".concat(esc(a.name), " \xB7 ") + (g.setSig && livePgSetSig(a, g.nameAuto, g.setImg) !== g.setSig ? '<span style="color:var(--warn,#e0a040)">\u26A0 setlist changed \u2014 \u21BB Re-upload</span> \xB7 ' : "");
+      })()).concat(g.kind === "showcase" ? "Showcase \xB7 " : "").concat(g.hideSongs ? "songs hidden" : songs.length + " songs").concat(total ? " \xB7 \u2764 ".concat(total) : "").concat(rq ? " \xB7 \u{1F64B} ".concat(rq) : "").concat(nl.length ? " \xB7 \u{1F4AC} ".concat(nl.length) : "", '</small></span>\n          <span style="display:flex;gap:4px">').concat(g.setlist && db.setlists.some((x) => x.id === g.setlist) ? '<button class="btn btn-secondary btn-sm" onclick="event.preventDefault();livePgReupload('.concat(jsq(id), ')" title="Take the songs again from its setlist">\u21BB Re-upload</button>') : "", '<button class="btn btn-secondary btn-sm btn-icon" onclick="event.preventDefault();livePgEditOpen(').concat(jsq(id), ')" title="Edit this past gig">\u270E</button>\n          <button class="btn btn-secondary btn-sm btn-icon" onclick="event.preventDefault();livePgDelete(').concat(jsq(id), ')" title="Remove from the audience page">\u2715</button></span></summary>\n        ').concat(nl.map(([nid, n]) => '<div class="live-like-row"><span>\u{1F4AC} '.concat(esc(n.text), '<span class="live-req-time">').concat(esc(n.name || "Anonymous")).concat(n.at ? " \xB7 " + new Date(n.at).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "", '</span></span>\n          <button class="btn btn-secondary btn-sm btn-icon" onclick="livePgDeleteNote(').concat(jsq(id), ", ").concat(jsq(nid), ')" title="Delete this comment">\u{1F5D1}</button></div>')).join(""), "\n        ").concat(lc.map((x) => '<div class="live-like-row"><span>'.concat(esc(x.t), '</span><span class="live-likes">').concat([x.n && "\u2764 " + x.n, x.q && "\u{1F64B} " + x.q].filter(Boolean).join(" \xB7 "), "</span></div>")).join(""), "\n        ").concat(!nl.length && !lc.length ? '<div class="live-like-row"><span>No likes or comments yet</span></div>' : "", "\n      </details>");
+    }).join("");
+  }
+  const sumEl = document.getElementById("live-pg-sum");
+  if (sumEl) sumEl.textContent = sum;
+  const gen = Object.entries(livePgGeneral || {}).filter(([, n]) => n && n.text).sort((a, b) => (b[1].at || 0) - (a[1].at || 0));
+  const genHtml = livePgGeneralErr === "rules" ? '<div class="live-like-row"><span>\u{1F4AC} General comments need the new Firebase rules \u2014 paste them again (setup guide, step 3)</span></div>' : gen.length ? '<details class="live-pg-row" data-id="_general" '.concat(livePgOpen.has("_general") ? "open" : "", ' ontoggle="livePgToggle(this)">\n      <summary><span class="live-pg-t"><b>\u{1F4AC} General comments</b> <small>').concat(gen.length, " \xB7 sent while nothing was published</small></span></summary>\n      ").concat(gen.map(([nid, n]) => '<div class="live-like-row"><span>\u{1F4AC} '.concat(esc(n.text), '<span class="live-req-time">').concat(esc(n.name || "Anonymous")).concat(n.at ? " \xB7 " + new Date(n.at).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "", '</span></span>\n        <button class="btn btn-secondary btn-sm btn-icon" onclick="livePgDeleteGeneral(').concat(jsq(nid), ')" title="Delete this comment">\u{1F5D1}</button></div>')).join(""), "\n    </details>") : "";
+  if (sumEl && gen.length) sumEl.textContent = (sum ? sum + " " : "") + "\xB7 \u{1F4AC} ".concat(gen.length);
+  el.innerHTML = '<div class="live-venue live-visits"><span>'.concat(head, '</span><span class="live-visits-btns">\n    <button class="btn btn-secondary btn-sm btn-icon" onclick="livePgLoad()" title="Refresh">\u21BB</button></span></div>').concat(genHtml).concat(rows);
+}
+function liveAudienceUrl() {
+  const cfg = getFbConfig();
+  const base = location.origin + location.pathname.replace(/[^/]*$/, "");
+  const dbParam = cfg.dbUrl.replace(/^https:\/\//i, "");
+  return "".concat(base, "request.html?db=").concat(encodeURIComponent(dbParam), "&g=").concat(encodeURIComponent(LIVE_GIG));
+}
+function liveShortUrl() {
+  const cfg = getFbConfig();
+  const host = ((cfg == null ? void 0 : cfg.dbUrl) || "").replace(/^https:\/\//i, "").replace(/\/.*$/, "").toLowerCase();
+  let m = host.match(/^([a-z0-9-]+)-default-rtdb\.europe-west1\.firebasedatabase\.app$/), proj;
+  if (m) proj = m[1];
+  else if (m = host.match(/^([a-z0-9-]+)-default-rtdb\.firebaseio\.com$/)) proj = m[1] + ".us";
+  else return null;
+  const base = location.origin + location.pathname.replace(/[^/]*$/, "");
+  if (LIVE_GIG !== "two_of_us" && LIVE_SHORT_DIRS.includes(LIVE_GIG)) return "".concat(base, "r/").concat(LIVE_GIG, "/").concat(proj === LIVE_SHORT_DEFAULT_DB ? "" : "?" + proj);
+  return "".concat(base, "r/?").concat(proj).concat(LIVE_GIG === "two_of_us" ? "" : "/" + LIVE_GIG);
+}
+const LIVE_SHORT_DIRS = ["two_of_us", "loose_ends"];
+const LIVE_SHORT_DEFAULT_DB = "two-of-us-live";
+const LIVE_TINY_LINKS = { two_of_us: "https://tinyurl.com/4cys25ft", loose_ends: "https://tinyurl.com/2sxrpnx9" };
+const LIVE_LINK_KEY = "rep_live_link_" + PROFILE + DATA_NS;
+function liveLinkSaved() {
+  try {
+    return localStorage.getItem(LIVE_LINK_KEY);
+  } catch {
+    return null;
+  }
+}
+function liveRealUrl() {
+  return liveShortUrl() || liveAudienceUrl();
+}
+function liveShareUrl() {
+  if (DATA_NS) return liveAudienceUrl();
+  const saved = liveLinkSaved();
+  if (saved !== null) return saved.trim() || liveRealUrl();
+  return LIVE_TINY_LINKS[LIVE_GIG] || liveRealUrl();
+}
+let _qrLib = null;
+function loadQrLib() {
+  if (window.qrcode) return Promise.resolve();
+  if (_qrLib) return _qrLib;
+  _qrLib = new Promise((resolve, reject) => {
+    const tryUrl = (i) => {
+      if (i >= QR_LIB_URLS.length) {
+        _qrLib = null;
+        reject(new Error("QR library unavailable"));
+        return;
+      }
+      const sc = document.createElement("script");
+      sc.src = QR_LIB_URLS[i];
+      sc.onload = () => window.qrcode ? resolve() : tryUrl(i + 1);
+      sc.onerror = () => {
+        sc.remove();
+        tryUrl(i + 1);
+      };
+      document.head.appendChild(sc);
+    };
+    tryUrl(0);
+  });
+  return _qrLib;
+}
+function qrSvg(text) {
+  const q = qrcode(0, "M");
+  q.addData(text);
+  q.make();
+  const n = q.getModuleCount(), m = 2;
+  let d = "";
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (q.isDark(r, c)) d += "M".concat(c + m, " ").concat(r + m, "h1v1h-1z");
+  return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '.concat(n + 2 * m, " ").concat(n + 2 * m, '" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="#fff"/><path d="').concat(d, '" fill="#000"/></svg>');
+}
+function liveFillQr(elId) {
+  const el = document.getElementById(elId);
+  if (!el) return;
+  const url = liveShareUrl();
+  if (PRINT_STANDALONE) loadPdfLib().catch(() => {
+  });
+  loadQrLib().then(() => {
+    el.innerHTML = qrSvg(url);
+  }).catch(() => {
+    el.textContent = "QR code needs an internet connection \u2014 share the link instead";
+  });
+}
+const LIVE_INSTAGRAM = { two_of_us: "twoofus_7478" };
+const LIVE_QR_PER = [1, 2, 4, 6, 8];
+const LIVE_QR_PER_KEY = "rep_live_qr_per";
+function liveQrPer() {
+  let n = 6;
+  try {
+    n = +localStorage.getItem(LIVE_QR_PER_KEY) || 6;
+  } catch {
+  }
+  return LIVE_QR_PER.includes(n) ? n : 6;
+}
+function liveQrOpen() {
+  openModal("live-qr-modal");
+  document.getElementById("qrm-link").value = liveShareUrl();
+  if (PRINT_STANDALONE) loadPdfLib().catch(() => {
+  });
+  liveQrRender();
+}
+function liveQrRender() {
+  const url = liveShareUrl();
+  const def = LIVE_TINY_LINKS[LIVE_GIG] || "";
+  const saved = liveLinkSaved();
+  document.getElementById("qrm-url").textContent = url.replace(/^https?:\/\//, "");
+  document.getElementById("qrm-hint").textContent = (saved !== null && !saved.trim() ? "Empty: using the real link. " : "") + (def ? "Default: ".concat(def.replace(/^https?:\/\//, "")) : "Leave empty for the real link.");
+  document.getElementById("qrm-default").classList.toggle("hidden", saved === null);
+  liveFillQr("qrm-qr");
+  const n = liveQrPer(), [c, r] = liveQrGrid(n);
+  document.getElementById("qrm-seg").innerHTML = LIVE_QR_PER.map((k) => '<button class="'.concat(k === n ? "on" : "", '" onclick="liveQrSetPer(').concat(k, ')">').concat(k, "</button>")).join("");
+  const th = document.getElementById("qrm-thumb");
+  th.style.gridTemplateColumns = "repeat(".concat(c, ",1fr)");
+  th.style.gridTemplateRows = "repeat(".concat(r, ",1fr)");
+  th.classList.toggle("land", liveQrLandscape(n));
+  th.innerHTML = "<i></i>".repeat(n);
+  const ig = LIVE_INSTAGRAM[LIVE_GIG];
+  document.getElementById("qrm-per-hint").textContent = (n === 1 ? "1 poster per sheet." : "".concat(n, " cards per sheet").concat(liveQrLandscape(n) ? " (landscape)" : "", ", cut along the dashed lines.")) + (ig && n >= 8 ? " No Instagram line at 8 (too small)." : "");
+}
+function liveQrSetPer(n) {
+  try {
+    localStorage.setItem(LIVE_QR_PER_KEY, String(n));
+  } catch {
+  }
+  liveQrRender();
+}
+function liveQrLinkSave() {
+  const el = document.getElementById("qrm-link");
+  let v = el.value.trim();
+  if (v && !/^https?:\/\//i.test(v)) v = "https://" + v;
+  if (v) {
+    try {
+      new URL(v);
+    } catch {
+      toast("That isn\u2019t a valid link");
+      el.value = liveShareUrl();
+      return;
+    }
+  }
+  try {
+    localStorage.setItem(LIVE_LINK_KEY, v);
+  } catch {
+  }
+  el.value = liveShareUrl();
+  liveQrRender();
+  renderLive();
+  toast(v ? "Link saved" : "Using the real link");
+}
+function liveQrLinkDefault() {
+  try {
+    localStorage.removeItem(LIVE_LINK_KEY);
+  } catch {
+  }
+  document.getElementById("qrm-link").value = liveShareUrl();
+  liveQrRender();
+  renderLive();
+}
+function liveQrGrid(n) {
+  return { 1: [1, 1], 2: [2, 1], 4: [2, 2], 6: [2, 3], 8: [2, 4] }[n] || [1, 1];
+}
+function liveQrLandscape(n) {
+  return n === 2;
+}
+function liveQrCardItems(n, url, name, ig) {
+  const s = { 1: 1.2, 2: 0.85, 4: 0.62, 6: 0.42, 8: 0.36 }[n] || 1;
+  const it = [];
+  if (name) it.push({ text: name, pt: 20 * s, gray: true, gap: 0 }, { gapAfter: 4 * s });
+  ["Richiedi una canzone", "Guarda cosa suoniamo", "Dicci se ti \xE8 piaciuta"].forEach((t) => it.push({ text: t, pt: 34 * s, bold: true, lh: 1.25 }));
+  it.push({ gapAfter: 3 * s }, { text: "Inquadra il QR code con la fotocamera del telefono", pt: 13 * s }, { gapAfter: 4 * s });
+  it.push({ qr: 100 * s }, { gapAfter: 2 * s }, { text: url.replace(/^https?:\/\//, ""), pt: 10 * s, gray: true });
+  if (ig && n < 8) it.push(
+    { gapAfter: 8 * s },
+    { text: "Filmaci e taggaci!", pt: 22 * s, bold: true },
+    { text: "Instagram @".concat(ig), pt: 18 * s, link: "https://www.instagram.com/".concat(ig, "/") }
+  );
+  return it;
+}
+const PT_MM = 25.4 / 72;
+function liveQrItemH(i) {
+  return i.gapAfter != null ? i.gapAfter : i.qr ? i.qr : i.pt * PT_MM * (i.lh || 1.2);
+}
+function liveQrPrint() {
+  if (!window.qrcode) {
+    toast("QR code still loading\u2026");
+    loadQrLib().catch(() => toast("QR code needs an internet connection"));
+    return;
+  }
+  const url = liveShareUrl();
+  const ig = LIVE_INSTAGRAM[LIVE_GIG] || "";
+  const name = (getProfiles().find((p) => p.id === PROFILE) || {}).name || "";
+  const n = liveQrPer();
+  const file = "QR ".concat(name || "richieste", " - ").concat(n, " per A4");
+  if (PRINT_STANDALONE) {
+    pdfShareFlow(() => buildQrCardsPdf(n, url, name, ig), pdfFileName(file));
+    return;
+  }
+  const [c, r] = liveQrGrid(n);
+  const card = liveQrCardItems(n, url, name, ig).map((i) => {
+    if (i.gapAfter != null) return '<div style="height:'.concat(i.gapAfter.toFixed(2), 'mm"></div>');
+    if (i.qr) return '<div class="qp-qr" style="width:'.concat(i.qr, "mm;height:").concat(i.qr, 'mm">').concat(qrSvg(url).replace("<svg", '<svg style="width:'.concat(i.qr, "mm;height:").concat(i.qr, 'mm"')), "</div>");
+    const style = "font-size:".concat(i.pt.toFixed(2), "pt;line-height:").concat(i.lh || 1.2, ";").concat(i.bold ? "font-weight:700;" : "").concat(i.gray ? "color:#555;" : "", "white-space:nowrap");
+    return i.link ? '<div style="'.concat(style, '"><a href="').concat(esc(i.link), '" style="color:#000;text-decoration:none">').concat(esc(i.text), "</a></div>") : '<div style="'.concat(style, '">').concat(esc(i.text), "</div>");
+  }).join("");
+  document.getElementById("print-area").innerHTML = '<div class="qr-sheet n'.concat(n, '" style="grid-template-columns:repeat(').concat(c, ",1fr);grid-template-rows:repeat(").concat(r, ',1fr)">').concat('<div class="qr-card">'.concat(card, "</div>").repeat(n), "</div>");
+  const prevTitle = document.title;
+  document.title = file;
+  let pageStyle = null;
+  if (liveQrLandscape(n)) {
+    pageStyle = document.createElement("style");
+    pageStyle.textContent = "@media print { @page { size: A4 landscape; } }";
+    document.head.appendChild(pageStyle);
+  }
+  window.addEventListener("afterprint", () => {
+    document.title = prevTitle;
+    pageStyle == null ? void 0 : pageStyle.remove();
+  }, { once: true });
+  window.print();
+}
+function buildQrCardsPdf(n, url, name, ig) {
+  const { jsPDF } = window.jspdf;
+  const land = liveQrLandscape(n);
+  const doc = new jsPDF({ unit: "mm", format: "a4", orientation: land ? "landscape" : "portrait" });
+  const W = land ? 297 : 210, H = land ? 210 : 297, [cols, rows] = liveQrGrid(n), cw = W / cols, ch = H / rows;
+  const q = qrcode(0, "M");
+  q.addData(url);
+  q.make();
+  const m = q.getModuleCount();
+  const items = liveQrCardItems(n, url, name, ig);
+  const total = items.reduce((t, i) => t + liveQrItemH(i), 0);
+  if (n > 1) {
+    doc.setDrawColor(170);
+    doc.setLineWidth(0.2);
+    doc.setLineDashPattern([2, 1.5], 0);
+    for (let k = 1; k < cols; k++) doc.line(k * cw, 0, k * cw, H);
+    for (let k = 1; k < rows; k++) doc.line(0, k * ch, W, k * ch);
+    doc.setLineDashPattern([], 0);
+  }
+  for (let rr = 0; rr < rows; rr++) for (let cc = 0; cc < cols; cc++) {
+    const cx = cc * cw + cw / 2;
+    let y = rr * ch + (ch - total) / 2;
+    for (const i of items) {
+      const h = liveQrItemH(i);
+      if (i.qr) {
+        const cell = i.qr / (m + 4), x0 = cx - i.qr / 2;
+        doc.setFillColor(0);
+        for (let a = 0; a < m; a++) for (let b = 0; b < m; b++)
+          if (q.isDark(a, b)) doc.rect(x0 + (b + 2) * cell, y + (a + 2) * cell, cell + 0.05, cell + 0.05, "F");
+      } else if (i.text) {
+        doc.setFont("helvetica", i.bold ? "bold" : "normal");
+        let pt = i.pt;
+        doc.setFontSize(pt);
+        const maxW = cw - 8;
+        const tw = doc.getTextWidth(i.text);
+        if (tw > maxW) {
+          pt = pt * maxW / tw;
+          doc.setFontSize(pt);
+        }
+        doc.setTextColor(i.gray ? 90 : 0);
+        const base = y + h / 2 + pt * PT_MM * 0.35;
+        doc.text(i.text, cx, base, { align: "center" });
+        if (i.link) {
+          const w = doc.getTextWidth(i.text);
+          doc.link(cx - w / 2, y, w, h, { url: i.link });
+        }
+      }
+      y += h;
+    }
+  }
+  doc.setTextColor(0);
+  return doc;
+}
+let liveFriends = null, liveFriendsErr = "";
+async function liveLoadFriends() {
+  if (!liveSignedIn()) return;
+  try {
+    liveFriends = fbObj(await fbReq("GET", "friends"));
+    liveFriendsErr = "";
+  } catch (e) {
+    liveFriendsErr = /permission/i.test(e.message) ? "rules" : "error";
+  }
+  renderLiveFriends();
+  renderLiveLists();
+}
+function liveFriendUrl(key) {
+  return liveRealUrl() + "#f=" + key;
+}
+function liveIsFriend(r) {
+  return !!(r.fk && liveFriends && liveFriends[r.fk]);
+}
+function renderLiveFriends() {
+  const el = document.getElementById("live-friends");
+  if (!el) return;
+  const sum = document.getElementById("live-friends-sum");
+  const list = Object.entries(liveFriends || {}).filter(([, v]) => v && typeof v === "object").sort(([, a], [, b]) => (a.at || 0) - (b.at || 0));
+  if (sum) sum.textContent = list.length ? "\xB7 ".concat(list.length) : "";
+  const head = liveFriendsErr === "rules" ? "Friends links need the new Firebase rules (paste them again)" : liveFriendsErr ? "Couldn't load the friends links" : liveFriends === null ? "Loading\u2026" : list.length ? "Requests from people who opened one of these links show \u{1F46B}" : "No friends links yet";
+  el.innerHTML = '<div class="live-venue"><span>'.concat(head, '</span><span class="live-visits-btns">\n      <button class="btn btn-secondary btn-sm" onclick="liveFriendAdd()" title="Make a new link to share with friends">+ New link</button></span></div>') + list.map(([k, v]) => '<div class="live-friend">\n      <span class="live-friend-l">\u{1F46B} '.concat(esc(v.label || "Friends link"), "<small>").concat(esc(liveFriendUrl(k)), '</small></span>\n      <button class="btn btn-secondary btn-sm" onclick="liveFriendCopy(').concat(jsq(k), ')">Copy</button>\n      <button class="btn btn-secondary btn-sm" onclick="liveFriendQr(').concat(jsq(k), ')">QR</button>\n      <button class="btn btn-secondary btn-sm btn-icon" onclick="liveFriendRemove(').concat(jsq(k), ')" title="Remove this link: it stops marking people as friends">\u2715</button></div>')).join("");
+}
+async function liveFriendAdd() {
+  var _a2;
+  const label = (_a2 = prompt("A name for this link (e.g. WhatsApp group, December) \u2014 optional:")) != null ? _a2 : null;
+  if (label === null) return;
+  const b = crypto.getRandomValues(new Uint8Array(16));
+  const key = btoa(String.fromCharCode(...b)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  try {
+    await fbReq("PUT", "friends/" + key, { label: label.trim().slice(0, 60), at: Date.now() });
+  } catch (e) {
+    toast("Couldn't add the link: " + (/permission/i.test(e.message) ? "paste the new Firebase rules" : e.message), 4500);
+    return;
+  }
+  await liveLoadFriends();
+  toast("Friends link added");
+}
+async function liveFriendRemove(key) {
+  const v = liveFriends == null ? void 0 : liveFriends[key];
+  if (!confirm('Remove the friends link "'.concat((v == null ? void 0 : v.label) || "Friends link", '"? People who use it will no longer be marked as friends.'))) return;
+  try {
+    await fbReq("DELETE", "friends/" + key);
+  } catch (e) {
+    toast("Remove failed: " + e.message, 4500);
+    return;
+  }
+  await liveLoadFriends();
+  toast("Friends link removed");
+}
+function liveFriendCopy(key) {
+  var _a2;
+  const url = liveFriendUrl(key);
+  (((_a2 = navigator.clipboard) == null ? void 0 : _a2.writeText(url)) || Promise.reject()).then(() => toast("Link copied"), () => prompt("Friends link:", url));
+}
+function liveFriendQr(key) {
+  var _a2;
+  const url = liveFriendUrl(key);
+  document.getElementById("fqm-title").textContent = "\u{1F46B} " + (((_a2 = liveFriends == null ? void 0 : liveFriends[key]) == null ? void 0 : _a2.label) || "Friends link");
+  document.getElementById("fqm-url").textContent = url;
+  const q = document.getElementById("fqm-qr");
+  q.textContent = "Loading QR code\u2026";
+  openModal("friend-qr-modal");
+  loadQrLib().then(() => {
+    q.innerHTML = qrSvg(url);
+  }).catch(() => {
+    q.textContent = "QR code unavailable \u2014 use Copy";
+  });
+}
+function liveCopyLink() {
+  var _a2;
+  const url = liveShareUrl();
+  (((_a2 = navigator.clipboard) == null ? void 0 : _a2.writeText(url)) || Promise.reject()).then(() => toast("Link copied"), () => prompt("Audience link:", url));
+}
+function renderLiveBadge() {
+  const n = liveReqList().filter((r) => !r.status).length;
+  ["live-badge", "live-badge-gig"].forEach((id) => {
+    const b = document.getElementById(id);
+    if (b) {
+      b.textContent = n;
+      b.classList.toggle("hidden", !n);
+    }
+  });
+}
+function renderLiveStatus() {
+  const map = { live: "\u25CF Live", connecting: "\u25CF Connecting\u2026", error: "\u25CF Offline \u2014 retrying", off: livePublished() ? "\u25CF Not connected" : "\u25CB Not published" };
+  ["live-status", "live-status-gig"].forEach((id) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    const t = map[liveESState] || "";
+    if (id === "live-status") {
+      el.className = "live-status dot " + liveESState;
+      el.textContent = t.slice(0, 1);
+      el.title = t.slice(2);
+      return;
+    }
+    el.className = "live-status " + liveESState;
+    el.textContent = t;
+  });
+}
+function livePlayBar(withPublish) {
+  const setId = liveSetId();
+  const sets = [...db.setlists].sort((a, b) => (a.name || "").localeCompare(b.name || ""));
+  return '<select class="profile-select" id="live-set-select" onchange="liveChooseSet(this.value)" title="Setlist for the live and the audience page">\n        '.concat(setId || liveNoSet() ? "" : '<option value="">Choose a setlist\u2026</option>', '\n        <option value="').concat(LIVE_NO_SET, '" ').concat(!setId && liveNoSet() ? "selected" : "", ">No setlist</option>\n        ").concat(sets.map((s) => '<option value="'.concat(esc(s.id), '" ').concat(s.id === setId ? "selected" : "", ">").concat(esc(s.name), "</option>")).join(""), "\n      </select>");
+}
+const LIVE_BOXES_KEY = "rep_live_boxes";
+function liveBoxState() {
+  try {
+    return JSON.parse(localStorage.getItem(LIVE_BOXES_KEY) || "{}") || {};
+  } catch {
+    return {};
+  }
+}
+function liveBoxToggle(el) {
+  const st = liveBoxState();
+  st[el.dataset.box] = el.open;
+  try {
+    localStorage.setItem(LIVE_BOXES_KEY, JSON.stringify(st));
+  } catch {
+  }
+  if (el.open && el.dataset.box === "qr" && livePublished()) liveFillQr("live-qr-svg");
+}
+function liveBox(id, title, body, defOpen = true) {
+  const st = liveBoxState(), open = id in st ? !!st[id] : defOpen;
+  return '<details class="live-box" data-box="'.concat(id, '" ').concat(open ? "open" : "", ' ontoggle="liveBoxToggle(this)">\n    <summary>').concat(title, '</summary><div class="live-box-body">').concat(body, "</div></details>");
+}
+const LIVE_BAR_KEY = "rep_live_bar_collapsed";
+function liveBarCollapsed() {
+  try {
+    return localStorage.getItem(LIVE_BAR_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+function liveToggleBar() {
+  try {
+    localStorage.setItem(LIVE_BAR_KEY, liveBarCollapsed() ? "0" : "1");
+  } catch {
+  }
+  renderLive();
+}
+function renderLive() {
+  var _a2;
+  renderRequestsTab();
+  const el = document.getElementById("live-root");
+  if (!el) return;
+  const cfg = getFbConfig();
+  const bar = '<div class="live-bar">'.concat(livePlayBar(), "</div>");
+  if (!(cfg == null ? void 0 : cfg.apiKey) || !(cfg == null ? void 0 : cfg.dbUrl) || liveEditingSetup) {
+    el.innerHTML = bar + '<div class="live-card">\n      <h2>Audience requests</h2>\n      <p>Show one setlist to your audience on their phones, as tag bubbles (they scan a QR code \u2014 no app or account needed), and get their song requests here, live. It needs a free Firebase project: a one-time setup of about 15 minutes, explained step by step in the <a href="'.concat(FB_SETUP_URL, '" target="_blank" rel="noopener">setup guide</a>. Then paste the two values it gives you here.</p>\n      <div class="fg"><label>Web API key</label><input class="fi" id="live-api-key" autocomplete="off" autocapitalize="off" spellcheck="false" value="').concat(esc((cfg == null ? void 0 : cfg.apiKey) || ""), '" placeholder="AIza\u2026"></div>\n      <div class="fg"><label>Database URL</label><input class="fi" id="live-db-url" autocomplete="off" autocapitalize="off" spellcheck="false" value="').concat(esc((cfg == null ? void 0 : cfg.dbUrl) || ""), '" placeholder="https://your-project-default-rtdb.europe-west1.firebasedatabase.app"></div>\n      <div class="live-err" id="live-err"></div>\n      <div class="modal-footer">\n        <span>').concat(liveEditingSetup ? '<button class="btn btn-secondary" onclick="liveEditingSetup=false;renderLive()">Cancel</button>' : "", '</span>\n        <button class="btn btn-primary" onclick="liveSaveSetup()">Save</button>\n      </div>\n    </div>');
+    return;
+  }
+  if (!cfg.refreshToken) {
+    el.innerHTML = bar + '<div class="live-card">\n      <h2>Sign in to Firebase</h2>\n      <p>Use the email and password of the user you added in Firebase (Authentication \u2192 Users). You stay signed in on this device.</p>\n      <div class="fg"><label>Email</label><input class="fi" id="live-email" type="email" autocomplete="username" autocapitalize="off" value="'.concat(esc(cfg.email || ""), '"></div>\n      <div class="fg"><label>Password</label><input class="fi" id="live-password" type="password" autocomplete="current-password" onkeydown="if(event.key===\'Enter\')liveDoSignIn()"></div>\n      <div class="live-err" id="live-err"></div>\n      <div class="modal-footer">\n        <button class="btn btn-secondary btn-sm" onclick="liveEditingSetup=true;renderLive()">Firebase settings</button>\n        <button class="btn btn-primary" onclick="liveDoSignIn()">Sign in</button>\n      </div>\n    </div>');
+    return;
+  }
+  if (!liveCanRun()) {
+    el.innerHTML = liveRoleNote("Live");
+    return;
+  }
+  const pub = livePublished();
+  const open = liveInfo ? liveInfo.open === true : true;
+  el.innerHTML = '\n    <div class="live-bar live-bar-slim">\n      <span class="live-grp"><span class="live-grp-l">Setlist</span>'.concat(livePlayBar(), "</span>\n      ").concat(liveExtraBar(), '\n      <span class="live-grp"><label class="tune-toggle cb').concat(pub ? "" : " cb-disabled", '" title="').concat(pub ? "Requests open by themselves on \u25CF Start and close on \u25A0 Stop and \u{1F319} Fine serata; this switch overrides that, e.g. for a break" : "Publish the audience page first (Gigs tab)", '"><input type="checkbox" ').concat(pub && open ? "checked" : "", " ").concat(pub ? "" : "disabled", ' onchange="liveSetOpen(this.checked)"><span class="cb-on">Requests open</span><span class="cb-off">').concat(pub ? "Requests closed" : "Requests: publish first", '</span></label><span class="live-status dot" id="live-status"></span></span>\n    </div>\n    <div class="live-slim">\n      ').concat(liveBox("now", '\u25CF Start live <span class="live-box-sum" id="live-now-sum"></span>', '<div class="live-venue live-visits" id="live-now"></div>'), '\n      <section class="live-col">\n        <h3>Setlist').concat(pub ? " \u2014 tap \u2713 when played" : "", '</h3>\n        <div id="live-songs"></div>\n      </section>\n    </div>');
+  renderLiveStatus();
+  renderLiveLists();
+  renderLiveNow();
+  if (Date.now() - liveVisitsAt > LIVE_VISITS_MS) liveLoadVisits();
+  if ((_a2 = document.getElementById("tab-pastgigs")) == null ? void 0 : _a2.classList.contains("active")) renderPgTab();
+}
+function liveGigControlsHtml() {
+  var _a2;
+  const pub = livePublished();
+  const setId = liveSetId();
+  return '\n    <div class="live-bar'.concat(liveBarCollapsed() ? " collapsed" : "", '">\n      <button class="btn btn-secondary btn-sm live-bar-toggle" onclick="liveToggleBar()" title="Show or hide these controls">').concat(liveBarCollapsed() ? "\u25B8 Controls" : "\u25BE", '</button>\n      <span class="live-grp"><span class="live-grp-l">Audience page</span>\n        <span class="live-status" title="Chosen in the Live tab">').concat(setId ? "\u{1F3B5} " + esc(((_a2 = db.setlists.find((x) => x.id === setId)) == null ? void 0 : _a2.name) || "") : liveNoSet() ? "\u{1F3B5} No setlist" : "\u{1F3B5} Choose a setlist in the Live tab", '</span>\n        <button class="btn btn-primary btn-sm" onclick="livePublish()" ').concat(setId || liveNoSet() ? "" : "disabled", ">").concat(pub ? "\u21BB Update" : "\u{1F4E3} Publish", "</button>\n        ").concat(pub ? '<button class="btn btn-'.concat((liveInfo == null ? void 0 : liveInfo.end) ? "primary" : "secondary", ' btn-sm" onclick="liveSetEnd(').concat(!(liveInfo == null ? void 0 : liveInfo.end), ')" title="').concat((liveInfo == null ? void 0 : liveInfo.end) ? "Fine serata is on: the audience page thanks people and lists tonight's songs. Tap to show the normal page again" : "End of the night: the audience page says \xC8 tutto per stasera, grazie! and lists tonight's played songs to heart and comment on (requests and Now playing hidden). Nothing is cleared", '">\u{1F319} Fine serata').concat((liveInfo == null ? void 0 : liveInfo.end) ? ": on" : "", "</button>") : "", "\n        ").concat(pub ? '<button class="btn btn-secondary btn-sm" onclick="liveUnpublish()">Unpublish</button>' : "", '\n        <span class="live-status" id="live-status-gig"></span></span>\n      <span class="live-grp"><span class="live-grp-l">Archive</span>\n        <button class="btn btn-secondary btn-sm" onclick="liveSnapshot()" title="Save the audience page, requests and likes to the GitHub archive">\u{1F4F8} Snapshot live</button>\n        <button class="btn btn-secondary btn-sm" onclick="livePastOpen()" title="Saved live snapshots">\u{1F5C2} Show past</button></span>\n      <span class="live-bar-right">\n        <button class="btn btn-secondary btn-sm" onclick="liveSignOut()" title="Sign out of Firebase on this iPad">Sign out</button>\n      </span>\n    </div>\n    <div class="live-gig-boxes">\n        ').concat(liveBox("gig", "\u{1F3A4} Gig &amp; venue", '\n        <div class="live-gig" title="Shown at the top of the audience page">\n          <input class="fi" id="live-gig-place" placeholder="Place (e.g. Bar Centrale, Lucca)" maxlength="120" value="'.concat(esc(getLiveGig().place || ""), '" oninput="liveSetGig()">\n          <input class="fi" id="live-gig-when" type="datetime-local" value="').concat(esc(getLiveGig().when || ""), '" onchange="liveSetGig()">\n          <span class="live-gig-img">\n            ').concat(safeImg(getLiveImg()) ? '<img src="'.concat(safeImg(getLiveImg()), '" alt="Gig image">') : "", '\n            <label class="btn btn-secondary btn-sm">\u{1F5BC} ').concat(getLiveImg() ? "Change image" : "Add image", '<input type="file" accept="image/*" hidden onchange="livePickImg(this)"></label>\n            ').concat(getLiveImg() ? '<button class="btn btn-secondary btn-sm btn-icon" onclick="liveRemoveImg()" title="Remove the image">\u2715</button>' : "", '\n          </span>\n        </div>\n        <div class="live-venue">').concat((() => {
+    const v = getVenueLoc();
+    return v ? "\u{1F4CD} Venue set ".concat(new Date(v.at).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })) : "\u{1F4CD} Venue location not set \u2014 requests can't be checked";
+  })(), '\n          <button class="btn btn-secondary btn-sm" onclick="liveCaptureVenue(true)" title="Use this iPad\'s current position as the venue">Set here</button></div>')), "\n        ").concat(liveBox("qr", "\u{1F4F1} Audience page", "\n        ".concat(pub ? '<div class="live-qr-card">\n          <div class="live-qr-svg" id="live-qr-svg">Loading QR code\u2026</div>\n          <div class="live-qr-side">\n            <div class="live-qr-title">Audience page \u2014 scan to request</div>\n            <a class="live-qr-url" href="'.concat(esc(liveShareUrl()), '" target="_blank" rel="noopener">').concat(esc(liveShareUrl()), '</a>\n            <button class="btn btn-secondary btn-sm" onclick="liveQrOpen()" title="QR popup: edit the link, print 1\u20138 cards per A4 (in Italian)">\u2922 Show big</button>\n            <button class="btn btn-secondary btn-sm" onclick="liveCopyLink()">Copy link</button>\n          </div>\n        </div>') : "", '\n        <div class="live-venue live-visits" id="live-visits"></div>')), "\n        ").concat(liveBox("friends", '\u{1F46B} Friends links <span class="live-box-sum" id="live-friends-sum"></span>', '<div id="live-friends"></div>', false), "\n    </div>");
+}
+function liveGigControlsRender() {
+  renderLiveStatus();
+  renderLiveVisits();
+  renderLiveLikes();
+  renderLiveFriends();
+  if (livePublished()) liveFillQr("live-qr-svg");
+}
+const LIVE_VISITS_MS = 6e4;
+let liveVisits = null, liveVisitsAt = 0, liveVisitsErr = "", liveVisitsBusy = false;
+let liveLiveVisits = null;
+async function liveLoadVisits() {
+  if (liveVisitsBusy || !liveSignedIn()) return;
+  liveVisitsBusy = true;
+  liveVisitsAt = Date.now();
+  try {
+    const [all, cur] = await Promise.all([fbReq("GET", "visits"), fbReq("GET", "liveVisits").catch(() => null)]);
+    liveVisits = all || {};
+    liveLiveVisits = cur || {};
+    liveVisitsErr = "";
+  } catch (e) {
+    liveVisitsErr = /permission/i.test(e.message) ? "rules" : "error";
+  }
+  liveVisitsBusy = false;
+  renderLiveVisits();
+  renderPgVisits();
+  liveLoadLikes();
+  liveLoadFriends();
+}
+function liveVisitStats(node = liveVisits) {
+  const list = Object.values(fbObj(node)).filter((v) => v && typeof v === "object");
+  const day = /* @__PURE__ */ new Date();
+  day.setHours(0, 0, 0, 0);
+  const hour = Date.now() - 36e5;
+  return {
+    phones: list.length,
+    visits: list.reduce((a, v) => a + (+v.n || 0), 0),
+    today: list.filter((v) => (v.last || 0) >= day.getTime()).length,
+    hour: list.filter((v) => (v.last || 0) >= hour).length,
+    last: Math.max(0, ...list.map((v) => v.last || 0))
+  };
+}
+function renderLiveVisits() {
+  const el = document.getElementById("live-visits");
+  if (!el) return;
+  let txt;
+  if (liveVisitsErr === "rules") txt = "\u{1F440} Visits aren't counted yet \u2014 paste the new Firebase rules (setup guide, step 3)";
+  else if (liveVisits === null) txt = liveVisitsErr ? "\u{1F440} Visits: couldn't load" : "\u{1F440} Visits: loading\u2026";
+  else {
+    const st = liveVisitStats(liveLiveVisits);
+    const t = st.last ? new Date(st.last).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "";
+    txt = st.phones ? "\u{1F440} ".concat(liveRec ? "This live" : "Last live", ": <b>").concat(st.phones, "</b> phone").concat(st.phones === 1 ? "" : "s", " \xB7 <b>").concat(st.visits, "</b> visit").concat(st.visits === 1 ? "" : "s", " \xB7 last hour ").concat(st.hour, " \xB7 last ").concat(esc(t)) : "\u{1F440} ".concat(liveRec ? "This live: no visits yet" : "Visits are counted per live from \u25CF Start");
+  }
+  el.innerHTML = "<span>".concat(txt, '</span><span class="live-visits-btns">\n    <button class="btn btn-secondary btn-sm btn-icon" onclick="liveLoadVisits()" title="Refresh">\u21BB</button></span>');
+}
+function renderPgVisits() {
+  const el = document.getElementById("pg-visits");
+  if (!el) return;
+  let txt;
+  if (liveVisitsErr === "rules") txt = "\u{1F440} Visits aren't counted yet \u2014 paste the new Firebase rules";
+  else if (liveVisits === null) txt = liveVisitsErr ? "\u{1F440} Visits: couldn't load" : "\u{1F440} Visits: loading\u2026";
+  else {
+    const all = liveVisitsAllTime(), allP = livePhonesAllTime(), st = liveVisitStats();
+    const t = st.last ? new Date(st.last).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "";
+    txt = "\u{1F440} Audience page, all-time: <b>".concat(allP, "</b> phone").concat(allP === 1 ? "" : "s", " \xB7 <b>").concat(all, "</b> visit").concat(all === 1 ? "" : "s").concat(t ? " \xB7 last ".concat(esc(t)) : "");
+  }
+  el.innerHTML = "<span>".concat(txt, '</span><span class="live-visits-btns">\n    <button class="btn btn-secondary btn-sm btn-icon" onclick="liveLoadVisits()" title="Refresh">\u21BB</button>\n    <button class="btn btn-secondary btn-sm" onclick="liveVisitsFromBackup()" title="Bring back likes and visits from the Firebase backups into the all-time totals">\u21BA Backup</button></span>');
+}
+function liveVisitsAllTime() {
+  var _a2;
+  const t = liveTally();
+  const kept = t.phones ? Object.values(t.phones).reduce((a, n) => a + (+n || 0), 0) : +t.visits || 0;
+  return Math.max(0, kept + liveVisitStats().visits - (+((_a2 = t.base) == null ? void 0 : _a2.visits) || 0));
+}
+function livePhonesAllTime() {
+  var _a2;
+  const t = liveTally();
+  const ids = /* @__PURE__ */ new Set([...Object.keys(t.phones || {}).filter((k) => k[0] !== "_"), ...Object.keys(liveVisits || {})]);
+  return Math.max(0, ids.size - (+((_a2 = t.base) == null ? void 0 : _a2.phones) || 0));
+}
+function liveVisitsKeep(visits, mode) {
+  const upd = {};
+  let added = 0;
+  const ent = Object.entries(fbObj(visits)).filter(([, v]) => v && typeof v === "object");
+  if (!ent.length || !liveState) return { upd, added };
+  const t = liveState.tally = liveState.tally || {};
+  const ph = t.phones = fbObj(t.phones);
+  ent.forEach(([id, v]) => {
+    const n = +v.n || 0, old = +ph[id] || 0, nu = mode === "max" ? Math.max(old, n) : old + n;
+    if (nu !== old || !(id in ph)) {
+      added += nu - old;
+      ph[id] = nu;
+      upd["state/tally/phones/" + id] = nu;
+    }
+  });
+  return { upd, added };
+}
+async function liveBackupVersions(path, max) {
+  const t = liveRepoTarget();
+  const r = await fetch("https://api.github.com/repos/".concat(t.owner, "/").concat(t.repo, "/commits?path=").concat(encodeURIComponent(path), "&sha=").concat(encodeURIComponent(t.branch), "&per_page=").concat(max), { headers: t.headers, cache: "no-store" });
+  if (!r.ok) throw new Error("commits ".concat(r.status));
+  return (await r.json()).map((c) => c.sha);
+}
+async function liveBackupAt(path, sha) {
+  const t = liveRepoTarget();
+  const r = await fetch("https://api.github.com/repos/".concat(t.owner, "/").concat(t.repo, "/contents/").concat(path, "?ref=").concat(sha), { headers: { ...t.headers, "Accept": "application/vnd.github.raw+json" }, cache: "no-store" });
+  if (!r.ok) throw new Error("GET ".concat(r.status));
+  return JSON.parse(await r.text());
+}
+async function liveVisitsFromBackup() {
+  var _a2, _b2;
+  if (!liveSignedIn()) {
+    toast("Sign in to Firebase first", 3e3);
+    return;
+  }
+  if (!confirm("Bring back the likes and audience page visits saved in the Firebase backups (made by \u2B06 Push) into the all-time totals? Nothing in Firebase is changed, and nothing already counted is counted twice.")) return;
+  const path = "firebase_backup/".concat(PROFILE, ".json");
+  let shas;
+  try {
+    shas = await liveBackupVersions(path, 15);
+  } catch (e) {
+    toast("Couldn't read the backups: " + e.message, 4500);
+    return;
+  }
+  if (!shas.length) {
+    toast("No backups found", 3e3);
+    return;
+  }
+  try {
+    await liveStateEnsure(true);
+  } catch (e) {
+    toast("Couldn't read the totals: " + liveStateErrMsg(e), 4500);
+    return;
+  }
+  await liveLoadLikes();
+  await liveLoadVisits();
+  let likes = null, addedV = 0;
+  const upd = {};
+  for (const sha of shas) {
+    let d;
+    try {
+      d = await liveBackupAt(path, sha);
+    } catch {
+      continue;
+    }
+    const k = liveVisitsKeep((_a2 = d.nodes) == null ? void 0 : _a2.visits, "max");
+    Object.assign(upd, k.upd);
+    addedV += k.added;
+    const l = (_b2 = d.nodes) == null ? void 0 : _b2.likes;
+    if (!likes && l && Object.values(l).some((v) => v && typeof v === "object" && Object.keys(v).length)) likes = l;
+  }
+  let hearts = 0;
+  if (likes) {
+    const counts = {};
+    db.songs.forEach((s) => {
+      const k = fbKey(s.id), now = (liveLikes || {})[k] || {};
+      const n = Object.keys(likes[k] || {}).filter((ph) => !now[ph]).length;
+      if (n) {
+        counts[s.id] = n;
+        hearts += n;
+      }
+    });
+    upd["state/tally/likes/backup"] = hearts ? tallyKeys(counts) : null;
+  }
+  if (Object.keys(upd).length) {
+    try {
+      await fbReq("PATCH", "", upd);
+    } catch (e) {
+      toast("Restore failed: " + e.message, 4500);
+      await liveStateRefresh();
+      return;
+    }
+  }
+  await liveStateRefresh();
+  renderLiveVisits();
+  renderLiveLikes();
+  toast("From the backups: ".concat(hearts, " like").concat(hearts === 1 ? "" : "s", ", +").concat(addedV, " visits"), 4500);
+}
+setInterval(() => {
+  var _a2, _b2;
+  if (!document.hidden && liveSignedIn() && (((_a2 = document.getElementById("tab-live")) == null ? void 0 : _a2.classList.contains("active")) || ((_b2 = document.getElementById("tab-pastgigs")) == null ? void 0 : _b2.classList.contains("active")))) liveLoadVisits();
+}, LIVE_VISITS_MS);
+const LIVE_REQ_SORT_KEY = "rep_live_req_sort";
+function liveReqSortMode() {
+  try {
+    const v = localStorage.getItem(LIVE_REQ_SORT_KEY);
+    return v === "oldest" || v === "newest" || v === "person" || v === "relevant" ? v : "top";
+  } catch {
+    return "top";
+  }
+}
+function liveSetReqSort(v) {
+  try {
+    localStorage.setItem(LIVE_REQ_SORT_KEY, v);
+  } catch {
+  }
+  renderLiveLists();
+}
+function renderRequestsTab() {
+  const ro = liveIsMate();
+  const el = document.getElementById(ro ? "requests-root" : "gig-requests");
+  const other = document.getElementById(ro ? "gig-requests" : "requests-root");
+  if (other) other.innerHTML = "";
+  if (!el) return;
+  if (!liveSignedIn()) {
+    el.innerHTML = '<div class="empty" style="padding:40px 10px">Set up and sign in on the <a href="#" onclick="event.preventDefault();document.querySelector(\'.tab-btn[data-tab=live]\').click()">Live</a> tab to take audience requests</div>';
+    return;
+  }
+  el.classList.toggle("ro", ro);
+  if (!liveCanRun() && !ro) {
+    el.innerHTML = liveRoleNote("Requests");
+    return;
+  }
+  const pub = livePublished() || ro && !!liveInfo;
+  const open = liveInfo ? liveInfo.open === true : true;
+  el.innerHTML = '\n    <div class="live-bar">\n      <h3 class="live-req-h">Requests <span class="live-box-sum" id="live-req-count"></span></h3>\n      '.concat(pub ? '<span class="live-box-sum">'.concat(open ? "Requests open" : "Requests closed", "</span>") : "", '\n      <select class="profile-select" onchange="liveSetReqSort(this.value)" title="Group requests by song (most requested first), or list each one by the time it was sent">\n        ').concat([["top", "Most requested"], ["person", "By person"], ["relevant", "Most relevant"], ["oldest", "Oldest first"], ["newest", "Newest first"]].map(([v, l]) => '<option value="'.concat(v, '" ').concat(liveReqSortMode() === v ? "selected" : "", ">").concat(l, "</option>")).join(""), '\n      </select>\n      <span class="live-bar-right">\n        ').concat(!ro && liveReqDupIds(liveReqs).length ? '<button class="btn btn-secondary btn-sm" onclick="liveDedupeReqs()" title="Delete exact copies made by loading the same snapshot more than once">\u{1F9F9} Remove copies ('.concat(liveReqDupIds(liveReqs).length, ")</button>") : "", '\n        <button class="btn btn-secondary btn-sm" onclick="liveClearRequests()" title="Delete all requests and the played list \u2014 do this before each gig">Clear requests</button>\n      </span>\n    </div>\n    <div id="live-reqs"></div>');
+  renderLiveLists();
+}
+let liveReqGroupsShown = [];
+function liveReqGroup(reqs, done) {
+  const m = /* @__PURE__ */ new Map();
+  reqs.forEach((r) => {
+    const k = r.songId ? "s:" + r.songId : "t:" + String(r.text || "").trim().replace(/\s+/g, " ").toLowerCase();
+    if (!m.has(k)) m.set(k, []);
+    m.get(k).push(r);
+  });
+  const first = (g) => Math.min(...g.map((r) => r.at || 0));
+  return [...m.values()].map((g) => g.sort((a, b) => (a.at || 0) - (b.at || 0))).sort((a, b) => b.length - a.length || first(a) - first(b)).map((g) => ({ reqs: g, done }));
+}
+function liveReqRelevant(reqs) {
+  const sl = db.setlists.find((x) => x.id === liveSetId());
+  const inSet = new Set(sl ? liveSetSongs(sl).map((x) => x.id) : []);
+  const tier = (r) => {
+    const named = !!String(r.name || "").trim(), loc = liveLocState(r), near = loc === "near", friend = liveIsFriend(r);
+    const noLoc = loc === "none" || loc === "novenue";
+    if (friend && named && near) return 0;
+    if (named && near) return 1;
+    if (friend && named) return 2;
+    if (friend && near) return 3;
+    if (named && noLoc) return 4;
+    if (!named && near) return 5;
+    if (friend) return 6;
+    return 7;
+  };
+  const kind = (r) => r.songId ? inSet.has(r.songId) ? 0 : 1 : 2;
+  return reqs.map((r) => ({ r, t: tier(r), k: kind(r) })).sort((a, b) => a.t - b.t || a.k - b.k || (a.r.at || 0) - (b.r.at || 0)).map((x) => x.r);
+}
+function liveReqByPerson(reqs) {
+  const m = /* @__PURE__ */ new Map();
+  reqs.forEach((r) => {
+    const k = String(r.name || "").trim().replace(/\s+/g, " ").toLowerCase();
+    if (!m.has(k)) m.set(k, []);
+    m.get(k).push(r);
+  });
+  const first = (g) => Math.min(...g.map((r) => r.at || 0));
+  return [...m.entries()].map(([k, g]) => [k, g.sort((a, b) => (a.at || 0) - (b.at || 0))]).sort(([ka, a], [kb, b]) => !ka - !kb || b.length - a.length || first(a) - first(b)).map(([, g]) => g);
+}
+function renderLiveLists() {
+  const reqEl = document.getElementById("live-reqs");
+  const songEl = document.getElementById("live-songs");
+  if (!reqEl && !songEl) return;
+  const pub = livePublished();
+  const list = liveReqList();
+  const mode = liveReqSortMode();
+  const dir = mode === "newest" ? -1 : 1;
+  const byDate = (a, b) => dir * ((a.at || 0) - (b.at || 0));
+  const pending = list.filter((r) => !r.status).sort(byDate);
+  const done = list.filter((r) => r.status).sort(byDate);
+  const time = (ms) => ms ? new Date(ms).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "";
+  const reqRow = (r, noWho) => {
+    const s = r.songId ? db.songs.find((x) => x.id === r.songId) : null;
+    const title = r.text ? '<span class="live-free">\u{1F4AC} '.concat(esc(r.text), "</span>") : s ? songTitleLink(s) : "Unknown song";
+    const who = (r.name ? '<span class="live-req-name">\u{1F464} '.concat(esc(r.name), "</span>") : '<span class="live-req-name anon">\u{1F464} Anonymous</span>') + "".concat(liveIsFriend(r) ? '<span class="live-friend-tag" title="Opened a friends link">\u{1F46B}</span>' : "");
+    const actions = r.status ? '<span class="live-req-state">'.concat(r.status === "played" ? "\u2713 Played" : "Dismissed", '</span>\n         <button class="btn btn-secondary btn-sm btn-icon" onclick="liveMarkReq(').concat(jsq(r.id), ', null)" title="Back to pending">\u21BA</button>') : "".concat(r.songId ? '<button class="btn btn-primary btn-sm" onclick="liveSetPlayed('.concat(jsq(r.songId), ', true).catch(e => toast(\'Failed: \' + e.message))" title="Mark the song played (settles all its requests)">\u2713 Played</button>') : '<button class="btn btn-primary btn-sm" onclick="liveMarkReq('.concat(jsq(r.id), ', \'played\')" title="Mark played (a song you played) or done">\u2713 Played</button>'), '\n         <button class="btn btn-secondary btn-sm btn-icon" onclick="liveMarkReq(').concat(jsq(r.id), ', \'dismissed\')" title="Dismiss">\u2715</button>');
+    const del = '<button class="btn btn-danger btn-sm btn-icon" onclick="liveDeleteReq('.concat(jsq(r.id), ')" title="Delete this request">\u{1F5D1}</button>');
+    return '<div class="live-req'.concat(r.status ? " done" : "").concat(liveFresh.has(r.id) ? " fresh" : "", '">\n      <div class="live-req-main">\n        <div class="live-req-title">').concat(title, "</div>\n        ").concat(noWho === true ? "" : '<div class="live-req-who">'.concat(who).concat(liveLocBadge(r), "</div>"), "\n        ").concat(r.msg ? '<div class="live-req-from">\u201C'.concat(esc(r.msg), "\u201D</div>") : "", '\n        <div class="live-req-time">').concat(time(r.at), '</div>\n      </div>\n      <div class="live-req-actions">').concat(actions).concat(del, "</div>\n    </div>");
+  };
+  liveReqGroupsShown = [];
+  const groupRow = (g) => {
+    if (g.reqs.length === 1) return reqRow(g.reqs[0]);
+    const gi = liveReqGroupsShown.push(g) - 1;
+    const r0 = g.reqs[0], s = r0.songId ? db.songs.find((x) => x.id === r0.songId) : null;
+    const title = r0.text ? '<span class="live-free">\u{1F4AC} '.concat(esc(r0.text), "</span>") : s ? songTitleLink(s) : "Unknown song";
+    const st = g.done ? g.reqs.every((r) => r.status === "played") ? "\u2713 Played" : g.reqs.every((r) => r.status === "dismissed") ? "Dismissed" : "Done" : "";
+    const actions = g.done ? '<span class="live-req-state">'.concat(st, '</span>\n         <button class="btn btn-secondary btn-sm btn-icon" onclick="liveMarkReqGroup(').concat(gi, ', null)" title="All back to pending">\u21BA</button>') : "".concat(r0.songId ? '<button class="btn btn-primary btn-sm" onclick="liveSetPlayed('.concat(jsq(r0.songId), ', true).catch(e => toast(\'Failed: \' + e.message))" title="Mark the song played (settles all its requests)">\u2713 Played</button>') : '<button class="btn btn-primary btn-sm" onclick="liveMarkReqGroup('.concat(gi, ', \'played\')" title="Mark all played or done">\u2713 Played</button>'), '\n         <button class="btn btn-secondary btn-sm btn-icon" onclick="liveMarkReqGroup(').concat(gi, ', \'dismissed\')" title="Dismiss all">\u2715</button>');
+    const sub = g.reqs.map((r) => '<div class="live-req-sub">\n        <div class="live-req-main">\n          <div class="live-req-who">'.concat(r.name ? '<span class="live-req-name">\u{1F464} '.concat(esc(r.name), "</span>") : '<span class="live-req-name anon">\u{1F464} Anonymous</span>').concat(liveIsFriend(r) ? '<span class="live-friend-tag" title="Opened a friends link">\u{1F46B}</span>' : "").concat(liveLocBadge(r), "</div>\n          ").concat(r.msg ? '<div class="live-req-from">\u201C'.concat(esc(r.msg), "\u201D</div>") : "", '\n          <div class="live-req-time">').concat(time(r.at), '</div>\n        </div>\n        <button class="btn btn-danger btn-sm btn-icon" onclick="liveDeleteReq(').concat(jsq(r.id), ')" title="Delete this request">\u{1F5D1}</button>\n      </div>')).join("");
+    return '<div class="live-req live-req-group'.concat(g.done ? " done" : "").concat(g.reqs.some((r) => liveFresh.has(r.id)) ? " fresh" : "", '">\n      <div class="live-req-top">\n        <div class="live-req-main"><div class="live-req-title">').concat(title, ' <span class="live-count" title="Requests">\xD7').concat(g.reqs.length, '</span></div></div>\n        <div class="live-req-actions">').concat(actions, '\n          <button class="btn btn-danger btn-sm btn-icon" onclick="liveDeleteReqGroup(').concat(gi, ')" title="Delete all ').concat(g.reqs.length, ' requests">\u{1F5D1}</button></div>\n      </div>\n      ').concat(sub, "\n    </div>");
+  };
+  const personRow = (g) => {
+    const name = g[0].name && String(g[0].name).trim();
+    const last = g[g.length - 1];
+    return '<div class="live-req live-req-group live-req-person'.concat(g.every((r) => r.status) ? " done" : "", '">\n      <div class="live-req-top">\n        <div class="live-req-main"><div class="live-req-who">').concat(name ? '<span class="live-req-name">\u{1F464} '.concat(esc(name), "</span>") : '<span class="live-req-name anon">\u{1F464} Anonymous</span>').concat(g.some(liveIsFriend) ? '<span class="live-friend-tag" title="Opened a friends link">\u{1F46B}</span>' : "", '\n          <span class="live-count" title="Requests">\xD7').concat(g.length, "</span>").concat(name ? liveLocBadge(last) : "", "</div></div>\n      </div>\n      ").concat(g.map((r) => reqRow(r, true)).join(""), "\n    </div>");
+  };
+  const rows = (reqs, done2) => mode === "top" ? liveReqGroup(reqs, done2).map(groupRow).join("") : mode === "person" ? liveReqByPerson(reqs).map(personRow).join("") : mode === "relevant" ? liveReqRelevant(reqs).map((r) => reqRow(r)).join("") : reqs.map((r) => reqRow(r)).join("");
+  if (reqEl) reqEl.innerHTML = (pending.length ? rows(pending, false) : '<div class="empty" style="padding:24px 10px">'.concat(pub ? "No requests waiting" : "Publish a setlist to start taking requests", "</div>")) + (done.length ? '<button class="btn btn-secondary btn-sm" style="margin:6px 0 10px" onclick="liveShowDone=!liveShowDone;renderLiveLists()">'.concat(liveShowDone ? "Hide" : "Show", " done (").concat(done.length, ")</button>") + (liveShowDone ? rows(done, true) : "") : "");
+  const cnt = document.getElementById("live-req-count");
+  if (cnt) cnt.textContent = pending.length ? "\xB7 ".concat(pending.length, " waiting") : "";
+  if (!songEl) return;
+  const sl = db.setlists.find((s) => s.id === liveSetId());
+  if (!sl && !liveNoSet()) {
+    songEl.innerHTML = '<div class="empty" style="padding:24px 10px">Choose the setlist to show your audience</div>';
+    return;
+  }
+  const counts = {};
+  pending.forEach((r) => {
+    if (r.songId) counts[r.songId] = (counts[r.songId] || 0) + 1;
+  });
+  const played = (liveInfo == null ? void 0 : liveInfo.played) || {};
+  const likes = liveLikeCounts();
+  const setSongs = liveSetSongs(sl), inSet = new Set(setSongs.map((x) => x.id));
+  const playedIds = db.songs.filter((x) => played[fbKey(x.id)]).map((x) => x.id);
+  const reqIds = list.filter((r) => r.songId && r.status !== "dismissed").map((r) => r.songId);
+  const extra = [.../* @__PURE__ */ new Set([...Object.keys(counts), ...reqIds, ...Object.keys(likes), ...playedIds])].filter((id) => !inSet.has(id)).map((id) => db.songs.find((x) => x.id === id)).filter(Boolean).sort((a, b) => (counts[b.id] || 0) - (counts[a.id] || 0) || (likes[b.id] || 0) - (likes[a.id] || 0) || (played[fbKey(a.id)] || 0) - (played[fbKey(b.id)] || 0) || (a.title || "").localeCompare(b.title || ""));
+  const whoBy = {};
+  list.filter((r) => r.songId && r.status !== "dismissed").sort((a, b) => (a.at || 0) - (b.at || 0)).forEach((r) => {
+    const m = whoBy[r.songId] || (whoBy[r.songId] = /* @__PURE__ */ new Map());
+    const name = r.name && String(r.name).trim(), k = name ? name.toLowerCase().replace(/\s+/g, " ") : "";
+    const e = m.get(k) || { name, n: 0, friend: false };
+    e.n++;
+    if (liveIsFriend(r)) e.friend = true;
+    if (liveLocState(r) === "near") e.local = true;
+    m.set(k, e);
+  });
+  const whoHtml = (id) => {
+    const m = whoBy[id];
+    if (!m) return "";
+    const named = [...m.entries()].filter(([k]) => k).map(([, e]) => '<span class="live-song-who'.concat(e.friend ? " friend" : "", '">').concat(e.local ? '<span title="In the audience">\u{1F4CD}</span>' : "").concat(esc(e.name)).concat(e.friend ? ' <span class="live-friend-tag" title="Opened a friends link">\u{1F46B}</span>' : "", "</span>"));
+    if (!named.length) return "";
+    return '<span class="live-song-whos" title="Requested by">\u{1F64B} '.concat(named.join(""), "</span>");
+  };
+  const nowV = getLiveNow(), logPlayed = new Set(nowV.log.map((e) => e.id));
+  if (nowV.open && nowV.hist[0]) logPlayed.delete(nowV.hist[0]);
+  const row = (s, num2) => {
+    const isPlayed = pub ? !!played[fbKey(s.id)] : logPlayed.has(s.id);
+    return '<div class="live-song'.concat(isPlayed ? " played" : "", '">\n      <span class="live-song-num">').concat(num2, '</span>\n      <span class="live-song-title">').concat(songTitleLink(s), '<span class="live-song-kch">').concat(kchBadges(s), "</span></span>\n      ").concat(likes[s.id] ? '<span class="live-likes" title="Likes from the audience">\u2764 '.concat(likes[s.id], "</span>") : "", "\n      ").concat(counts[s.id] ? '<span class="live-count" title="Pending requests">\xD7'.concat(counts[s.id], "</span>") : "", "\n      ").concat(whoHtml(s.id), "\n      ").concat(pub ? '<button class="btn btn-secondary btn-sm btn-icon live-played-btn'.concat(isPlayed ? " on" : "", '" onclick="liveToggleSongPlayed(').concat(jsq(s.id), ')" title="').concat(isPlayed ? "Played \u2014 tap to undo" : "Mark played", '">\u2713</button>') : "", "\n    </div>");
+  };
+  let num = 0;
+  const setRows = liveSetRows(sl).map((r) => r.section ? '<div class="live-sec-h">'.concat(esc(r.section), "</div>") : row(r.song, ++num)).join("");
+  songEl.innerHTML = (setSongs.length || setRows ? setRows : '<div class="empty" style="padding:24px 10px">'.concat(sl ? "This setlist has no songs" : "No setlist \u2014 the audience sees every ready song", "</div>")) + (extra.length ? '<div class="live-extra-h">Requested, liked or played'.concat(sl ? ", not in this setlist" : "", "</div>") + extra.map((s) => row(s, "+")).join("") : "");
+}
+function liveInit() {
+  renderLive();
+  renderLiveBadge();
+  if (liveSignedIn()) liveWhoAmI().then(() => {
+    if (liveCanRun()) liveStateRefresh();
+  });
+}
+boot();

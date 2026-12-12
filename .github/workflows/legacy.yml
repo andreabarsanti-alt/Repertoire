@@ -1,0 +1,31 @@
+name: legacy
+# Keeps legacy.js / request-legacy.js (the old-Safari copies, see tools/build-legacy.mjs) in step
+# with index.html / request.html when a push forgot to regenerate them.
+on:
+  push:
+    branches: [main]
+    paths: ['index.html', 'request.html', 'dev/index.html', 'dev/request.html', 'tools/build-legacy.mjs']
+permissions:
+  contents: write
+  pages: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node tools/build-legacy.mjs
+      - name: Commit if changed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ -z "$(git status --porcelain)" ]; then echo "legacy copies up to date"; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A legacy.js request-legacy.js index.html request.html dev
+          git commit -m "Regenerate old-Safari copies (tools/build-legacy.mjs)"
+          git push
+          # A push made with the workflow token may not start a Pages build by itself.
+          gh api -X POST "repos/${{ github.repository }}/pages/builds" || true
