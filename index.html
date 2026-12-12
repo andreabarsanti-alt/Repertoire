@@ -1838,6 +1838,9 @@ function renderProfileSelect() {
   // Your bands (step 16) once they're known; the device's list until then.
   const mine = typeof myBandList === 'function' ? myBandList() : null;
   let list = mine || getProfiles();
+  // The admin also sees every band in this device's registry (Andrea, 2026-12-12: a band just made
+  // with + New band or ✎ Edit profiles wasn't in the cached Your bands list, so it couldn't be picked).
+  if (mine && (isAdmin() || myBands()?.admin)) list = [...list, ...getProfiles().filter(p => !list.some(b => b.id === p.id))];
   if (!list.some(p => p.id === PROFILE)) list = [{ id: PROFILE, name: getProfiles().find(p => p.id === PROFILE)?.name || PROFILE }, ...list];
   sel.innerHTML = list.map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('')
     + (!mine || isAdmin() ? `<option value="__manage__">✎ Edit profiles…</option>` : '');
@@ -3940,7 +3943,7 @@ async function adminCreateBand() {
   const band = { name, tuneUp: false, songs: {}, members: login ? { [login]: 'lead' } : {}, rev: 1, setlists: [], tagMeta: {} };
   if (!await adminPut(`band_${id}.json`, band, undefined, 'Create')) return;
   const reg = getProfiles().slice(); if (!reg.some(p => p.id === id)) { reg.push({ id, name }); saveProfiles(reg); renderProfileSelect(); }
-  toast(`Band "${name}" created (${id})`); adminOpen.add(id); await adminLoad();
+  toast(`Band "${name}" created (${id})`); adminOpen.add(id); await adminLoad(); myBandsRefresh(true);
 }
 async function adminRenameBand(id) {
   const b = adminData.bands[id]; const cur = adminBandName(id);
@@ -9048,7 +9051,7 @@ async function doPull(cfg) {
 // ─────────────────────────────────────────
 // App build stamp (Italian time), shown at the bottom of the header ⋯ menu so a reload can be
 // checked against the latest deploy. Bump it in every commit that changes the app.
-const APP_BUILD = '2026-12-12 18:50';
+const APP_BUILD = '2026-12-12 18:55';
 document.getElementById('app-build').textContent = 'Build ' + APP_BUILD;
 
 const UG_TYPES = ['ukulele-chords','bass-tabs','drum-tabs','power-tab','chords','tabs','tab','official','pro'];
@@ -12389,7 +12392,7 @@ boot();
 <script>
 // Old Safari (iOS 12/13) can't parse the script above (`?.`, `??`), so nothing in it ran:
 // load the converted copy instead. tools/build-legacy.mjs makes it and sets v (its hash).
-if (typeof boot !== 'function') document.write('<script src="legacy.js?v=3d797bf744"><\/script>');
+if (typeof boot !== 'function') document.write('<script src="legacy.js?v=b64d729018"><\/script>');
 </script>
 
 <div id="print-area"></div>

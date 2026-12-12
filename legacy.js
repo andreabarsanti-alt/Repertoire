@@ -32,11 +32,12 @@ function slugifyProfile(name) {
   return name.trim().toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "") || "profile";
 }
 function renderProfileSelect() {
-  var _a2;
+  var _a2, _b2;
   const sel = document.getElementById("profile-select");
   const mine = typeof myBandList === "function" ? myBandList() : null;
   let list = mine || getProfiles();
-  if (!list.some((p) => p.id === PROFILE)) list = [{ id: PROFILE, name: ((_a2 = getProfiles().find((p) => p.id === PROFILE)) == null ? void 0 : _a2.name) || PROFILE }, ...list];
+  if (mine && (isAdmin() || ((_a2 = myBands()) == null ? void 0 : _a2.admin))) list = [...list, ...getProfiles().filter((p) => !list.some((b) => b.id === p.id))];
+  if (!list.some((p) => p.id === PROFILE)) list = [{ id: PROFILE, name: ((_b2 = getProfiles().find((p) => p.id === PROFILE)) == null ? void 0 : _b2.name) || PROFILE }, ...list];
   sel.innerHTML = list.map((p) => '<option value="'.concat(esc(p.id), '">').concat(esc(p.name), "</option>")).join("") + (!mine || isAdmin() ? '<option value="__manage__">\u270E Edit profiles\u2026</option>' : "");
   sel.value = PROFILE;
 }
@@ -2354,6 +2355,7 @@ async function adminCreateBand() {
   toast('Band "'.concat(name, '" created (').concat(id, ")"));
   adminOpen.add(id);
   await adminLoad();
+  myBandsRefresh(true);
 }
 async function adminRenameBand(id) {
   const b = adminData.bands[id];
@@ -7503,7 +7505,7 @@ async function doPull(cfg) {
   document.addEventListener("mouseup", onEnd);
   document.addEventListener("touchend", onEnd);
 })();
-const APP_BUILD = "2026-12-12 18:50";
+const APP_BUILD = "2026-12-12 18:55";
 document.getElementById("app-build").textContent = "Build " + APP_BUILD;
 const UG_TYPES = ["ukulele-chords", "bass-tabs", "drum-tabs", "power-tab", "chords", "tabs", "tab", "official", "pro"];
 function parseUGUrl(url) {
