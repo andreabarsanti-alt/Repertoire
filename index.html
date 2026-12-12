@@ -2052,6 +2052,9 @@ async function boot() {
 // Reloads the page on a different profile (?profile=<name>) — each profile is its own
 // localStorage namespace/seed file/GitHub config (see PROFILE/STORAGE_KEY/SEED_FILE/GH_CFG_KEY
 // above), so switching is just a navigation, not a live in-place swap.
+// Old iOS opens a tapped link in Safari (with its bars) when the app runs from the Home Screen;
+// a script navigation stays in the app.
+function openBand(id) { location.search = '?profile=' + encodeURIComponent(id); }
 function switchProfile(name) {
   if (name === '__manage__') {
     document.getElementById('profile-select').value = PROFILE; // don't leave "Edit profiles…" selected
@@ -3547,7 +3550,7 @@ function renderAccount() {
             <button class="btn btn-primary btn-sm" onclick="accountSignIn()">Sign in</button></div><div class="live-err" id="acc-err"></div>`
         : `<div>Not set up on this device — the <a href="#" onclick="event.preventDefault();closeModal('account-modal');document.querySelector('.tab-btn[data-tab=live]').click()">Live</a> tab sets it up.</div>`}</div>
     <div class="acc-sec"><div class="acc-h">Your bands</div>
-      ${bands ? (bands.length ? bands.map(b => `<div class="acc-band">${b.id === PROFILE ? '▸ ' : ''}<a href="?profile=${encodeURIComponent(b.id)}">${esc(b.name)}</a> <span class="adm-dim">${roleWord(b.role)}${b.id === PROFILE && fbRole ? ' · Live: ' + roleWord(fbRole) : ''}</span></div>`).join('')
+      ${bands ? (bands.length ? bands.map(b => `<div class="acc-band">${b.id === PROFILE ? '▸ ' : ''}<a href="?profile=${encodeURIComponent(b.id)}" onclick="event.preventDefault();openBand(${jsq(b.id)})">${esc(b.name)}</a> <span class="adm-dim">${roleWord(b.role)}${b.id === PROFILE && fbRole ? ' · Live: ' + roleWord(fbRole) : ''}</span></div>`).join('')
                            : '<div class="adm-dim">You aren\'t in any band yet — ask the admin.</div>')
               : `<div class="adm-dim">${gh?.token ? 'Reading your bands…' : 'Add your GitHub token to see your bands.'}</div>`}</div>`;
 }
@@ -3660,7 +3663,7 @@ function renderAdminTab() {
         <b>${esc(adminBandName(id))}</b> <code>${esc(id)}</code>
         <span class="adm-dim">${Object.keys(j.songs || {}).length} songs · ${members.length} member${members.length === 1 ? '' : 's'}</span>
         <span class="adm-btns"><button class="btn btn-secondary btn-sm" onclick="adminRenameBand(${jsq(id)})">✎ Rename</button>
-        <a class="btn btn-secondary btn-sm" href="?profile=${encodeURIComponent(id)}">Open</a></span>
+        <a class="btn btn-secondary btn-sm" href="?profile=${encodeURIComponent(id)}" onclick="event.preventDefault();openBand(${jsq(id)})">Open</a></span>
       </div>
       ${open ? `<div class="adm-members">
         ${members.map(m => `<div class="adm-member"><span>👤 ${esc(m.email || m.login)}${m.email && m.login ? ` <span class="adm-dim">@${esc(m.login)}</span>` : ''}
@@ -9056,7 +9059,7 @@ async function doPull(cfg) {
 // ─────────────────────────────────────────
 // App build stamp (Italian time), shown at the bottom of the header ⋯ menu so a reload can be
 // checked against the latest deploy. Bump it in every commit that changes the app.
-const APP_BUILD = '2026-12-12 19:00';
+const APP_BUILD = '2026-12-12 19:15';
 document.getElementById('app-build').textContent = 'Build ' + APP_BUILD;
 
 const UG_TYPES = ['ukulele-chords','bass-tabs','drum-tabs','power-tab','chords','tabs','tab','official','pro'];
@@ -12397,7 +12400,7 @@ boot();
 <script>
 // Old Safari (iOS 12/13) can't parse the script above (`?.`, `??`), so nothing in it ran:
 // load the converted copy instead. tools/build-legacy.mjs makes it and sets v (its hash).
-if (typeof boot !== 'function') document.write('<script src="legacy.js?v=d5db79b18c"><\/script>');
+if (typeof boot !== 'function') document.write('<script src="legacy.js?v=2ac8d74b07"><\/script>');
 </script>
 
 <div id="print-area"></div>
