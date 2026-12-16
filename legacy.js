@@ -3565,7 +3565,6 @@ function openCrdReader(id) {
   else crdAutoSpeed = CRD_AUTO_SPEED_DEFAULT;
   crdPedalCancel();
   crdApplyAutoMode();
-  followScrollUI();
   openModal("crd-reader");
   crdFitPairs(document.getElementById("crd-body"));
   document.getElementById("crd-scroll").scrollTop = 0;
@@ -6545,12 +6544,11 @@ const I18N_IT = (
     "Nobody is leading right now": "Nessuno sta guidando in questo momento",
     "In a band? Add your GitHub token in \u22EF \u2192 \u{1F464} Account.": "Sei in una band? Aggiungi il tuo token GitHub in \u22EF \u2192 \u{1F464} Account.",
     "\u{1F4E1} Global lead: on": "\u{1F4E1} Leader globale: attivo",
-    "\u{1F4E1} Scroll: lead's": "\u{1F4E1} Scorrimento: del leader",
-    "\u{1F4E1} Scroll: my own": "\u{1F4E1} Scorrimento: mio",
-    "\u{1F4E1} Follow: move this sheet where the lead scrolls theirs (this device only)": "\u{1F4E1} Segui: sposta questo testo dove il leader scorre il suo (solo questo dispositivo)",
-    "Move the sheet where the lead scrolls theirs": "Sposta il testo dove il leader scorre il suo",
-    "\u{1F4E1} The sheet follows the lead's scroll": "\u{1F4E1} Il testo segue lo scorrimento del leader",
-    "\u{1F4E1} You scroll the sheet yourself": "\u{1F4E1} Scorri tu il testo",
+    "\u{1F4E1} Lead: songs + scroll": "\u{1F4E1} Leader: canzoni + scorrimento",
+    "\u{1F4E1} Lead: songs only": "\u{1F4E1} Leader: solo canzoni",
+    "Leads: while on, your scrolling in the chord reader moves the sheet on the followers' devices too (\u{1F4E1} Lead and Global lead)": "Leader: se attivo, il tuo scorrimento nel lettore accordi sposta il testo anche sui dispositivi di chi ti segue (\u{1F4E1} Leader e Leader globale)",
+    "\u{1F4E1} Lead with scroll: followers' sheets move with yours": "\u{1F4E1} Leader con scorrimento: il testo di chi ti segue si muove con il tuo",
+    "\u{1F4E1} Lead: songs only, followers scroll themselves": "\u{1F4E1} Leader: solo canzoni, chi ti segue scorre da s\xE9",
     "\u{1F4E1} Global lead: off": "\u{1F4E1} Leader globale: spento",
     "Admins: while on, every song you open in the chord reader opens on every app in \u{1F4E1} Follow mode, guests included (needs your Firebase sign-in)": "Admin: quando \xE8 attivo, ogni canzone che apri nel lettore accordi si apre su ogni app in modalit\xE0 \u{1F4E1} Segui, ospiti compresi (serve il tuo accesso Firebase)",
     "Global lead needs the admin's Firebase sign-in (\u{1F464} Account)": "Il leader globale richiede l'accesso Firebase dell'admin (\u{1F464} Account)",
@@ -7515,7 +7513,7 @@ async function doPull(cfg) {
   document.addEventListener("mouseup", onEnd);
   document.addEventListener("touchend", onEnd);
 })();
-const APP_BUILD = "2026-12-16 01:50";
+const APP_BUILD = "2026-12-16 02:05";
 document.getElementById("app-build").textContent = "Build " + APP_BUILD;
 const UG_TYPES = ["ukulele-chords", "bass-tabs", "drum-tabs", "power-tab", "chords", "tabs", "tab", "official", "pro"];
 function parseUGUrl(url) {
@@ -8798,6 +8796,7 @@ function renderFollowBtn() {
   const st = !m ? "off" : fs === "live" ? "connected" : fs === "error" ? "not connected, retrying" : "connecting";
   const cur = [followData.cur, gfCur].filter((c) => c == null ? void 0 : c.at).sort((a, b2) => b2.at - a.at)[0];
   b.title = (followCanLead() ? "\u{1F4E1} Lead" : "\u{1F442} Follow") + ": tap to switch " + (m ? "off" : "on") + " \xB7 " + st + (m && (cur == null ? void 0 : cur.title) ? " \xB7 last: " + cur.title + (cur.by ? " (" + cur.by + ")" : "") : "");
+  renderLeadScrollToggle();
   if (IS_GUEST) renderGuest();
 }
 function followToggle() {
@@ -8817,7 +8816,6 @@ function setFollowMode(m) {
     followSeenAt = 0;
     gfSeenAt = 0;
   } else gfAppGone();
-  followScrollUI();
   renderFollowBtn();
 }
 function followDisconnect() {
@@ -9254,37 +9252,36 @@ function renderGleadToggle() {
   const w = document.getElementById("glead-wrap"), c = document.getElementById("glead-toggle");
   if (w) w.style.display = isAdmin() ? "" : "none";
   if (c) c.checked = gleadOn();
+  renderLeadScrollToggle();
 }
-const FSCROLL_KEY = "rep_follow_scroll";
+const LSCROLL_KEY = "rep_lead_scroll";
 const FSCROLL_SEND_MS = 400;
 let gleadLast = "", fscrollT = null, fscrollSent = "", fscrollSeen = "", fscrollRaf = 0;
-function followScrollOn() {
+function leadScrollOn() {
   try {
-    return localStorage.getItem(FSCROLL_KEY) === "1";
+    return localStorage.getItem(LSCROLL_KEY) === "1";
   } catch {
     return false;
   }
 }
-function setFollowScroll(on) {
+function setLeadScroll(on) {
   try {
-    on ? localStorage.setItem(FSCROLL_KEY, "1") : localStorage.removeItem(FSCROLL_KEY);
+    on ? localStorage.setItem(LSCROLL_KEY, "1") : localStorage.removeItem(LSCROLL_KEY);
   } catch {
   }
-  followScrollUI();
-  if (on) {
-    followScrollApply(followData.cur, true);
-    followScrollApply(gfCur, true);
-  }
-  toast(on ? "\u{1F4E1} The sheet follows the lead's scroll" : "\u{1F4E1} You scroll the sheet yourself");
+  renderLeadScrollToggle();
+  fscrollSent = "";
+  if (on) followScrollSend();
+  toast(on ? "\u{1F4E1} Lead with scroll: followers' sheets move with yours" : "\u{1F4E1} Lead: songs only, followers scroll themselves");
 }
-function followScrollUI() {
-  const g = document.getElementById("crd-fscroll-group"), c = document.getElementById("crd-fscroll-toggle");
-  if (g) g.style.display = followMode() === "follow" ? "" : "none";
-  if (c) c.checked = followScrollOn();
+function renderLeadScrollToggle() {
+  const w = document.getElementById("lscroll-wrap"), c = document.getElementById("lscroll-toggle");
+  if (w) w.style.display = followCanLead() || isAdmin() ? "" : "none";
+  if (c) c.checked = leadScrollOn();
 }
 function followScrollTargets() {
   const out = [];
-  if (!crdSongId) return out;
+  if (!crdSongId || !leadScrollOn()) return out;
   if (followMode() === "lead" && followLast === crdSongId && followModeOk()) out.push(followPath("cur/pos"));
   if (gleadOn() && gleadLast === crdSongId && isAdmin()) out.push(GF_PATH + "/cur/pos");
   return out;
@@ -9310,7 +9307,7 @@ function followScrollSend() {
 })();
 function followScrollApply(cur, force) {
   const p = cur == null ? void 0 : cur.pos;
-  if (followMode() !== "follow" || !followScrollOn() || !p || typeof p.f !== "number" || p.id !== crdSongId) return;
+  if (followMode() !== "follow" || !p || typeof p.f !== "number" || p.id !== crdSongId) return;
   if (document.getElementById("crd-reader").classList.contains("hidden")) return;
   const key = p.id + ":" + p.t;
   if (key === fscrollSeen && !force) return;
@@ -9337,7 +9334,7 @@ function renderGuest() {
   if (!IS_GUEST) return;
   const on = followMode() === "follow", st = gfState, cur = gfCur;
   const stTxt = !on ? "Follow is off" : st === "live" ? "Connected" : st === "error" ? "Not connected, retrying\u2026" : "Connecting\u2026";
-  el.innerHTML = '<div class="guest-box">\n      <h2>\u{1F4E1} Follow the lead</h2>\n      <p class="guest-dim">Guest mode: this device has no GitHub token, so it has no songs of its own. Follow shows the songs the lead opens.</p>\n      <label class="tune-toggle cb guest-follow"><input type="checkbox" '.concat(on ? "checked" : "", ' onchange="followToggle(); this.blur()"><span class="cb-on">\u{1F4E1} Following</span><span class="cb-off">\u{1F4E1} Follow: off</span></label>\n      ').concat(on ? '<label class="tune-toggle cb guest-follow" title="Move the sheet where the lead scrolls theirs"><input type="checkbox" '.concat(followScrollOn() ? "checked" : "", ' onchange="setFollowScroll(this.checked); renderGuest(); this.blur()"><span class="cb-on">\u{1F4E1} Scroll: lead\'s</span><span class="cb-off">\u{1F4E1} Scroll: my own</span></label>') : "", '\n      <div class="guest-st">').concat(esc(stTxt), "</div>\n      ").concat(on && st === "live" ? (cur == null ? void 0 : cur.id) ? '<div class="guest-cur"><span>Now: <b class="no-tr">'.concat(esc(cur.title || ""), "</b>").concat(cur.by ? ' <span class="guest-dim">('.concat(esc(cur.by), ")</span>") : "", '</span> <button class="btn btn-primary btn-sm" onclick="gfOpenCur()">Open</button></div>') : '<div class="guest-dim">Nobody is leading right now</div>' : "", '\n      <p class="guest-dim">In a band? Add your GitHub token in \u22EF \u2192 \u{1F464} Account.</p>\n    </div>');
+  el.innerHTML = '<div class="guest-box">\n      <h2>\u{1F4E1} Follow the lead</h2>\n      <p class="guest-dim">Guest mode: this device has no GitHub token, so it has no songs of its own. Follow shows the songs the lead opens.</p>\n      <label class="tune-toggle cb guest-follow"><input type="checkbox" '.concat(on ? "checked" : "", ' onchange="followToggle(); this.blur()"><span class="cb-on">\u{1F4E1} Following</span><span class="cb-off">\u{1F4E1} Follow: off</span></label>\n      <div class="guest-st">').concat(esc(stTxt), "</div>\n      ").concat(on && st === "live" ? (cur == null ? void 0 : cur.id) ? '<div class="guest-cur"><span>Now: <b class="no-tr">'.concat(esc(cur.title || ""), "</b>").concat(cur.by ? ' <span class="guest-dim">('.concat(esc(cur.by), ")</span>") : "", '</span> <button class="btn btn-primary btn-sm" onclick="gfOpenCur()">Open</button></div>') : '<div class="guest-dim">Nobody is leading right now</div>' : "", '\n      <p class="guest-dim">In a band? Add your GitHub token in \u22EF \u2192 \u{1F464} Account.</p>\n    </div>');
 }
 function guestBoot() {
   var _a2, _b2;

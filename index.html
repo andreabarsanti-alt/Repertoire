@@ -1151,6 +1151,9 @@ label.cb.cb, span.cb.cb { display: inline-grid; }   /* over .fg label, .f-checks
         <label class="tune-toggle cb" id="glead-wrap" style="display:none" title="Admins: while on, every song you open in the chord reader opens on every app in 📡 Follow mode, guests included (needs your Firebase sign-in)">
           <input type="checkbox" id="glead-toggle" onchange="setGlobalLead(this.checked); this.blur()"><span class="cb-on">📡 Global lead: on</span><span class="cb-off">📡 Global lead: off</span>
         </label>
+        <label class="tune-toggle cb" id="lscroll-wrap" style="display:none" title="Leads: while on, your scrolling in the chord reader moves the sheet on the followers' devices too (📡 Lead and Global lead)">
+          <input type="checkbox" id="lscroll-toggle" onchange="setLeadScroll(this.checked); this.blur()"><span class="cb-on">📡 Lead: songs + scroll</span><span class="cb-off">📡 Lead: songs only</span>
+        </label>
         <label class="tune-toggle cb" title="App language (this device only)">
           <input type="checkbox" id="lang-toggle" onchange="setAppLang(this.checked ? 'it' : 'en'); this.blur()"><span class="cb-on">Lingua: Italiano</span><span class="cb-off">Language: English</span>
         </label>
@@ -1603,11 +1606,6 @@ label.cb.cb, span.cb.cb { display: inline-grid; }   /* over .fg label, .f-checks
           <button class="btn btn-secondary btn-sm btn-icon" onclick="crdAutoSpeedStep(-1)" title="Slower">−</button>
           <span id="crd-auto-speed-label" class="crd-transpose-val" title="Auto-scroll speed (steps of 5) — 15 is about 3½ minutes for a full sheet">15</span>
           <button class="btn btn-secondary btn-sm btn-icon" onclick="crdAutoSpeedStep(1)" title="Faster">+</button>
-        </div>
-        <div class="crd-toolbar-right" id="crd-fscroll-group" style="display:none">
-          <label class="tune-toggle cb" title="📡 Follow: move this sheet where the lead scrolls theirs (this device only)">
-            <input type="checkbox" id="crd-fscroll-toggle" onchange="setFollowScroll(this.checked); this.blur()"><span class="cb-on">📡 Scroll: lead's</span><span class="cb-off">📡 Scroll: my own</span>
-          </label>
         </div>
         <div class="crd-toolbar-right">
           <span class="crd-toolbar-label">Scroll</span>
@@ -5036,7 +5034,6 @@ function openCrdReader(id) {
   else crdAutoSpeed = CRD_AUTO_SPEED_DEFAULT;
   crdPedalCancel();
   crdApplyAutoMode();
-  followScrollUI();
   openModal('crd-reader');
   crdFitPairs(document.getElementById('crd-body'));   // needs the reader on screen to measure
   document.getElementById('crd-scroll').scrollTop = 0;
@@ -8219,12 +8216,11 @@ const I18N_IT = /*I18N-DICT-START*/{
 "Nobody is leading right now": "Nessuno sta guidando in questo momento",
 "In a band? Add your GitHub token in ⋯ → 👤 Account.": "Sei in una band? Aggiungi il tuo token GitHub in ⋯ → 👤 Account.",
 "📡 Global lead: on": "📡 Leader globale: attivo",
-"📡 Scroll: lead's": "📡 Scorrimento: del leader",
-"📡 Scroll: my own": "📡 Scorrimento: mio",
-"📡 Follow: move this sheet where the lead scrolls theirs (this device only)": "📡 Segui: sposta questo testo dove il leader scorre il suo (solo questo dispositivo)",
-"Move the sheet where the lead scrolls theirs": "Sposta il testo dove il leader scorre il suo",
-"📡 The sheet follows the lead's scroll": "📡 Il testo segue lo scorrimento del leader",
-"📡 You scroll the sheet yourself": "📡 Scorri tu il testo",
+"📡 Lead: songs + scroll": "📡 Leader: canzoni + scorrimento",
+"📡 Lead: songs only": "📡 Leader: solo canzoni",
+"Leads: while on, your scrolling in the chord reader moves the sheet on the followers' devices too (📡 Lead and Global lead)": "Leader: se attivo, il tuo scorrimento nel lettore accordi sposta il testo anche sui dispositivi di chi ti segue (📡 Leader e Leader globale)",
+"📡 Lead with scroll: followers' sheets move with yours": "📡 Leader con scorrimento: il testo di chi ti segue si muove con il tuo",
+"📡 Lead: songs only, followers scroll themselves": "📡 Leader: solo canzoni, chi ti segue scorre da sé",
 "📡 Global lead: off": "📡 Leader globale: spento",
 "Admins: while on, every song you open in the chord reader opens on every app in 📡 Follow mode, guests included (needs your Firebase sign-in)": "Admin: quando è attivo, ogni canzone che apri nel lettore accordi si apre su ogni app in modalità 📡 Segui, ospiti compresi (serve il tuo accesso Firebase)",
 "Global lead needs the admin's Firebase sign-in (👤 Account)": "Il leader globale richiede l'accesso Firebase dell'admin (👤 Account)",
@@ -9071,7 +9067,7 @@ async function doPull(cfg) {
 // ─────────────────────────────────────────
 // App build stamp (Italian time), shown at the bottom of the header ⋯ menu so a reload can be
 // checked against the latest deploy. Bump it in every commit that changes the app.
-const APP_BUILD = '2026-12-16 01:50';
+const APP_BUILD = '2026-12-16 02:05';
 document.getElementById('app-build').textContent = 'Build ' + APP_BUILD;
 
 const UG_TYPES = ['ukulele-chords','bass-tabs','drum-tabs','power-tab','chords','tabs','tab','official','pro'];
@@ -10082,6 +10078,7 @@ function renderFollowBtn() {
   const cur = [followData.cur, gfCur].filter(c => c?.at).sort((a, b) => b.at - a.at)[0];
   b.title = (followCanLead() ? '📡 Lead' : '👂 Follow') + ': tap to switch ' + (m ? 'off' : 'on') + ' · ' + st
     + (m && cur?.title ? ' · last: ' + cur.title + (cur.by ? ' (' + cur.by + ')' : '') : '');
+  renderLeadScrollToggle();
   if (IS_GUEST) renderGuest();
 }
 // One tap toggles: a lead (or the admin) between Off and Lead, a mate between Off and Follow.
@@ -10096,7 +10093,6 @@ function setFollowMode(m) {
   followDisconnect(); followStart();
   if (m === 'follow') { followSeenAt = 0; gfSeenAt = 0; }   // opens the lead's current song if it's recent
   else gfAppGone();                       // off the Admin tab's list of following apps
-  followScrollUI();
   renderFollowBtn();
 }
 function followDisconnect() {
@@ -10171,7 +10167,7 @@ function followOpen(id, fresh, by) {
   const rd = document.getElementById('crd-reader');
   if (crdSongId === id && !rd.classList.contains('hidden')) return;
   openCrdReader(id);
-  setTimeout(() => { followScrollApply(followData.cur, true); followScrollApply(gfCur, true); }, 400);
+  setTimeout(() => { followScrollApply(followData.cur, true); followScrollApply(gfCur, true); }, 400);   // catch up with the lead's scroll
   if (fresh === 'tmp') toast(`📡 “${s.title}” from ${by || 'the lead'}`, 3000);
   else if (fresh) toast(`📡 “${s.title}” came from ${followData.cur?.by || 'the lead'} (not pushed yet: ⬇ Pull later replaces it)`, 3500);
 }
@@ -10365,34 +10361,37 @@ function renderGleadToggle() {
   const w = document.getElementById('glead-wrap'), c = document.getElementById('glead-toggle');
   if (w) w.style.display = isAdmin() ? '' : 'none';
   if (c) c.checked = gleadOn();
+  renderLeadScrollToggle();
 }
 // ── Follow the lead's scroll (Andrea, 2026-12-16) ──
 // The lead's app writes its sheet position into the node it already leads: `cur/pos` =
 // {id, f, t} (f = scrollTop as a fraction of the sheet's scroll range, so a different text size,
 // screen or capo still lands on about the same place; t = the lead's clock, only to tell updates
 // apart). No rule change: `cur` is already lead-written (band) / admin-written (global) and read by
-// the followers. A new song rewrites `cur`, which drops `pos` (back to the top). A follower with
-// 📡 Scroll: lead's (reader toolbar, device-local FSCROLL_KEY, off by default) glides its sheet
-// there; its own auto-scroll waits meanwhile (crdAutoNudge) and carries on from there.
-const FSCROLL_KEY = 'rep_follow_scroll';
+// the followers. A new song rewrites `cur`, which drops `pos` (back to the top). Sent only while
+// the lead's ⋯ → 📡 Lead: songs + scroll is on (device-local LSCROLL_KEY, off by default); every
+// follower then glides its sheet there; its own auto-scroll waits meanwhile (crdAutoNudge) and
+// carries on from there.
+const LSCROLL_KEY = 'rep_lead_scroll';
 const FSCROLL_SEND_MS = 400;
 let gleadLast = '', fscrollT = null, fscrollSent = '', fscrollSeen = '', fscrollRaf = 0;
-function followScrollOn() { try { return localStorage.getItem(FSCROLL_KEY) === '1'; } catch { return false; } }
-function setFollowScroll(on) {
-  try { on ? localStorage.setItem(FSCROLL_KEY, '1') : localStorage.removeItem(FSCROLL_KEY); } catch {}
-  followScrollUI();
-  if (on) { followScrollApply(followData.cur, true); followScrollApply(gfCur, true); }
-  toast(on ? '📡 The sheet follows the lead\'s scroll' : '📡 You scroll the sheet yourself');
+function leadScrollOn() { try { return localStorage.getItem(LSCROLL_KEY) === '1'; } catch { return false; } }
+function setLeadScroll(on) {
+  try { on ? localStorage.setItem(LSCROLL_KEY, '1') : localStorage.removeItem(LSCROLL_KEY); } catch {}
+  renderLeadScrollToggle();
+  fscrollSent = '';
+  if (on) followScrollSend();
+  toast(on ? '📡 Lead with scroll: followers\' sheets move with yours' : '📡 Lead: songs only, followers scroll themselves');
 }
-function followScrollUI() {
-  const g = document.getElementById('crd-fscroll-group'), c = document.getElementById('crd-fscroll-toggle');
-  if (g) g.style.display = followMode() === 'follow' ? '' : 'none';
-  if (c) c.checked = followScrollOn();
+function renderLeadScrollToggle() {
+  const w = document.getElementById('lscroll-wrap'), c = document.getElementById('lscroll-toggle');
+  if (w) w.style.display = (followCanLead() || isAdmin()) ? '' : 'none';
+  if (c) c.checked = leadScrollOn();
 }
 // Lead side: which nodes this device leads for the song open now.
 function followScrollTargets() {
   const out = [];
-  if (!crdSongId) return out;
+  if (!crdSongId || !leadScrollOn()) return out;
   if (followMode() === 'lead' && followLast === crdSongId && followModeOk()) out.push(followPath('cur/pos'));
   if (gleadOn() && gleadLast === crdSongId && isAdmin()) out.push(GF_PATH + '/cur/pos');
   return out;
@@ -10416,7 +10415,7 @@ function followScrollSend() {
 // Follower side: glide to the lead's position when it's for the song open here.
 function followScrollApply(cur, force) {
   const p = cur?.pos;
-  if (followMode() !== 'follow' || !followScrollOn() || !p || typeof p.f !== 'number' || p.id !== crdSongId) return;
+  if (followMode() !== 'follow' || !p || typeof p.f !== 'number' || p.id !== crdSongId) return;
   if (document.getElementById('crd-reader').classList.contains('hidden')) return;
   const key = p.id + ':' + p.t;
   if (key === fscrollSeen && !force) return;
@@ -10446,7 +10445,6 @@ function renderGuest() {
       <h2>📡 Follow the lead</h2>
       <p class="guest-dim">Guest mode: this device has no GitHub token, so it has no songs of its own. Follow shows the songs the lead opens.</p>
       <label class="tune-toggle cb guest-follow"><input type="checkbox" ${on ? 'checked' : ''} onchange="followToggle(); this.blur()"><span class="cb-on">📡 Following</span><span class="cb-off">📡 Follow: off</span></label>
-      ${on ? `<label class="tune-toggle cb guest-follow" title="Move the sheet where the lead scrolls theirs"><input type="checkbox" ${followScrollOn() ? 'checked' : ''} onchange="setFollowScroll(this.checked); renderGuest(); this.blur()"><span class="cb-on">📡 Scroll: lead's</span><span class="cb-off">📡 Scroll: my own</span></label>` : ''}
       <div class="guest-st">${esc(stTxt)}</div>
       ${on && st === 'live' ? (cur?.id ? `<div class="guest-cur"><span>Now: <b class="no-tr">${esc(cur.title || '')}</b>${cur.by ? ` <span class="guest-dim">(${esc(cur.by)})</span>` : ''}</span> <button class="btn btn-primary btn-sm" onclick="gfOpenCur()">Open</button></div>`
         : '<div class="guest-dim">Nobody is leading right now</div>') : ''}
@@ -12487,7 +12485,7 @@ boot();
 <script>
 // Old Safari (iOS 12/13) can't parse the script above (`?.`, `??`), so nothing in it ran:
 // load the converted copy instead. tools/build-legacy.mjs makes it and sets v (its hash).
-if (typeof boot !== 'function') document.write('<script src="legacy.js?v=c38c19dfba"><\/script>');
+if (typeof boot !== 'function') document.write('<script src="legacy.js?v=65c6a2ea42"><\/script>');
 </script>
 
 <div id="print-area"></div>
