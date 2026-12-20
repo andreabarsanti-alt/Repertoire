@@ -126,6 +126,124 @@ function toggleSongsChecks() {
   }
   renderSongs();
 }
+const DUR_DEFAULT = 210, DUR_STEP = 30;
+const SONGS_DUR_KEY = "rep_songs_dur";
+let songsShowDur = (() => {
+  try {
+    return localStorage.getItem(SONGS_DUR_KEY) === "1";
+  } catch {
+    return false;
+  }
+})();
+function toggleSongsDur() {
+  songsShowDur = !songsShowDur;
+  try {
+    localStorage.setItem(SONGS_DUR_KEY, songsShowDur ? "1" : "0");
+  } catch {
+  }
+  if (!songsShowDur && sortCol === "dur") sortCol = "title";
+  renderSongs();
+}
+function durRound(sec) {
+  return Math.max(DUR_STEP, Math.round(sec / DUR_STEP) * DUR_STEP);
+}
+function durOf(s) {
+  const d = Number(s == null ? void 0 : s.dur);
+  return d > 0 ? d : DUR_DEFAULT;
+}
+function durFmt(sec) {
+  sec = Math.round(sec || 0);
+  const h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), ss = String(sec % 60).padStart(2, "0");
+  return h ? "".concat(h, ":").concat(String(m).padStart(2, "0"), ":").concat(ss) : "".concat(m, ":").concat(ss);
+}
+function durParse(txt) {
+  const v = String(txt || "").trim();
+  if (!v) return "";
+  let m = v.match(/^(\d{1,3}):(\d{1,2})$/);
+  if (m) return durRound(+m[1] * 60 + +m[2]);
+  m = v.match(/^(\d{1,3}(?:[.,]\d+)?)$/);
+  if (m) return durRound(parseFloat(m[1].replace(",", ".")) * 60);
+  return null;
+}
+function durCell(s) {
+  return s.dur > 0 ? '<span class="dur">'.concat(durFmt(s.dur), "</span>") : '<span class="dur dur-def" title="Not set: counts as '.concat(durFmt(DUR_DEFAULT), '">').concat(durFmt(DUR_DEFAULT), "</span>");
+}
+function durMedian(a) {
+  a = a.filter((x) => x >= 60 && x <= 1200).sort((x, y) => x - y);
+  return a.length ? a[Math.floor((a.length - 1) / 2)] : null;
+}
+async function durLookup(s) {
+  const title = String(s.title || "").trim(), artist = songArtist(s);
+  if (!title) return null;
+  const q = (x) => '"' + x.replace(/["\\]/g, " ").trim() + '"';
+  try {
+    const query = "recording:".concat(q(title)) + (artist ? " AND artist:".concat(q(artist)) : "");
+    const r = await fetch("https://musicbrainz.org/ws/2/recording?fmt=json&limit=15&query=" + encodeURIComponent(query));
+    if (r.ok) {
+      const recs = ((await r.json()).recordings || []).filter((x) => {
+        var _a2;
+        return x.length && ((_a2 = x.score) != null ? _a2 : 100) >= 90;
+      });
+      const med = durMedian(recs.slice(0, 10).map((x) => x.length / 1e3));
+      if (med) return durRound(med);
+    }
+  } catch {
+  }
+  try {
+    const r = await fetch("https://itunes.apple.com/search?entity=song&limit=5&term=" + encodeURIComponent(title + " " + artist));
+    if (r.ok) {
+      const med = durMedian(((await r.json()).results || []).map((x) => (x.trackTimeMillis || 0) / 1e3));
+      if (med) return durRound(med);
+    }
+  } catch {
+  }
+  return null;
+}
+let durGuessing = null;
+async function durGuessAll() {
+  if (durGuessing) {
+    if (confirm("Stop guessing durations?")) durGuessing.stop = true;
+    return;
+  }
+  const todo = visibleSongs().filter((s) => !(s.dur > 0) && !s.tmp && s.title);
+  if (!todo.length) {
+    toast("Every song has a duration");
+    return;
+  }
+  if (!confirm("Look up ".concat(todo.length, " song duration").concat(todo.length === 1 ? "" : "s", " on the web (about ").concat(todo.length, " seconds)? Songs not found stay at ").concat(durFmt(DUR_DEFAULT), "."))) return;
+  durGuessing = { stop: false };
+  let found = 0, done = 0;
+  const btn = () => document.getElementById("songs-dur-guess");
+  for (const s of todo) {
+    if (durGuessing.stop) break;
+    if (btn()) btn().textContent = "\u23F9 ".concat(done, "/").concat(todo.length);
+    const d = await durLookup(s);
+    done++;
+    if (d && !(s.dur > 0)) {
+      s.dur = d;
+      found++;
+      save();
+    }
+    await new Promise((r) => setTimeout(r, 1100));
+  }
+  const stopped = durGuessing.stop;
+  durGuessing = null;
+  if (btn()) btn().textContent = "\u{1F50D} Guess times";
+  renderAll();
+  toast("".concat(stopped ? "Stopped. " : "", "Durations found: ").concat(found, " of ").concat(done).concat(found ? " (\u2B06 Push to save them)" : ""), 4e3);
+}
+async function durGuessOne(inputId) {
+  var _a2, _b2;
+  const el = document.getElementById(inputId), s = db.songs.find((x) => x.id === inlineEditId);
+  if (!el || !s) return;
+  const title = ((_a2 = document.getElementById("ie-title")) == null ? void 0 : _a2.value.trim()) || s.title, tags = ((_b2 = document.getElementById("ie-tags")) == null ? void 0 : _b2.value) || s.tags;
+  toast("Looking it up\u2026");
+  const d = await durLookup({ title, tags });
+  if (d) {
+    el.value = durFmt(d);
+    toast("Found: " + durFmt(d));
+  } else toast("Not found");
+}
 let songsOwnerFilter = "all";
 let songsScopeFilter = "all";
 let slCrdFilter = "all";
@@ -524,7 +642,7 @@ function sortBy(col) {
 }
 function renderSongsHeader() {
   const cls = (c) => sortCol === c ? sortDir === "asc" ? "sort-asc" : "sort-desc" : "sort-ind";
-  document.getElementById("songs-thead").innerHTML = '<tr>\n    <th class="'.concat(cls("title"), '"  data-col="title"  onclick="sortBy(\'title\')">Title</th>\n    <th class="').concat(cls("artist"), '" data-col="artist" onclick="sortBy(\'artist\')" title="Sort by artist (a song\'s first tag)">Artist \xB7 Tags</th>\n    <th title="\u{1F464} My songs">\u{1F464}</th>\n    <th></th>\n  </tr>');
+  document.getElementById("songs-thead").innerHTML = '<tr>\n    <th class="'.concat(cls("title"), '"  data-col="title"  onclick="sortBy(\'title\')">Title</th>\n    <th class="').concat(cls("artist"), '" data-col="artist" onclick="sortBy(\'artist\')" title="Sort by artist (a song\'s first tag)">Artist \xB7 Tags</th>\n    ').concat(songsShowDur ? '<th class="'.concat(cls("dur"), '" data-col="dur" onclick="sortBy(\'dur\')" title="Duration (3:30 when not set)">\u23F1</th>') : "", '\n    <th title="\u{1F464} My songs">\u{1F464}</th>\n    <th></th>\n  </tr>');
 }
 function setSongsCrdFilter(f) {
   songsCrdFilter = f;
@@ -550,7 +668,7 @@ function setSlCrdFilter(f) {
   renderSetDetail();
 }
 function renderSongs() {
-  var _a2, _b2;
+  var _a2, _b2, _c2, _d;
   const q = (document.getElementById("songs-search").value || "").toLowerCase();
   renderHiddenBtn();
   let rows = db.songs.filter(
@@ -568,16 +686,23 @@ function renderSongs() {
   }
   (_a2 = document.getElementById("songs-checks-btn")) == null ? void 0 : _a2.classList.toggle("btn-primary", songsShowChecks);
   (_b2 = document.getElementById("songs-checks-btn")) == null ? void 0 : _b2.classList.toggle("btn-secondary", !songsShowChecks);
-  if (sortCol === "likes" || sortCol === "reqs") sortCol = "title";
+  (_c2 = document.getElementById("songs-dur-btn")) == null ? void 0 : _c2.classList.toggle("btn-primary", songsShowDur);
+  (_d = document.getElementById("songs-dur-btn")) == null ? void 0 : _d.classList.toggle("btn-secondary", !songsShowDur);
+  {
+    const g = document.getElementById("songs-dur-guess");
+    if (g) g.style.display = songsShowDur || durGuessing ? "" : "none";
+  }
+  if (sortCol === "likes" || sortCol === "reqs" || sortCol === "dur" && !songsShowDur) sortCol = "title";
   const val = (s, col) => String(col === "artist" ? songArtist(s) : s[col] || "").toLowerCase();
   const cmpCol = (a, b, col, dir) => {
+    if (col === "dur") return dir === "asc" ? durOf(a) - durOf(b) : durOf(b) - durOf(a);
     const av = val(a, col), bv = val(b, col);
     if (col === "artist" && !av !== !bv) return av ? -1 : 1;
     return dir === "asc" ? av.localeCompare(bv) : bv.localeCompare(av);
   };
   rows.sort((a, b) => cmpCol(a, b, sortCol, sortDir) || (sortCol !== "title" ? val(a, "title").localeCompare(val(b, "title")) : 0));
   renderSongsHeader();
-  const colCount = 4;
+  const colCount = songsShowDur ? 5 : 4;
   const tbody = document.getElementById("songs-tbody");
   if (!rows.length) {
     const emptyMsg = q ? "No songs match your search" : songsOwnerFilter === "mine" ? "No \u{1F464} songs of yours here" : songsScopeFilter === "tryout" ? "Every song is \u2713 Ready" : songsScopeFilter === "repertoire" && songsCrdFilter === "with" ? "No \u2713 Ready songs with chords yet" : songsScopeFilter === "repertoire" && songsCrdFilter === "without" ? "No \u2713 Ready songs without chords" : songsScopeFilter === "repertoire" ? "No \u2713 Ready songs yet" : songsCrdFilter === "with" ? "No songs with chords yet" : songsCrdFilter === "without" ? "No songs without chords" : "No songs yet";
@@ -595,11 +720,11 @@ function songDisplayRow(s) {
   const titleEl = songTitleLink(s, { cls: "tbl-title", wrap: "strong" });
   const checks = songsShowChecks ? '<label class="row-tryout cb" title="Harp (key from the band key)" onclick="event.stopPropagation()">\n        <input type="checkbox" '.concat(s.harp ? "checked" : "", ' onchange="toggleSongHarp(').concat(jsq(s.id), ')"><span class="cb-on">Harp</span><span class="cb-off">No harp</span></label>\n      <label class="row-tryout cb" title="\u{1F3A4} Lyrics only: the chord reader shows the words without chords" onclick="event.stopPropagation()">\n        <input type="checkbox" ').concat(s.lyricsOnly ? "checked" : "", ' onchange="toggleSongLyricsOnly(').concat(jsq(s.id), ')"><span class="cb-on">\u{1F3A4} Lyrics</span><span class="cb-off">\u{1F3B8} Chords</span></label>') : "";
   const rowCls = readySwap && s.tryOut ? "song-notready-row" : "";
-  return '<tr class="'.concat(rowCls, '" style="cursor:pointer" onclick="handleRowClick(event,').concat(jsq(s.id), ')">\n    <td>\n      ').concat(titleEl, "\n      ").concat(badges ? '<div class="kch-wrap">'.concat(badges, "</div>") : "", "\n    </td>\n    <td>").concat(tagChips, '</td>\n    <td class="mine-col">').concat(mineCol ? '<div class="kch-wrap">'.concat(mineCol, "</div>") : "", '</td>\n    <td><div class="row-actions">\n      <label class="row-tryout cb" title="\u2713 Ready (the audience can request it in Live)" onclick="event.stopPropagation()">\n        <input type="checkbox" ').concat(s.tryOut ? "" : "checked", ' onchange="toggleSongTryOut(').concat(jsq(s.id), ')"><span class="cb-on">\u2713 Ready</span><span class="cb-off">Not ready</span>\n      </label>\n      ').concat(checks, "\n      ").concat(s.mine ? iAmLead() ? '<button class="btn btn-secondary btn-sm" onclick="event.stopPropagation();mineToBand('.concat(jsq(s.id), ')" title="').concat(mineSource(s) ? "Put your version into the band's song (with your next \u2B06 Push)" : "Add this song of yours to the band (with your next \u2B06 Push)", '">\u279C Band</button>') : '<button class="btn btn-secondary btn-sm" onclick="event.stopPropagation();mineProposeToggle('.concat(jsq(s.id), ')" title="').concat(s.propose ? "Withdraw the proposal" : mineSource(s) ? "Propose your changes to the band's song (sent with your next \u2B06 Push)" : "Propose this song to the band (sent with your next \u2B06 Push)", '">').concat(s.propose ? "\u21A9 Withdraw" : "\u{1F4E4} Propose", "</button>") : '<button class="btn btn-secondary btn-sm btn-icon" onclick="event.stopPropagation();songCopyToMine('.concat(jsq(s.id), ')" title="Move to \u{1F464} My songs (the same song), or copy it">\u22EF</button>'), '\n      <button class="btn btn-secondary btn-sm btn-icon" onclick="startInlineEdit(').concat(jsq(s.id), ')" title="Edit">\u270E</button>\n      <button class="btn btn-danger btn-sm btn-icon"    onclick="deleteSong(').concat(jsq(s.id), ')"      title="').concat(s.mine ? "Delete this song of yours" : "Hide from this band (\u{1F648} Hidden songs brings it back)", '">\u2715</button>\n    </div></td>\n  </tr>');
+  return '<tr class="'.concat(rowCls, '" style="cursor:pointer" onclick="handleRowClick(event,').concat(jsq(s.id), ')">\n    <td>\n      ').concat(titleEl, "\n      ").concat(badges ? '<div class="kch-wrap">'.concat(badges, "</div>") : "", "\n    </td>\n    <td>").concat(tagChips, "</td>\n    ").concat(songsShowDur ? '<td class="dur-col">'.concat(durCell(s), "</td>") : "", '\n    <td class="mine-col">').concat(mineCol ? '<div class="kch-wrap">'.concat(mineCol, "</div>") : "", '</td>\n    <td><div class="row-actions">\n      <label class="row-tryout cb" title="\u2713 Ready (the audience can request it in Live)" onclick="event.stopPropagation()">\n        <input type="checkbox" ').concat(s.tryOut ? "" : "checked", ' onchange="toggleSongTryOut(').concat(jsq(s.id), ')"><span class="cb-on">\u2713 Ready</span><span class="cb-off">Not ready</span>\n      </label>\n      ').concat(checks, "\n      ").concat(s.mine ? iAmLead() ? '<button class="btn btn-secondary btn-sm" onclick="event.stopPropagation();mineToBand('.concat(jsq(s.id), ')" title="').concat(mineSource(s) ? "Put your version into the band's song (with your next \u2B06 Push)" : "Add this song of yours to the band (with your next \u2B06 Push)", '">\u279C Band</button>') : '<button class="btn btn-secondary btn-sm" onclick="event.stopPropagation();mineProposeToggle('.concat(jsq(s.id), ')" title="').concat(s.propose ? "Withdraw the proposal" : mineSource(s) ? "Propose your changes to the band's song (sent with your next \u2B06 Push)" : "Propose this song to the band (sent with your next \u2B06 Push)", '">').concat(s.propose ? "\u21A9 Withdraw" : "\u{1F4E4} Propose", "</button>") : '<button class="btn btn-secondary btn-sm btn-icon" onclick="event.stopPropagation();songCopyToMine('.concat(jsq(s.id), ')" title="Move to \u{1F464} My songs (the same song), or copy it">\u22EF</button>'), '\n      <button class="btn btn-secondary btn-sm btn-icon" onclick="startInlineEdit(').concat(jsq(s.id), ')" title="Edit">\u270E</button>\n      <button class="btn btn-danger btn-sm btn-icon"    onclick="deleteSong(').concat(jsq(s.id), ')"      title="').concat(s.mine ? "Delete this song of yours" : "Hide from this band (\u{1F648} Hidden songs brings it back)", '">\u2715</button>\n    </div></td>\n  </tr>');
 }
 function songEditRow(s) {
   const k = 'onkeydown="handleInlineKey(event,'.concat(jsq(s.id), ')"');
-  return '<tr class="editing-row">\n    <td>\n      <input class="inline-fi" id="ie-title" value="'.concat(esc(s.title), '" placeholder="Title" ').concat(k, '>\n      <div class="inline-kch-row">\n        <label class="ie-lbl">Original<input class="inline-fi inline-sm" id="ie-orig" value="').concat(esc(s.origKey || ""), '" onchange="formOrigChanged(\'ie-\')" placeholder="A" title="The key the song was originally recorded in. The chord sheet is saved in this key" ').concat(k, '></label>\n        <label class="ie-lbl">Band key<input class="inline-fi inline-sm" id="ie-key" value="').concat(esc(s.key || ""), '" placeholder="G" title="The band key: the key this band plays the song in (the sounding key). The capo and the half-step tuning give the shapes you play" oninput="formPlayHint(\'ie-\')" ').concat(k, '></label>\n        <label class="ie-lbl">').concat(capoWord(), '<input class="inline-fi inline-sm" id="ie-capo" value="').concat(esc(s.capo || ""), '" placeholder="0" oninput="formPlayHint(\'ie-\')" ').concat(k, '></label>\n        <span class="form-play-hint" id="ie-play">').concat(esc(playHintText(s.key, s.capo)), '</span>\n        <label class="ie-lyr ie-harp cb" title="Harp: its key is the band key, or the relative major for a minor key"><input type="checkbox" id="ie-harp" ').concat(s.harp ? "checked" : "", '><span class="cb-on">Harp</span><span class="cb-off">No harp</span></label>\n        <label class="ie-lyr cb" title="Lyrics only: the chord reader shows the words without chords"><input type="checkbox" id="ie-lyrics" ').concat(s.lyricsOnly ? "checked" : "", '><span class="cb-on">\u{1F3A4} Lyrics only</span><span class="cb-off">\u{1F3B8} Chords</span></label>\n      </div>\n      <div class="ie-checks">\n        <label class="cb"><input type="checkbox" id="ie-tryout" ').concat(s.tryOut ? "" : "checked", '><span class="cb-on">\u2713 Ready</span><span class="cb-off">Not ready</span></label>\n      </div>\n    </td>\n    <td><input class="inline-fi" id="ie-tags" value="').concat(esc(s.tags || ""), '" placeholder="Tags" ').concat(k, '></td>\n    <td></td>\n    <td><div class="row-actions">\n      <button class="btn btn-primary   btn-sm btn-icon" onclick="saveInlineEdit(').concat(jsq(s.id), ')" title="Save">\u2713</button>\n      <button class="btn btn-secondary btn-sm btn-icon" onclick="cancelInlineEdit()"        title="Cancel">\u2715</button>\n    </div></td>\n  </tr>\n  <tr class="editing-row editing-row-crd">\n    <td colspan="4">\n      <label class="crd-edit-label">Chord Sheet (CRD) \u2014 if filled in, this song opens in-app instead of Ultimate Guitar <span style="display:inline-flex;gap:6px"><button type="button" class="crd-expand-btn" onclick="pasteCrdInto(\'ie-crd\')" title="Paste chords copied from the UG app (or anywhere)">\u{1F4CB} Paste</button><button type="button" class="crd-expand-btn" onclick="openCrdEditor(\'ie-crd\')" title="Open full-page editor">\u2922 Full editor</button></span></label>\n      <textarea class="inline-fi fi" id="ie-crd" rows="8" data-key="').concat(esc(sheetKeyFor(s)), '" placeholder="Paste or type a chord/lyric sheet\u2026">').concat(esc(sheetTextFor(s)), "</textarea>\n    </td>\n  </tr>");
+  return '<tr class="editing-row">\n    <td>\n      <input class="inline-fi" id="ie-title" value="'.concat(esc(s.title), '" placeholder="Title" ').concat(k, '>\n      <div class="inline-kch-row">\n        <label class="ie-lbl">Original<input class="inline-fi inline-sm" id="ie-orig" value="').concat(esc(s.origKey || ""), '" onchange="formOrigChanged(\'ie-\')" placeholder="A" title="The key the song was originally recorded in. The chord sheet is saved in this key" ').concat(k, '></label>\n        <label class="ie-lbl">Band key<input class="inline-fi inline-sm" id="ie-key" value="').concat(esc(s.key || ""), '" placeholder="G" title="The band key: the key this band plays the song in (the sounding key). The capo and the half-step tuning give the shapes you play" oninput="formPlayHint(\'ie-\')" ').concat(k, '></label>\n        <label class="ie-lbl">').concat(capoWord(), '<input class="inline-fi inline-sm" id="ie-capo" value="').concat(esc(s.capo || ""), '" placeholder="0" oninput="formPlayHint(\'ie-\')" ').concat(k, '></label>\n        <span class="form-play-hint" id="ie-play">').concat(esc(playHintText(s.key, s.capo)), '</span>\n        <label class="ie-lyr ie-harp cb" title="Harp: its key is the band key, or the relative major for a minor key"><input type="checkbox" id="ie-harp" ').concat(s.harp ? "checked" : "", '><span class="cb-on">Harp</span><span class="cb-off">No harp</span></label>\n        <label class="ie-lyr cb" title="Lyrics only: the chord reader shows the words without chords"><input type="checkbox" id="ie-lyrics" ').concat(s.lyricsOnly ? "checked" : "", '><span class="cb-on">\u{1F3A4} Lyrics only</span><span class="cb-off">\u{1F3B8} Chords</span></label>\n      </div>\n      <div class="ie-checks">\n        <label class="cb"><input type="checkbox" id="ie-tryout" ').concat(s.tryOut ? "" : "checked", '><span class="cb-on">\u2713 Ready</span><span class="cb-off">Not ready</span></label>\n      </div>\n    </td>\n    <td><input class="inline-fi" id="ie-tags" value="').concat(esc(s.tags || ""), '" placeholder="Tags" ').concat(k, "></td>\n    ").concat(songsShowDur ? '<td class="dur-col"><input class="inline-fi inline-sm" id="ie-dur" value="'.concat(s.dur > 0 ? durFmt(s.dur) : "", '" placeholder="').concat(durFmt(DUR_DEFAULT), '" title="Duration, m:ss (rounded to a half minute; empty = ').concat(durFmt(DUR_DEFAULT), ')" ').concat(k, '><button type="button" class="btn btn-secondary btn-sm btn-icon" onclick="durGuessOne(\'ie-dur\')" title="Guess it from the web">\u{1F50D}</button></td>') : "", '\n    <td></td>\n    <td><div class="row-actions">\n      <button class="btn btn-primary   btn-sm btn-icon" onclick="saveInlineEdit(').concat(jsq(s.id), ')" title="Save">\u2713</button>\n      <button class="btn btn-secondary btn-sm btn-icon" onclick="cancelInlineEdit()"        title="Cancel">\u2715</button>\n    </div></td>\n  </tr>\n  <tr class="editing-row editing-row-crd">\n    <td colspan="').concat(songsShowDur ? 5 : 4, '">\n      <label class="crd-edit-label">Chord Sheet (CRD) \u2014 if filled in, this song opens in-app instead of Ultimate Guitar <span style="display:inline-flex;gap:6px"><button type="button" class="crd-expand-btn" onclick="pasteCrdInto(\'ie-crd\')" title="Paste chords copied from the UG app (or anywhere)">\u{1F4CB} Paste</button><button type="button" class="crd-expand-btn" onclick="openCrdEditor(\'ie-crd\')" title="Open full-page editor">\u2922 Full editor</button></span></label>\n      <textarea class="inline-fi fi" id="ie-crd" rows="8" data-key="').concat(esc(sheetKeyFor(s)), '" placeholder="Paste or type a chord/lyric sheet\u2026">').concat(esc(sheetTextFor(s)), "</textarea>\n    </td>\n  </tr>");
 }
 function handleRowClick(e, id) {
   if (e.target.closest("button, a")) return;
@@ -626,7 +751,16 @@ function saveInlineEdit(id) {
     toast("Title is required");
     return;
   }
+  const durEl = document.getElementById("ie-dur"), dur = durEl ? durParse(durEl.value) : void 0;
+  if (dur === null) {
+    toast("Duration: type it as m:ss, e.g. 3:30");
+    return;
+  }
   s.title = title;
+  if (dur !== void 0) {
+    if (dur) s.dur = dur;
+    else delete s.dur;
+  }
   s.tags = ((_b2 = document.getElementById("ie-tags")) == null ? void 0 : _b2.value.trim()) || "";
   s.harp = harpValue(!!((_c2 = document.getElementById("ie-harp")) == null ? void 0 : _c2.checked), s.key, s.harp);
   s.origKey = ((_d = document.getElementById("ie-orig")) == null ? void 0 : _d.value.trim()) || "";
@@ -1406,7 +1540,7 @@ function diff3(base, cur, prop) {
   }
   return { ok, text: out.join("\n") };
 }
-const PROP_FIELD = { title: "Title", tags: "Artist \xB7 tags", ugLink: "UG link", origKey: "Original key", crd: "Chords", key: "Band key", harp: "Harp", tryOut: "Not ready", attrs: "Attributes", hidden: "Hidden" };
+const PROP_FIELD = { title: "Title", tags: "Artist \xB7 tags", ugLink: "UG link", origKey: "Original key", crd: "Chords", key: "Band key", harp: "Harp", tryOut: "Not ready", dur: "Duration", attrs: "Attributes", hidden: "Hidden" };
 const propShow = (v) => v === "" ? '<span style="color:var(--text-dim)">\u2014</span>' : v === true ? "yes" : esc(typeof v === "string" ? v : JSON.stringify(v));
 function propNow(op, f) {
   var _a2, _b2, _c2, _d;
@@ -5665,6 +5799,31 @@ let appLang = (() => {
 const I18N_IT = (
   /*I18N-DICT-START*/
   {
+    "\u23F1 Time": "\u23F1 Durata",
+    "Show or hide each song's duration": "Mostra o nascondi la durata di ogni canzone",
+    "\u{1F50D} Guess times": "\u{1F50D} Stima durate",
+    "Look up the durations still at the 3:30 default on the web (MusicBrainz)": "Cerca sul web le durate ancora a 3:30 (MusicBrainz)",
+    "Duration (3:30 when not set)": "Durata (3:30 se non impostata)",
+    "Not set: counts as {}": "Non impostata: conta {}",
+    "Duration, m:ss (rounded to a half minute; empty = {})": "Durata, m:ss (arrotondata al mezzo minuto; vuota = {})",
+    "Guess it from the web": "Stimala dal web",
+    "Stop guessing durations?": "Fermare la stima delle durate?",
+    "Every song has a duration": "Tutte le canzoni hanno una durata",
+    "Look up {} song durations on the web (about {} seconds)? Songs not found stay at {}.": "Cercare sul web {1} durate (circa {2} secondi)? Le canzoni non trovate restano a {3}.",
+    "Look up {} song duration on the web (about {} seconds)? Songs not found stay at {}.": "Cercare sul web {1} durata (circa {2} secondi)? Le canzoni non trovate restano a {3}.",
+    "Durations found: {} of {}": "Durate trovate: {} su {}",
+    "Durations found: {} of {} (\u2B06 Push to save them)": "Durate trovate: {} su {} (\u2B06 Push per salvarle)",
+    "Stopped. Durations found: {} of {}": "Fermato. Durate trovate: {} su {}",
+    "Stopped. Durations found: {} of {} (\u2B06 Push to save them)": "Fermato. Durate trovate: {} su {} (\u2B06 Push per salvarle)",
+    "Looking it up\u2026": "Cerco\u2026",
+    "Found: {}": "Trovata: {}",
+    "Not found": "Non trovata",
+    "Duration: type it as m:ss, e.g. 3:30": "Durata: scrivila come m:ss, es. 3:30",
+    "Duration": "Durata",
+    "\u23F1 {} songs \xB7 {}": "\u23F1 {} canzoni \xB7 {}",
+    "\u23F1 {} song \xB7 {}": "\u23F1 {} canzone \xB7 {}",
+    "\u23F1 {} songs \xB7 {} \xB7 {} left": "\u23F1 {} canzoni \xB7 {} \xB7 ne restano {}",
+    "\u23F1 {} song \xB7 {} \xB7 {} left": "\u23F1 {} canzone \xB7 {} \xB7 ne restano {}",
     "Requests: publish first": "Richieste: prima pubblica",
     "Publish the audience page first (Gigs tab)": "Prima pubblica la pagina del pubblico (scheda Serate)",
     "\u{1F9F9} Remove copies ({})": "\u{1F9F9} Togli i doppioni ({})",
@@ -6868,7 +7027,7 @@ function getGithubConfig() {
   }
   return cfg;
 }
-const V2_BAND_SONG_FIELDS = ["key", "harp", "tryOut", "attrs", "hidden"];
+const V2_BAND_SONG_FIELDS = ["key", "harp", "tryOut", "attrs", "hidden", "dur"];
 const V2_USER_SONG_FIELDS = ["capo", "autoSpeed", "lyricsOnly", "hl"];
 const V2_CAT_FIELDS = ["title", "tags"];
 const MINE_LINK = ["from", "fromSha", "fromSig"];
@@ -7513,7 +7672,7 @@ async function doPull(cfg) {
   document.addEventListener("mouseup", onEnd);
   document.addEventListener("touchend", onEnd);
 })();
-const APP_BUILD = "2026-12-20 09:25";
+const APP_BUILD = "2026-12-20 09:45";
 document.getElementById("app-build").textContent = "Build " + APP_BUILD;
 const UG_TYPES = ["ukulele-chords", "bass-tabs", "drum-tabs", "power-tab", "chords", "tabs", "tab", "official", "pro"];
 function parseUGUrl(url) {
@@ -11577,11 +11736,21 @@ function renderLiveLists() {
   if (nowV.open && nowV.hist[0]) logPlayed.delete(nowV.hist[0]);
   const row = (s, num2) => {
     const isPlayed = pub ? !!played[fbKey(s.id)] : logPlayed.has(s.id);
-    return '<div class="live-song'.concat(isPlayed ? " played" : "", '">\n      <span class="live-song-num">').concat(num2, '</span>\n      <span class="live-song-title">').concat(songTitleLink(s), '<span class="live-song-kch">').concat(kchBadges(s), "</span></span>\n      ").concat(likes[s.id] ? '<span class="live-likes" title="Likes from the audience">\u2764 '.concat(likes[s.id], "</span>") : "", "\n      ").concat(counts[s.id] ? '<span class="live-count" title="Pending requests">\xD7'.concat(counts[s.id], "</span>") : "", "\n      ").concat(whoHtml(s.id), "\n      ").concat(pub ? '<button class="btn btn-secondary btn-sm btn-icon live-played-btn'.concat(isPlayed ? " on" : "", '" onclick="liveToggleSongPlayed(').concat(jsq(s.id), ')" title="').concat(isPlayed ? "Played \u2014 tap to undo" : "Mark played", '">\u2713</button>') : "", "\n    </div>");
+    return '<div class="live-song'.concat(isPlayed ? " played" : "", '">\n      <span class="live-song-num">').concat(num2, '</span>\n      <span class="live-song-title">').concat(songTitleLink(s), '<span class="live-song-kch">').concat(kchBadges(s), '</span></span>\n      <span class="live-song-dur">').concat(durCell(s), "</span>\n      ").concat(likes[s.id] ? '<span class="live-likes" title="Likes from the audience">\u2764 '.concat(likes[s.id], "</span>") : "", "\n      ").concat(counts[s.id] ? '<span class="live-count" title="Pending requests">\xD7'.concat(counts[s.id], "</span>") : "", "\n      ").concat(whoHtml(s.id), "\n      ").concat(pub ? '<button class="btn btn-secondary btn-sm btn-icon live-played-btn'.concat(isPlayed ? " on" : "", '" onclick="liveToggleSongPlayed(').concat(jsq(s.id), ')" title="').concat(isPlayed ? "Played \u2014 tap to undo" : "Mark played", '">\u2713</button>') : "", "\n    </div>");
   };
   let num = 0;
-  const setRows = liveSetRows(sl).map((r) => r.section ? '<div class="live-sec-h">'.concat(esc(r.section), "</div>") : row(r.song, ++num)).join("");
-  songEl.innerHTML = (setSongs.length || setRows ? setRows : '<div class="empty" style="padding:24px 10px">'.concat(sl ? "This setlist has no songs" : "No setlist \u2014 the audience sees every ready song", "</div>")) + (extra.length ? '<div class="live-extra-h">Requested, liked or played'.concat(sl ? ", not in this setlist" : "", "</div>") + extra.map((s) => row(s, "+")).join("") : "");
+  const lRows = liveSetRows(sl), secTot = [];
+  lRows.forEach((r) => {
+    if (r.section) secTot.push(0);
+    else if (secTot.length) secTot[secTot.length - 1] += durOf(r.song);
+  });
+  const lSongs = lRows.filter((r) => r.song).map((r) => r.song);
+  const totAll = lSongs.reduce((a, s) => a + durOf(s), 0);
+  const totLeft = lSongs.reduce((a, s) => a + ((pub ? played[fbKey(s.id)] : logPlayed.has(s.id)) ? 0 : durOf(s)), 0);
+  const totLine = lSongs.length ? '<div class="live-dur-tot">\u23F1 '.concat(lSongs.length, " song").concat(lSongs.length === 1 ? "" : "s", " \xB7 ").concat(durFmt(totAll)).concat(totLeft < totAll ? " \xB7 ".concat(durFmt(totLeft), " left") : "", "</div>") : "";
+  let si = 0;
+  const setRows = lRows.map((r) => r.section ? '<div class="live-sec-h">'.concat(esc(r.section)).concat(secTot[si] ? '<span class="live-sec-dur">'.concat(durFmt(secTot[si++]), "</span>") : (si++, ""), "</div>") : row(r.song, ++num)).join("");
+  songEl.innerHTML = totLine + (setSongs.length || setRows ? setRows : '<div class="empty" style="padding:24px 10px">'.concat(sl ? "This setlist has no songs" : "No setlist \u2014 the audience sees every ready song", "</div>")) + (extra.length ? '<div class="live-extra-h">Requested, liked or played'.concat(sl ? ", not in this setlist" : "", "</div>") + extra.map((s) => row(s, "+")).join("") : "");
 }
 function liveInit() {
   renderLive();

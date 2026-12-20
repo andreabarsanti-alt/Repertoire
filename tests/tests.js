@@ -376,5 +376,17 @@ const TESTS = {
     eq(es.filter(e => e.kind === 'likes').map(e => Object.keys(e.del)[0]).sort(), ['likes/a/' + ph, 'likes/b/snp202612012130_000'], 'one per heart');
     eq(es.length, 4, 'nothing else');
   },
+  'durations: half-minute steps, default 3:30, stored in the band file'(app, eq) {
+    if (!app.durParse) return;   // older build under test
+    eq([app.durParse('3:30'), app.durParse('3:44'), app.durParse('3:46'), app.durParse('4'), app.durParse('2,5'), app.durParse(''), app.durParse('abc')],
+      [210, 210, 240, 240, 150, '', null], 'parse and round');
+    eq([app.durFmt(210), app.durFmt(3690), app.durOf({}), app.durOf({ dur: 300 })], ['3:30', '1:01:30', 210, 300], 'format and default');
+    const f = fixture();
+    const d = app.composeDb(clone(f.cat), clone(f.band), clone(f.user), null);
+    d.songs[0].dur = 270;
+    const out = app.decomposeDb(d, clone(f.cat), clone(f.band), clone(f.user), 'me');
+    eq(out.band.songs[d.songs[0].id].dur, 270, 'band file');
+    eq(out.cat.songs[d.songs[0].id].dur, undefined, 'not in songs.json');
+  },
 };
 if (typeof module !== 'undefined') module.exports = { TESTS };
