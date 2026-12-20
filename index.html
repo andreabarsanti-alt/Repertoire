@@ -2734,7 +2734,8 @@ function helpTab(t) {
 }
 // A catalogue entry as a song on this device: in its original key, no capo, the sheet as played.
 function catSong(id, c, tuneUp, mine) {
-  const s = { id, title: c.title || '', tags: c.tags || '', origKey: c.origKey || '', key: c.origKey || '', capo: '', harp: '' };
+  // Ready is per band: a song new to this band starts Not ready here, whatever other bands have.
+  const s = { id, title: c.title || '', tags: c.tags || '', origKey: c.origKey || '', key: c.origKey || '', capo: '', harp: '', tryOut: true };
   const play = playKeyFor(s, tuneUp);
   s.crd = (c.crdKey && play) ? crdInKey(c.crd || '', c.crdKey, play) : (c.crd || '');
   if (mine) { s.mine = true; s.ref = true; }
@@ -3460,7 +3461,7 @@ async function slMoveGo(move) {
     (c.items || []).forEach(it => [it.songId, it.altSongId].filter(Boolean).forEach(id => {
       if (T.songs[id]) return;
       const s = db.songs.find(x => x.id === id); if (!s) return;
-      const be = { key: s.key || '' }; if (s.harp) be.harp = s.harp;
+      const be = { key: s.key || '', tryOut: true }; if (s.harp) be.harp = s.harp;   // Ready is per band: Not ready there until ticked
       T.songs[id] = be; added++;
     }));
     T.setlists.push(c); T.rev = (T.rev || 0) + 1;
@@ -9067,7 +9068,7 @@ async function doPull(cfg) {
 // ─────────────────────────────────────────
 // App build stamp (Italian time), shown at the bottom of the header ⋯ menu so a reload can be
 // checked against the latest deploy. Bump it in every commit that changes the app.
-const APP_BUILD = '2026-12-16 02:05';
+const APP_BUILD = '2026-12-20 09:25';
 document.getElementById('app-build').textContent = 'Build ' + APP_BUILD;
 
 const UG_TYPES = ['ukulele-chords','bass-tabs','drum-tabs','power-tab','chords','tabs','tab','official','pro'];
@@ -12485,7 +12486,7 @@ boot();
 <script>
 // Old Safari (iOS 12/13) can't parse the script above (`?.`, `??`), so nothing in it ran:
 // load the converted copy instead. tools/build-legacy.mjs makes it and sets v (its hash).
-if (typeof boot !== 'function') document.write('<script src="legacy.js?v=65c6a2ea42"><\/script>');
+if (typeof boot !== 'function') document.write('<script src="legacy.js?v=f04b796551"><\/script>');
 </script>
 
 <div id="print-area"></div>

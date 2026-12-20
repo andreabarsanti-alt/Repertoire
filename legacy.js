@@ -830,7 +830,7 @@ function helpTab(t) {
   document.getElementById("help-lead").classList.toggle("hidden", t !== "lead");
 }
 function catSong(id, c, tuneUp, mine) {
-  const s = { id, title: c.title || "", tags: c.tags || "", origKey: c.origKey || "", key: c.origKey || "", capo: "", harp: "" };
+  const s = { id, title: c.title || "", tags: c.tags || "", origKey: c.origKey || "", key: c.origKey || "", capo: "", harp: "", tryOut: true };
   const play = playKeyFor(s, tuneUp);
   s.crd = c.crdKey && play ? crdInKey(c.crd || "", c.crdKey, play) : c.crd || "";
   if (mine) {
@@ -1770,7 +1770,7 @@ async function slMoveGo(move) {
       if (T.songs[id]) return;
       const s = db.songs.find((x) => x.id === id);
       if (!s) return;
-      const be = { key: s.key || "" };
+      const be = { key: s.key || "", tryOut: true };
       if (s.harp) be.harp = s.harp;
       T.songs[id] = be;
       added++;
@@ -7513,7 +7513,7 @@ async function doPull(cfg) {
   document.addEventListener("mouseup", onEnd);
   document.addEventListener("touchend", onEnd);
 })();
-const APP_BUILD = "2026-12-16 02:05";
+const APP_BUILD = "2026-12-20 09:25";
 document.getElementById("app-build").textContent = "Build " + APP_BUILD;
 const UG_TYPES = ["ukulele-chords", "bass-tabs", "drum-tabs", "power-tab", "chords", "tabs", "tab", "official", "pro"];
 function parseUGUrl(url) {
