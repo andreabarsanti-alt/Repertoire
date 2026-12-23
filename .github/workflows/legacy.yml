@@ -4,7 +4,7 @@ name: legacy
 on:
   push:
     branches: [main]
-    paths: ['index.html', 'request.html', 'dev/index.html', 'dev/request.html', 'tools/build-legacy.mjs']
+    paths: ['index.html', 'request.html', 'tools/build-legacy.mjs']
 permissions:
   contents: write
   pages: write
@@ -24,7 +24,7 @@ jobs:
           if [ -z "$(git status --porcelain)" ]; then echo "legacy copies up to date"; exit 0; fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A legacy.js request-legacy.js index.html request.html dev
+          git add -A legacy.js request-legacy.js index.html request.html
           git commit -m "Regenerate old-Safari copies (tools/build-legacy.mjs)"
           git push
           # A push made with the workflow token may not start a Pages build by itself.

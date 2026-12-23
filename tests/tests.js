@@ -147,8 +147,7 @@ const TESTS = {
     app.db.songs.push(s);
     const out = app.decomposeDb(app.db, clone(f.cat), clone(f.band), clone(f.user), 'me');
     eq(!!out.band.songs.c3, true, 'in the band');
-    if (app.APP_BUILD === undefined || app.APP_BUILD >= '2026-12-20')   // the dev/ copy may be an older build
-      eq(out.band.songs.c3.tryOut, true, 'Ready is per band: Not ready in a band new to it');
+    eq(out.band.songs.c3.tryOut, true, 'Ready is per band: Not ready in a band new to it');
     eq('tryOut' in out.cat.songs.c3, false, 'Ready never in the catalogue');
     eq(Object.keys(out.cat.songs).length, 3, 'no new catalogue song');
     eq(out.cat.songs.c3.crd, 'C', 'catalogue sheet unchanged');

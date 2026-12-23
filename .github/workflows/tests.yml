@@ -1,7 +1,7 @@
 name: tests
 on:
   push:
-    paths: ['index.html', 'dev/index.html', 'tests/**', '.github/workflows/tests.yml']
+    paths: ['index.html', 'tests/**', '.github/workflows/tests.yml']
   pull_request:
 jobs:
   test:

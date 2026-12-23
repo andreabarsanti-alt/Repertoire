@@ -18,7 +18,7 @@ This file holds the current state and the rules. **How each part works is in `do
 ## Current state (2026-12-23)
 
 - **Version 3.2.0** (tag `v3.2.0`, 2026-12-06), plus the changes since on `main` (old iPads, Lead with scroll, Ready per band, song durations). `main` = the live app.
-- **`dev`** and its copy in `dev/` on `main` are behind (build of 2026-12-03). Before the next phase, bring `dev` up to `main` and recreate the `data-next` branch from `data`; `dev/` reads it and it doesn't exist now.
+- **No `dev` any more** (Andrea, 2026-12-23): the `dev` branch (tag `archive/dev`) and the `dev/` test page were removed. The app's test-copy code (`IS_DEV_COPY`, `DATA_NS`) is still there but only switches on at a `/dev/` address.
 - **Repos**: the app is `andreabarsanti-alt/Repertoire` (public, Pages from `main`). The data is private: `repertoire-bands/Repertoire-data`, branch `data` (`songs.json`, `band_<band>.json`, live snapshots, Firebase backups). Each person's own files (`user_<band>_<login>.json`, `mine_<login>.json`, `proposals/<band>/…`) are in `repertoire-bands/Repertoire-personal`, branch `user/<login>`. Org teams: **leads** write both repos, **mates** only the personal one.
 - **Firebase** (project `two-of-us-live`, Realtime Database): `admins`, `members/<band>/<uid>`, `people/<uid>`, `gigs/<band>`, `follow/<band>`, `gfollow/<live|next>`. The rules are in `FIREBASE_SETUP.md`; Andrea pastes them in the console (a token can't publish them). Andrea is the admin.
 - **Bands**: `two_of_us`, `loose_ends`.
@@ -30,8 +30,8 @@ This file holds the current state and the rules. **How each part works is in `do
 - Every change updates the matching `docs/` file and README (and `plans/` when a phase moves). This file changes only when the state, a rule or the file list does. Describe what the app does now; git keeps the history.
 - Bump `APP_BUILD` in every commit that changes `index.html`.
 - After changing `index.html` or `request.html`, run `node tools/build-legacy.mjs` and commit the regenerated `legacy.js`/`request-legacy.js` (and the loader's `?v=`) with it.
-- Run the tests: `node --test tests/run-node.mjs`, or on a Mac without node `osascript -l JavaScript tests/run-jxa.js .`. They use `dev/index.html` when present; `TEST_HTML=index.html` tests the root app. Add a case when changing the data model.
-- Small fixes go straight to `main`. Phase work goes `dev` → copy to `dev/` on `main` → `main` once tested.
+- Run the tests: `node --test tests/run-node.mjs`, or on a Mac without node `osascript -l JavaScript tests/run-jxa.js .`. They test `index.html`. Add a case when changing the data model.
+- All work goes to `main`, with a temporary branch for anything big.
 - After pushing, wait for the Pages deploy before calling it live (Andrea checks the build stamp at the bottom of the ⋯ menu).
 - Never write the real data (`data` branch, real Firebase nodes) to test. Don't delete branches, files or data without Andrea approving a list first.
 - **Without credentials** (e.g. a cloud session) you can edit the code and docs and run the tests, but you can't read the private data repos or Firebase. Say so rather than guess at data.
@@ -54,7 +54,6 @@ This file holds the current state and the rules. **How each part works is in `do
 | `request.html` | Public audience page (phone), opened from the QR code. Standalone, shares no code with `index.html` |
 | `r/index.html`, `r/<band>/index.html` | Short audience links redirecting to `request.html`, with a static title per band for link previews |
 | `legacy.js`, `request-legacy.js` | Generated copies for iOS 12–13 (`tools/build-legacy.mjs`, `.github/workflows/legacy.yml`). Never edited by hand |
-| `dev/index.html`, `dev/request.html` | Copies of the `dev` branch's build, for testing on the iPad at `…/Repertoire/dev/`. Not edited here |
 | `tests/`, `.github/workflows/tests.yml` | Tests of the data logic |
 | `docs/` | How each part works (table above) |
 | `plans/` | Roadmap: what's done and what's left; not read by the app |

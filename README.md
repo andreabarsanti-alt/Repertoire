@@ -101,7 +101,6 @@ A single-page web app for managing a musical repertoire — built to run on an i
 - On first load, seeds from the band's files if no saved data exists — this needs your GitHub token (⬆ Push settings), since the data is private; without one the app says so
 - **Export** — downloads current state as `repertoire_<profile>.json`
 - **Import** — loads a previously exported JSON file
-- **Test build** — `…github.io/Repertoire/dev/` is where the next version is tested before it reaches the real app (right now it's behind the real app). It has its own data and GitHub settings (read from a `data-next` branch, which has to be recreated from `data` before the next test round; set the token again there), so nothing you do in it touches the real app or its data. Its Live tab works too, on a separate audience page and Firebase data of its own (the band's name plus `_next`), so publishing, requests, likes and visits there never reach the real audience page
 
 ## Roadmap
 

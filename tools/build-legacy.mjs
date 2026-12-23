@@ -1,5 +1,5 @@
 // Makes the old-Safari copies of the app's script (iOS 12/13: no `?.` or `??`).
-// index.html → legacy.js, request.html → request-legacy.js (and the same under dev/ once its copy has the loader).
+// index.html → legacy.js, request.html → request-legacy.js.
 // The page loads its copy only when its own script failed to parse (see the loader after the
 // main <script>). Generated: never edit the .js files by hand; run `node tools/build-legacy.mjs`
 // after changing index.html or request.html (the legacy workflow also does it on push).
@@ -8,16 +8,13 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 
 const ESBUILD = 'esbuild@0.24.0';
-const PAIRS = [['index.html', 'legacy.js'], ['request.html', 'request-legacy.js'],
-  ['dev/index.html', 'dev/legacy.js'], ['dev/request.html', 'dev/request-legacy.js']];
+const PAIRS = [['index.html', 'legacy.js'], ['request.html', 'request-legacy.js']];
 
 for (const [src, out] of PAIRS) {
   if (!existsSync(src)) continue;
   const html = readFileSync(src, 'utf8');
   const m = /<script(?![^>]*src)[^>]*>([\s\S]*?)<\/script>/.exec(html);
   if (!m) throw new Error('no script in ' + src);
-  // dev/ copies get theirs once the dev branch's build carries the loader.
-  if (src.startsWith('dev/') && !html.includes(out.split('/').pop() + '?v=')) { console.log('no loader, skipped', src); continue; }
   const js = execFileSync('npx', ['--yes', ESBUILD, '--loader=js', '--target=safari12', '--log-level=error'],
     { input: m[1], encoding: 'utf8', maxBuffer: 64 << 20 });
   const body = `// GENERATED from ${src} by tools/build-legacy.mjs for old Safari (iOS 12/13). Do not edit.\n${js}`;
