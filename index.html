@@ -675,6 +675,7 @@ textarea.fi { resize: vertical; font-family: var(--fm); line-height: 1.5; }
   text-transform: uppercase; letter-spacing: .09em; margin: 2px 0 5px;
 }
 .editing-row-crd td { padding-top: 0; }
+.crd-btns { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
 .crd-expand-btn {
   background: var(--surface2); color: var(--accent); border: 1px solid var(--border);
   border-radius: 6px; padding: 4px 9px; font-size: 0.7rem; font-weight: 600;
@@ -1423,7 +1424,7 @@ label.cb.cb, span.cb.cb { display: inline-grid; }   /* over .fg label, .f-checks
       <div class="fg form-play-hint" id="f-play" style="grid-column: 1 / -1"></div>
     </div>
     <div class="fg">
-      <label style="display:flex;align-items:center;justify-content:space-between;gap:10px">Chord Sheet (CRD) <span style="display:inline-flex;gap:6px"><button type="button" class="crd-expand-btn" onclick="pasteCrdInto('f-crd')" title="Paste chords copied from the UG app (or anywhere)">📋 Paste</button><button type="button" class="crd-expand-btn" onclick="openCrdEditor('f-crd')" title="Open full-page editor">⤢ Full editor</button></span></label>
+      <label style="display:flex;align-items:center;justify-content:space-between;gap:10px">Chord Sheet (CRD) <span class="crd-btns"><button type="button" class="crd-expand-btn" onclick="guessLyricsInto('f-crd')" title="Look the lyrics up on the web (LRCLIB)">🔍 Lyrics</button><button type="button" class="crd-expand-btn" onclick="findOnUG('f-crd')" title="Open the Ultimate Guitar search for this song: copy the chords there, then tap 📋 Paste">🎸 Find on UG</button><button type="button" class="crd-expand-btn" onclick="pasteCrdInto('f-crd')" title="Paste chords copied from the UG app (or anywhere)">📋 Paste</button><button type="button" class="crd-expand-btn" onclick="openCrdEditor('f-crd')" title="Open full-page editor">⤢ Full editor</button></span></label>
       <textarea class="fi" id="f-crd" rows="8" placeholder="Paste or type a chord/lyric sheet — if filled in, the song opens this in-app instead of Ultimate Guitar"></textarea>
     </div>
   </div>
@@ -2643,7 +2644,7 @@ function songEditRow(s) {
   </tr>
   <tr class="editing-row editing-row-crd">
     <td colspan="${songsShowDur ? 5 : 4}">
-      <label class="crd-edit-label">Chord Sheet (CRD) — if filled in, this song opens in-app instead of Ultimate Guitar <span style="display:inline-flex;gap:6px"><button type="button" class="crd-expand-btn" onclick="pasteCrdInto('ie-crd')" title="Paste chords copied from the UG app (or anywhere)">📋 Paste</button><button type="button" class="crd-expand-btn" onclick="openCrdEditor('ie-crd')" title="Open full-page editor">⤢ Full editor</button></span></label>
+      <label class="crd-edit-label">Chord Sheet (CRD) — if filled in, this song opens in-app instead of Ultimate Guitar <span class="crd-btns"><button type="button" class="crd-expand-btn" onclick="guessLyricsInto('ie-crd')" title="Look the lyrics up on the web (LRCLIB)">🔍 Lyrics</button><button type="button" class="crd-expand-btn" onclick="findOnUG('ie-crd')" title="Open the Ultimate Guitar search for this song: copy the chords there, then tap 📋 Paste">🎸 Find on UG</button><button type="button" class="crd-expand-btn" onclick="pasteCrdInto('ie-crd')" title="Paste chords copied from the UG app (or anywhere)">📋 Paste</button><button type="button" class="crd-expand-btn" onclick="openCrdEditor('ie-crd')" title="Open full-page editor">⤢ Full editor</button></span></label>
       <textarea class="inline-fi fi" id="ie-crd" rows="8" data-key="${esc(sheetKeyFor(s))}" placeholder="Paste or type a chord/lyric sheet…">${esc(sheetTextFor(s))}</textarea>
     </td>
   </tr>`;
@@ -6384,7 +6385,7 @@ function slEditRow(s, i, nested) {
     <label class="ie-lbl ie-at">Artist<input class="inline-fi" id="sl-ie-artist" value="${esc(s.artist||'')}" placeholder="Artist" autocomplete="off" ${k}></label>
     <label class="ie-lbl ie-at">Tags<input class="inline-fi" id="sl-ie-tags" value="${esc(s.tags||'')}" placeholder="Tags" autocomplete="off" ${k}></label>
     <div>
-      <label class="crd-edit-label">Chord Sheet (CRD) — if filled in, this song opens in-app instead of Ultimate Guitar <span style="display:inline-flex;gap:6px"><button type="button" class="crd-expand-btn" onclick="pasteCrdInto('sl-ie-crd')" title="Paste chords copied from the UG app (or anywhere)">📋 Paste</button><button type="button" class="crd-expand-btn" onclick="openCrdEditor('sl-ie-crd')" title="Open full-page editor">⤢ Full editor</button></span></label>
+      <label class="crd-edit-label">Chord Sheet (CRD) — if filled in, this song opens in-app instead of Ultimate Guitar <span class="crd-btns"><button type="button" class="crd-expand-btn" onclick="guessLyricsInto('sl-ie-crd')" title="Look the lyrics up on the web (LRCLIB)">🔍 Lyrics</button><button type="button" class="crd-expand-btn" onclick="findOnUG('sl-ie-crd')" title="Open the Ultimate Guitar search for this song: copy the chords there, then tap 📋 Paste">🎸 Find on UG</button><button type="button" class="crd-expand-btn" onclick="pasteCrdInto('sl-ie-crd')" title="Paste chords copied from the UG app (or anywhere)">📋 Paste</button><button type="button" class="crd-expand-btn" onclick="openCrdEditor('sl-ie-crd')" title="Open full-page editor">⤢ Full editor</button></span></label>
       <textarea class="inline-fi" id="sl-ie-crd" rows="8" data-key="${esc(sheetKeyFor(s))}" placeholder="Paste or type a chord/lyric sheet…">${esc(sheetTextFor(s))}</textarea>
     </div>
   </div>`;
@@ -7932,6 +7933,14 @@ const I18N_IT = /*I18N-DICT-START*/{
 "That’s a UG link — copy the chords in the UG app, then Paste": "Questo è un link UG — copia gli accordi nell'app UG, poi Incolla",
 "Replace the current chord sheet with the pasted one?": "Sostituire lo spartito attuale con quello incollato?",
 "Chords pasted": "Accordi incollati",
+"🔍 Lyrics": "🔍 Testo",
+"🎸 Find on UG": "🎸 Cerca su UG",
+"Look the lyrics up on the web (LRCLIB)": "Cerca il testo sul web (LRCLIB)",
+"Open the Ultimate Guitar search for this song: copy the chords there, then tap 📋 Paste": "Apri la ricerca di questa canzone su Ultimate Guitar: copia lì gli accordi, poi tocca 📋 Incolla",
+"Replace the current chord sheet with the lyrics found on the web?": "Sostituire lo spartito attuale con il testo trovato sul web?",
+"Can’t reach the lyrics site — check the connection": "Impossibile raggiungere il sito dei testi — controlla la connessione",
+"Lyrics not found": "Testo non trovato",
+"Lyrics found: {}": "Testo trovato: {}",
 "Gig place/time updated on the audience page": "Luogo/ora aggiornati nella pagina del pubblico",
 "Update failed:": "Aggiornamento non riuscito:",
 "Image too big to keep on this device": "Immagine troppo grande da tenere su questo dispositivo",
@@ -9230,7 +9239,7 @@ async function doPull(cfg) {
 // ─────────────────────────────────────────
 // App build stamp (Italian time), shown at the bottom of the header ⋯ menu so a reload can be
 // checked against the latest deploy. Bump it in every commit that changes the app.
-const APP_BUILD = '2026-12-24 16:16';
+const APP_BUILD = '2026-12-24 16:26';
 document.getElementById('app-build').textContent = 'Build ' + APP_BUILD;
 
 const UG_TYPES = ['ukulele-chords','bass-tabs','drum-tabs','power-tab','chords','tabs','tab','official','pro'];
@@ -9385,6 +9394,67 @@ function pasteCrdInto(id) {
     if (capo) { capoEl.value = r.capo; capoEl.dispatchEvent(new Event('input', { bubbles: true })); }
     toast('Chords pasted' + (sum || capo ? ' \u2014 ' + [sum, capo ? 'capo ' + r.capo + ' from the sheet' : ''].filter(Boolean).join(', ') : ''), sum ? 4000 : undefined);
   }, fail);
+}
+
+// 🔍 Lyrics: the words from LRCLIB (free, no key, CORS-friendly). No chord site the app can read was
+// found, so 🎸 Find on UG opens the search there and the chords come back with 📋 Paste.
+function lrcNorm(t, keepBrackets) {
+  let v = String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  if (!keepBrackets) v = v.replace(/\([^)]*\)|\[[^\]]*\]/g, ' ').replace(/\s[-\u2013\u2014]\s.*$/, '');
+  v = v.replace(/['\u2018\u2019`\u00b4]/g, '').replace(/&/g, ' and ').replace(/[\s!-\/:-@\[-`{-~\u00a1-\u00bf\u2010-\u2027]+/g, ' ').trim();
+  return v || (keepBrackets ? '' : lrcNorm(t, true));
+}
+// The match to use: same title (accents, punctuation, brackets and "- Remastered" aside), same artist
+// when there is one, and the text most of the matches share. null if none.
+function lrcPick(results, title, artist) {
+  const t = lrcNorm(title), a = lrcNorm(artist);
+  if (!t) return null;
+  const has = (x, y) => (' ' + x + ' ').includes(' ' + y + ' ');
+  const ok = (Array.isArray(results) ? results : []).filter(r => {
+    if (!r || r.instrumental || !String(r.plainLyrics || '').trim() || lrcNorm(r.trackName) !== t) return false;
+    const ra = lrcNorm(r.artistName);
+    return !a || (!!ra && (has(ra, a) || has(a, ra)));
+  });
+  const key = r => lrcNorm(r.plainLyrics, true), n = new Map();
+  ok.forEach(r => n.set(key(r), (n.get(key(r)) || 0) + 1));
+  return ok.reduce((best, r) => !best || n.get(key(r)) > n.get(key(best)) ? r : best, null);
+}
+async function lyricsLookup(title, artist) {   // throws when the site can't be reached
+  const r = await fetch('https://lrclib.net/api/search?track_name=' + encodeURIComponent(title) + (artist ? '&artist_name=' + encodeURIComponent(artist) : ''));
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  return lrcPick(await r.json(), title, artist);
+}
+// Title and artist typed in the form a chord box belongs to; null (with a toast) without a title.
+function crdFormSong(id) {
+  const val = f => (document.getElementById(id.replace(/crd$/, f))?.value || '').trim();
+  const title = val('title');
+  if (!title) { toast('Type the song title'); return null; }
+  return { title, artist: songArtist({ artist: val('artist') }) };
+}
+let lyricsBusy = false;
+async function guessLyricsInto(id) {
+  const el = document.getElementById(id), q = el && !lyricsBusy && crdFormSong(id);
+  if (!q) return;
+  const ask = () => confirm('Replace the current chord sheet with the lyrics found on the web?');
+  const before = el.value;
+  if (before.trim() && !ask()) return;
+  lyricsBusy = true;
+  toast('Looking it up…');
+  let hit;
+  try { hit = await lyricsLookup(q.title, q.artist); }
+  catch { toast('Can’t reach the lyrics site — check the connection'); return; }
+  finally { lyricsBusy = false; }
+  // The form was closed or moved to another song meanwhile.
+  if (!el.isConnected || document.getElementById(id.replace(/crd$/, 'title'))?.value.trim() !== q.title) return;
+  if (!hit) { toast('Lyrics not found'); return; }
+  if (el.value !== before && el.value.trim() && !ask()) return;
+  el.value = crdAutoFix(tidyPastedChords(hit.plainLyrics)).text;
+  el.dispatchEvent(new Event('input', { bubbles: true }));
+  toast('Lyrics found: ' + hit.trackName + (hit.artistName ? ' · ' + hit.artistName : ''), 4000);
+}
+function findOnUG(id) {
+  const q = crdFormSong(id);
+  if (q) window.open('https://www.ultimate-guitar.com/search.php?search_type=title&value=' + encodeURIComponent((q.artist + ' ' + q.title).trim()), '_blank', 'noopener');
 }
 
 document.getElementById('ug-import-url').addEventListener('keydown', e => {
@@ -12663,7 +12733,7 @@ boot();
 <script>
 // Old Safari (iOS 12/13) can't parse the script above (`?.`, `??`), so nothing in it ran:
 // load the converted copy instead. tools/build-legacy.mjs makes it and sets v (its hash).
-if (typeof boot !== 'function') document.write('<script src="legacy.js?v=f64077fe2c"><\/script>');
+if (typeof boot !== 'function') document.write('<script src="legacy.js?v=53970b5af5"><\/script>');
 </script>
 
 <div id="print-area"></div>

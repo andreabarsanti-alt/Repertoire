@@ -375,6 +375,15 @@ const TESTS = {
     eq(es.filter(e => e.kind === 'likes').map(e => Object.keys(e.del)[0]).sort(), ['likes/a/' + ph, 'likes/b/snp202612012130_000'], 'one per heart');
     eq(es.length, 4, 'nothing else');
   },
+  'lyrics guess: same title and artist, the most frequent text'(app, eq) {
+    const r = (trackName, artistName, plainLyrics, instrumental) => ({ trackName, artistName, plainLyrics, instrumental: !!instrumental });
+    const pick = (rs, t, a) => app.lrcPick(rs, t, a)?.plainLyrics ?? null;
+    eq(pick([r('Blue Door', 'The Testers', '', true), r('Blue Door', 'Others', 'wrong'), r('Blue Door Two', 'The Testers', 'wrong'), r('Blue Door', 'The Testers', 'right')], 'blue door', 'Testers'), 'right', 'instrumental, other artist, other title skipped');
+    eq(pick([r('Perché no? (Live) - Remastered 2009', 'Tizio & Caio', 'la la')], 'Perche no', 'Tizio and Caio'), 'la la', 'accents, punctuation, suffixes');
+    eq(pick([r('Blue Door', 'A', 'odd'), r('Blue Door', 'A', 'La, la'), r('Blue Door', 'A', 'la la')], 'Blue Door', ''), 'La, la', 'most frequent text, no artist');
+    eq(pick([r('(Untitled)', 'A', 'la')], '(Untitled)', 'A'), 'la', 'a title all in brackets');
+    eq([pick([], 'x', ''), pick(null, 'x', ''), pick([r('Blue Door', 'A', 'la')], '', '')], [null, null, null], 'nothing found');
+  },
   'durations: half-minute steps, default 3:30, stored in the band file'(app, eq) {
     if (!app.durParse) return;   // older build under test
     eq([app.durParse('3:30'), app.durParse('3:44'), app.durParse('3:46'), app.durParse('4'), app.durParse('2,5'), app.durParse(''), app.durParse('abc')],

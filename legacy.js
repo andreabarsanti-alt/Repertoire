@@ -722,7 +722,7 @@ function songDisplayRow(s) {
 }
 function songEditRow(s) {
   const k = 'onkeydown="handleInlineKey(event,'.concat(jsq(s.id), ')"');
-  return '<tr class="editing-row">\n    <td>\n      <input class="inline-fi" id="ie-title" value="'.concat(esc(s.title), '" placeholder="Title" ').concat(k, '>\n      <div class="inline-kch-row">\n        <label class="ie-lbl">Original<input class="inline-fi inline-sm" id="ie-orig" value="').concat(esc(s.origKey || ""), '" onchange="formOrigChanged(\'ie-\')" placeholder="A" title="The key the song was originally recorded in. The chord sheet is saved in this key" ').concat(k, '></label>\n        <label class="ie-lbl">Band key<input class="inline-fi inline-sm" id="ie-key" value="').concat(esc(s.key || ""), '" placeholder="G" title="The band key: the key this band plays the song in (the sounding key). The capo and the half-step tuning give the shapes you play" oninput="formPlayHint(\'ie-\')" ').concat(k, '></label>\n        <label class="ie-lbl">').concat(capoWord(), '<input class="inline-fi inline-sm" id="ie-capo" value="').concat(esc(s.capo || ""), '" placeholder="0" oninput="formPlayHint(\'ie-\')" ').concat(k, '></label>\n        <span class="form-play-hint" id="ie-play">').concat(esc(playHintText(s.key, s.capo)), '</span>\n        <label class="ie-lyr ie-harp cb" title="Harp: its key is the band key, or the relative major for a minor key"><input type="checkbox" id="ie-harp" ').concat(s.harp ? "checked" : "", '><span class="cb-on">Harp</span><span class="cb-off">No harp</span></label>\n        <label class="ie-lyr cb" title="Lyrics only: the chord reader shows the words without chords"><input type="checkbox" id="ie-lyrics" ').concat(s.lyricsOnly ? "checked" : "", '><span class="cb-on">\u{1F3A4} Lyrics only</span><span class="cb-off">\u{1F3B8} Chords</span></label>\n      </div>\n      <div class="ie-checks">\n        <label class="cb"><input type="checkbox" id="ie-tryout" ').concat(s.tryOut ? "" : "checked", '><span class="cb-on">\u2713 Ready</span><span class="cb-off">Not ready</span></label>\n      </div>\n    </td>\n    <td><label class="ie-lbl ie-at">Artist<input class="inline-fi" id="ie-artist" value="').concat(esc(s.artist || ""), '" placeholder="Artist" autocomplete="off" ').concat(k, '></label>\n      <label class="ie-lbl ie-at">Tags<input class="inline-fi" id="ie-tags" value="').concat(esc(s.tags || ""), '" placeholder="Tags" autocomplete="off" ').concat(k, "></label></td>\n    ").concat(songsShowDur ? '<td class="dur-col"><input class="inline-fi inline-sm" id="ie-dur" value="'.concat(s.dur > 0 ? durFmt(s.dur) : "", '" placeholder="').concat(durFmt(DUR_DEFAULT), '" title="Duration, m:ss (rounded to a half minute; empty = ').concat(durFmt(DUR_DEFAULT), ')" ').concat(k, '><button type="button" class="btn btn-secondary btn-sm btn-icon" onclick="durGuessOne(\'ie-dur\')" title="Guess it from the web">\u{1F50D}</button></td>') : "", '\n    <td></td>\n    <td><div class="row-actions">\n      <button class="btn btn-primary   btn-sm btn-icon" onclick="saveInlineEdit(').concat(jsq(s.id), ')" title="Save">\u2713</button>\n      <button class="btn btn-secondary btn-sm btn-icon" onclick="cancelInlineEdit()"        title="Cancel">\u2715</button>\n    </div></td>\n  </tr>\n  <tr class="editing-row editing-row-crd">\n    <td colspan="').concat(songsShowDur ? 5 : 4, '">\n      <label class="crd-edit-label">Chord Sheet (CRD) \u2014 if filled in, this song opens in-app instead of Ultimate Guitar <span style="display:inline-flex;gap:6px"><button type="button" class="crd-expand-btn" onclick="pasteCrdInto(\'ie-crd\')" title="Paste chords copied from the UG app (or anywhere)">\u{1F4CB} Paste</button><button type="button" class="crd-expand-btn" onclick="openCrdEditor(\'ie-crd\')" title="Open full-page editor">\u2922 Full editor</button></span></label>\n      <textarea class="inline-fi fi" id="ie-crd" rows="8" data-key="').concat(esc(sheetKeyFor(s)), '" placeholder="Paste or type a chord/lyric sheet\u2026">').concat(esc(sheetTextFor(s)), "</textarea>\n    </td>\n  </tr>");
+  return '<tr class="editing-row">\n    <td>\n      <input class="inline-fi" id="ie-title" value="'.concat(esc(s.title), '" placeholder="Title" ').concat(k, '>\n      <div class="inline-kch-row">\n        <label class="ie-lbl">Original<input class="inline-fi inline-sm" id="ie-orig" value="').concat(esc(s.origKey || ""), '" onchange="formOrigChanged(\'ie-\')" placeholder="A" title="The key the song was originally recorded in. The chord sheet is saved in this key" ').concat(k, '></label>\n        <label class="ie-lbl">Band key<input class="inline-fi inline-sm" id="ie-key" value="').concat(esc(s.key || ""), '" placeholder="G" title="The band key: the key this band plays the song in (the sounding key). The capo and the half-step tuning give the shapes you play" oninput="formPlayHint(\'ie-\')" ').concat(k, '></label>\n        <label class="ie-lbl">').concat(capoWord(), '<input class="inline-fi inline-sm" id="ie-capo" value="').concat(esc(s.capo || ""), '" placeholder="0" oninput="formPlayHint(\'ie-\')" ').concat(k, '></label>\n        <span class="form-play-hint" id="ie-play">').concat(esc(playHintText(s.key, s.capo)), '</span>\n        <label class="ie-lyr ie-harp cb" title="Harp: its key is the band key, or the relative major for a minor key"><input type="checkbox" id="ie-harp" ').concat(s.harp ? "checked" : "", '><span class="cb-on">Harp</span><span class="cb-off">No harp</span></label>\n        <label class="ie-lyr cb" title="Lyrics only: the chord reader shows the words without chords"><input type="checkbox" id="ie-lyrics" ').concat(s.lyricsOnly ? "checked" : "", '><span class="cb-on">\u{1F3A4} Lyrics only</span><span class="cb-off">\u{1F3B8} Chords</span></label>\n      </div>\n      <div class="ie-checks">\n        <label class="cb"><input type="checkbox" id="ie-tryout" ').concat(s.tryOut ? "" : "checked", '><span class="cb-on">\u2713 Ready</span><span class="cb-off">Not ready</span></label>\n      </div>\n    </td>\n    <td><label class="ie-lbl ie-at">Artist<input class="inline-fi" id="ie-artist" value="').concat(esc(s.artist || ""), '" placeholder="Artist" autocomplete="off" ').concat(k, '></label>\n      <label class="ie-lbl ie-at">Tags<input class="inline-fi" id="ie-tags" value="').concat(esc(s.tags || ""), '" placeholder="Tags" autocomplete="off" ').concat(k, "></label></td>\n    ").concat(songsShowDur ? '<td class="dur-col"><input class="inline-fi inline-sm" id="ie-dur" value="'.concat(s.dur > 0 ? durFmt(s.dur) : "", '" placeholder="').concat(durFmt(DUR_DEFAULT), '" title="Duration, m:ss (rounded to a half minute; empty = ').concat(durFmt(DUR_DEFAULT), ')" ').concat(k, '><button type="button" class="btn btn-secondary btn-sm btn-icon" onclick="durGuessOne(\'ie-dur\')" title="Guess it from the web">\u{1F50D}</button></td>') : "", '\n    <td></td>\n    <td><div class="row-actions">\n      <button class="btn btn-primary   btn-sm btn-icon" onclick="saveInlineEdit(').concat(jsq(s.id), ')" title="Save">\u2713</button>\n      <button class="btn btn-secondary btn-sm btn-icon" onclick="cancelInlineEdit()"        title="Cancel">\u2715</button>\n    </div></td>\n  </tr>\n  <tr class="editing-row editing-row-crd">\n    <td colspan="').concat(songsShowDur ? 5 : 4, '">\n      <label class="crd-edit-label">Chord Sheet (CRD) \u2014 if filled in, this song opens in-app instead of Ultimate Guitar <span class="crd-btns"><button type="button" class="crd-expand-btn" onclick="guessLyricsInto(\'ie-crd\')" title="Look the lyrics up on the web (LRCLIB)">\u{1F50D} Lyrics</button><button type="button" class="crd-expand-btn" onclick="findOnUG(\'ie-crd\')" title="Open the Ultimate Guitar search for this song: copy the chords there, then tap \u{1F4CB} Paste">\u{1F3B8} Find on UG</button><button type="button" class="crd-expand-btn" onclick="pasteCrdInto(\'ie-crd\')" title="Paste chords copied from the UG app (or anywhere)">\u{1F4CB} Paste</button><button type="button" class="crd-expand-btn" onclick="openCrdEditor(\'ie-crd\')" title="Open full-page editor">\u2922 Full editor</button></span></label>\n      <textarea class="inline-fi fi" id="ie-crd" rows="8" data-key="').concat(esc(sheetKeyFor(s)), '" placeholder="Paste or type a chord/lyric sheet\u2026">').concat(esc(sheetTextFor(s)), "</textarea>\n    </td>\n  </tr>");
 }
 function handleRowClick(e, id) {
   if (e.target.closest("button, a")) return;
@@ -4762,7 +4762,7 @@ function slRow(item, i, total, nested, num) {
 }
 function slEditRow(s, i, nested) {
   const k = 'onkeydown="handleSlEditKey(event,'.concat(jsq(s.id), ')"');
-  return '<div class="sl-edit-row'.concat(nested ? " sl-nested" : "", '" data-idx="').concat(i, '">\n    <div class="sl-edit-top">\n      <input class="inline-fi" id="sl-ie-title" value="').concat(esc(s.title), '" placeholder="Title" ').concat(k, '>\n      <div class="row-actions">\n        <button class="btn btn-primary   btn-sm btn-icon" onclick="saveSlEdit(').concat(jsq(s.id), ')" title="Save">\u2713</button>\n        <button class="btn btn-secondary btn-sm btn-icon" onclick="cancelSlEdit()"        title="Cancel">\u2715</button>\n      </div>\n    </div>\n    <div class="inline-kch-row">\n      <label class="ie-lbl">Original<input class="inline-fi inline-sm" id="sl-ie-orig" value="').concat(esc(s.origKey || ""), '" onchange="formOrigChanged(\'sl-ie-\')" placeholder="A" title="The key the song was originally recorded in. The chord sheet is saved in this key" ').concat(k, '></label>\n      <label class="ie-lbl">Band key<input class="inline-fi inline-sm" id="sl-ie-key" value="').concat(esc(s.key || ""), '" placeholder="G" title="The band key: the key this band plays the song in (the sounding key). The capo and the half-step tuning give the shapes you play" oninput="formPlayHint(\'sl-ie-\')" ').concat(k, '></label>\n      <label class="ie-lbl">').concat(capoWord(), '<input class="inline-fi inline-sm" id="sl-ie-capo" value="').concat(esc(s.capo || ""), '" placeholder="0" oninput="formPlayHint(\'sl-ie-\')" ').concat(k, '></label>\n      <span class="form-play-hint" id="sl-ie-play">').concat(esc(playHintText(s.key, s.capo)), '</span>\n      <label class="ie-lyr ie-harp cb" title="Harp: its key is the band key, or the relative major for a minor key"><input type="checkbox" id="sl-ie-harp" ').concat(s.harp ? "checked" : "", '><span class="cb-on">Harp</span><span class="cb-off">No harp</span></label>\n        <label class="ie-lyr cb" title="Lyrics only: the chord reader shows the words without chords"><input type="checkbox" id="sl-ie-lyrics" ').concat(s.lyricsOnly ? "checked" : "", '><span class="cb-on">\u{1F3A4} Lyrics only</span><span class="cb-off">\u{1F3B8} Chords</span></label>\n    </div>\n    <div class="ie-checks">\n      <label class="cb"><input type="checkbox" id="sl-ie-tryout" ').concat(s.tryOut ? "" : "checked", '><span class="cb-on">\u2713 Ready</span><span class="cb-off">Not ready</span></label>\n    </div>\n    <label class="ie-lbl ie-at">Artist<input class="inline-fi" id="sl-ie-artist" value="').concat(esc(s.artist || ""), '" placeholder="Artist" autocomplete="off" ').concat(k, '></label>\n    <label class="ie-lbl ie-at">Tags<input class="inline-fi" id="sl-ie-tags" value="').concat(esc(s.tags || ""), '" placeholder="Tags" autocomplete="off" ').concat(k, '></label>\n    <div>\n      <label class="crd-edit-label">Chord Sheet (CRD) \u2014 if filled in, this song opens in-app instead of Ultimate Guitar <span style="display:inline-flex;gap:6px"><button type="button" class="crd-expand-btn" onclick="pasteCrdInto(\'sl-ie-crd\')" title="Paste chords copied from the UG app (or anywhere)">\u{1F4CB} Paste</button><button type="button" class="crd-expand-btn" onclick="openCrdEditor(\'sl-ie-crd\')" title="Open full-page editor">\u2922 Full editor</button></span></label>\n      <textarea class="inline-fi" id="sl-ie-crd" rows="8" data-key="').concat(esc(sheetKeyFor(s)), '" placeholder="Paste or type a chord/lyric sheet\u2026">').concat(esc(sheetTextFor(s)), "</textarea>\n    </div>\n  </div>");
+  return '<div class="sl-edit-row'.concat(nested ? " sl-nested" : "", '" data-idx="').concat(i, '">\n    <div class="sl-edit-top">\n      <input class="inline-fi" id="sl-ie-title" value="').concat(esc(s.title), '" placeholder="Title" ').concat(k, '>\n      <div class="row-actions">\n        <button class="btn btn-primary   btn-sm btn-icon" onclick="saveSlEdit(').concat(jsq(s.id), ')" title="Save">\u2713</button>\n        <button class="btn btn-secondary btn-sm btn-icon" onclick="cancelSlEdit()"        title="Cancel">\u2715</button>\n      </div>\n    </div>\n    <div class="inline-kch-row">\n      <label class="ie-lbl">Original<input class="inline-fi inline-sm" id="sl-ie-orig" value="').concat(esc(s.origKey || ""), '" onchange="formOrigChanged(\'sl-ie-\')" placeholder="A" title="The key the song was originally recorded in. The chord sheet is saved in this key" ').concat(k, '></label>\n      <label class="ie-lbl">Band key<input class="inline-fi inline-sm" id="sl-ie-key" value="').concat(esc(s.key || ""), '" placeholder="G" title="The band key: the key this band plays the song in (the sounding key). The capo and the half-step tuning give the shapes you play" oninput="formPlayHint(\'sl-ie-\')" ').concat(k, '></label>\n      <label class="ie-lbl">').concat(capoWord(), '<input class="inline-fi inline-sm" id="sl-ie-capo" value="').concat(esc(s.capo || ""), '" placeholder="0" oninput="formPlayHint(\'sl-ie-\')" ').concat(k, '></label>\n      <span class="form-play-hint" id="sl-ie-play">').concat(esc(playHintText(s.key, s.capo)), '</span>\n      <label class="ie-lyr ie-harp cb" title="Harp: its key is the band key, or the relative major for a minor key"><input type="checkbox" id="sl-ie-harp" ').concat(s.harp ? "checked" : "", '><span class="cb-on">Harp</span><span class="cb-off">No harp</span></label>\n        <label class="ie-lyr cb" title="Lyrics only: the chord reader shows the words without chords"><input type="checkbox" id="sl-ie-lyrics" ').concat(s.lyricsOnly ? "checked" : "", '><span class="cb-on">\u{1F3A4} Lyrics only</span><span class="cb-off">\u{1F3B8} Chords</span></label>\n    </div>\n    <div class="ie-checks">\n      <label class="cb"><input type="checkbox" id="sl-ie-tryout" ').concat(s.tryOut ? "" : "checked", '><span class="cb-on">\u2713 Ready</span><span class="cb-off">Not ready</span></label>\n    </div>\n    <label class="ie-lbl ie-at">Artist<input class="inline-fi" id="sl-ie-artist" value="').concat(esc(s.artist || ""), '" placeholder="Artist" autocomplete="off" ').concat(k, '></label>\n    <label class="ie-lbl ie-at">Tags<input class="inline-fi" id="sl-ie-tags" value="').concat(esc(s.tags || ""), '" placeholder="Tags" autocomplete="off" ').concat(k, '></label>\n    <div>\n      <label class="crd-edit-label">Chord Sheet (CRD) \u2014 if filled in, this song opens in-app instead of Ultimate Guitar <span class="crd-btns"><button type="button" class="crd-expand-btn" onclick="guessLyricsInto(\'sl-ie-crd\')" title="Look the lyrics up on the web (LRCLIB)">\u{1F50D} Lyrics</button><button type="button" class="crd-expand-btn" onclick="findOnUG(\'sl-ie-crd\')" title="Open the Ultimate Guitar search for this song: copy the chords there, then tap \u{1F4CB} Paste">\u{1F3B8} Find on UG</button><button type="button" class="crd-expand-btn" onclick="pasteCrdInto(\'sl-ie-crd\')" title="Paste chords copied from the UG app (or anywhere)">\u{1F4CB} Paste</button><button type="button" class="crd-expand-btn" onclick="openCrdEditor(\'sl-ie-crd\')" title="Open full-page editor">\u2922 Full editor</button></span></label>\n      <textarea class="inline-fi" id="sl-ie-crd" rows="8" data-key="').concat(esc(sheetKeyFor(s)), '" placeholder="Paste or type a chord/lyric sheet\u2026">').concat(esc(sheetTextFor(s)), "</textarea>\n    </div>\n  </div>");
 }
 function handleSlEditKey(e, id) {
   if (e.key === "Enter") saveSlEdit(id);
@@ -6282,6 +6282,14 @@ const I18N_IT = (
     "That\u2019s a UG link \u2014 copy the chords in the UG app, then Paste": "Questo \xE8 un link UG \u2014 copia gli accordi nell'app UG, poi Incolla",
     "Replace the current chord sheet with the pasted one?": "Sostituire lo spartito attuale con quello incollato?",
     "Chords pasted": "Accordi incollati",
+    "\u{1F50D} Lyrics": "\u{1F50D} Testo",
+    "\u{1F3B8} Find on UG": "\u{1F3B8} Cerca su UG",
+    "Look the lyrics up on the web (LRCLIB)": "Cerca il testo sul web (LRCLIB)",
+    "Open the Ultimate Guitar search for this song: copy the chords there, then tap \u{1F4CB} Paste": "Apri la ricerca di questa canzone su Ultimate Guitar: copia l\xEC gli accordi, poi tocca \u{1F4CB} Incolla",
+    "Replace the current chord sheet with the lyrics found on the web?": "Sostituire lo spartito attuale con il testo trovato sul web?",
+    "Can\u2019t reach the lyrics site \u2014 check the connection": "Impossibile raggiungere il sito dei testi \u2014 controlla la connessione",
+    "Lyrics not found": "Testo non trovato",
+    "Lyrics found: {}": "Testo trovato: {}",
     "Gig place/time updated on the audience page": "Luogo/ora aggiornati nella pagina del pubblico",
     "Update failed:": "Aggiornamento non riuscito:",
     "Image too big to keep on this device": "Immagine troppo grande da tenere su questo dispositivo",
@@ -7700,7 +7708,7 @@ async function doPull(cfg) {
   document.addEventListener("mouseup", onEnd);
   document.addEventListener("touchend", onEnd);
 })();
-const APP_BUILD = "2026-12-24 16:16";
+const APP_BUILD = "2026-12-24 16:26";
 document.getElementById("app-build").textContent = "Build " + APP_BUILD;
 const UG_TYPES = ["ukulele-chords", "bass-tabs", "drum-tabs", "power-tab", "chords", "tabs", "tab", "official", "pro"];
 function parseUGUrl(url) {
@@ -7874,6 +7882,75 @@ function pasteCrdInto(id) {
     }
     toast("Chords pasted" + (sum || capo ? " \u2014 " + [sum, capo ? "capo " + r.capo + " from the sheet" : ""].filter(Boolean).join(", ") : ""), sum ? 4e3 : void 0);
   }, fail);
+}
+function lrcNorm(t, keepBrackets) {
+  let v = String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  if (!keepBrackets) v = v.replace(/\([^)]*\)|\[[^\]]*\]/g, " ").replace(/\s[-\u2013\u2014]\s.*$/, "");
+  v = v.replace(/['\u2018\u2019`\u00b4]/g, "").replace(/&/g, " and ").replace(/[\s!-\/:-@\[-`{-~\u00a1-\u00bf\u2010-\u2027]+/g, " ").trim();
+  return v || (keepBrackets ? "" : lrcNorm(t, true));
+}
+function lrcPick(results, title, artist) {
+  const t = lrcNorm(title), a = lrcNorm(artist);
+  if (!t) return null;
+  const has = (x, y) => (" " + x + " ").includes(" " + y + " ");
+  const ok = (Array.isArray(results) ? results : []).filter((r) => {
+    if (!r || r.instrumental || !String(r.plainLyrics || "").trim() || lrcNorm(r.trackName) !== t) return false;
+    const ra = lrcNorm(r.artistName);
+    return !a || !!ra && (has(ra, a) || has(a, ra));
+  });
+  const key = (r) => lrcNorm(r.plainLyrics, true), n = /* @__PURE__ */ new Map();
+  ok.forEach((r) => n.set(key(r), (n.get(key(r)) || 0) + 1));
+  return ok.reduce((best, r) => !best || n.get(key(r)) > n.get(key(best)) ? r : best, null);
+}
+async function lyricsLookup(title, artist) {
+  const r = await fetch("https://lrclib.net/api/search?track_name=" + encodeURIComponent(title) + (artist ? "&artist_name=" + encodeURIComponent(artist) : ""));
+  if (!r.ok) throw new Error("HTTP " + r.status);
+  return lrcPick(await r.json(), title, artist);
+}
+function crdFormSong(id) {
+  const val = (f) => {
+    var _a2;
+    return (((_a2 = document.getElementById(id.replace(/crd$/, f))) == null ? void 0 : _a2.value) || "").trim();
+  };
+  const title = val("title");
+  if (!title) {
+    toast("Type the song title");
+    return null;
+  }
+  return { title, artist: songArtist({ artist: val("artist") }) };
+}
+let lyricsBusy = false;
+async function guessLyricsInto(id) {
+  var _a2;
+  const el = document.getElementById(id), q = el && !lyricsBusy && crdFormSong(id);
+  if (!q) return;
+  const ask = () => confirm("Replace the current chord sheet with the lyrics found on the web?");
+  const before = el.value;
+  if (before.trim() && !ask()) return;
+  lyricsBusy = true;
+  toast("Looking it up\u2026");
+  let hit;
+  try {
+    hit = await lyricsLookup(q.title, q.artist);
+  } catch {
+    toast("Can\u2019t reach the lyrics site \u2014 check the connection");
+    return;
+  } finally {
+    lyricsBusy = false;
+  }
+  if (!el.isConnected || ((_a2 = document.getElementById(id.replace(/crd$/, "title"))) == null ? void 0 : _a2.value.trim()) !== q.title) return;
+  if (!hit) {
+    toast("Lyrics not found");
+    return;
+  }
+  if (el.value !== before && el.value.trim() && !ask()) return;
+  el.value = crdAutoFix(tidyPastedChords(hit.plainLyrics)).text;
+  el.dispatchEvent(new Event("input", { bubbles: true }));
+  toast("Lyrics found: " + hit.trackName + (hit.artistName ? " \xB7 " + hit.artistName : ""), 4e3);
+}
+function findOnUG(id) {
+  const q = crdFormSong(id);
+  if (q) window.open("https://www.ultimate-guitar.com/search.php?search_type=title&value=" + encodeURIComponent((q.artist + " " + q.title).trim()), "_blank", "noopener");
 }
 document.getElementById("ug-import-url").addEventListener("keydown", (e) => {
   if (e.key === "Enter" && !document.getElementById("ug-import-btn").disabled) quickAddUGImport();
