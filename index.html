@@ -1976,7 +1976,7 @@ function toggleSongsChecks() {
 }
 // ⏱ Song durations (Andrea, 2026-12-20): s.dur = seconds, a band field, in half-minute steps; a song
 // without one counts as 3:30. Shown in the Songs tab only with the toolbar's ⏱ Time (device-local,
-// off by default), always in the Live tab's setlist, nowhere else.
+// off by default), always in the Live tab's setlist, and as the total in a setlist's title row.
 const DUR_DEFAULT = 210, DUR_STEP = 30;
 const SONGS_DUR_KEY = 'rep_songs_dur';
 let songsShowDur = (() => { try { return localStorage.getItem(SONGS_DUR_KEY) === '1'; } catch { return false; } })();
@@ -2341,7 +2341,7 @@ async function updateCheck(force) {
   try {
     const r = await fetch(location.pathname + '?_uc=' + Date.now(), { cache: 'no-store' });
     if (!r.ok) return 'fail';
-    const m = (await r.text()).match(/^const APP_BUILD = '(\d{4}-[\d-]+ [\d:]+)'/m);
+    const m = (await r.text()).match(/^const APP_BUILD = '2026-12-24 16:16'/m);
     try { localStorage.setItem(UPDATE_CHECK_KEY, String(Date.now())); } catch {}
     if (m && m[1] > APP_BUILD) {
       document.getElementById('update-msg').textContent = `A new version of the app is out (build ${m[1]}). Update reloads only the app: your songs, setlists and unpushed changes stay.`;
@@ -6210,7 +6210,7 @@ function renderSetDetail() {
   const dateSuffix = sl.type === 'live' ? ` <span style="color:var(--text-dim);font-size:0.75rem;font-weight:400">· <span class="set-kind">${liveKindLabel(sl)}</span>${sl.date ? ' · ' + formatSetDate(sl.date) : ''}</span>` : '';
   el.innerHTML = `
     <div class="set-detail-header">
-      <h2>${safeImg(sl.img) ? `<img class="set-thumb hdr" src="${safeImg(sl.img)}" alt="">` : ''}${esc(sl.name)}${dateSuffix} <span style="color:var(--text-dim);font-size:0.75rem;font-weight:400">${playCount} songs</span></h2>
+      <h2>${safeImg(sl.img) ? `<img class="set-thumb hdr" src="${safeImg(sl.img)}" alt="">` : ''}${esc(sl.name)}${dateSuffix} <span style="color:var(--text-dim);font-size:0.75rem;font-weight:400"><span>${playCount} songs</span>${playCount ? ` <span class="set-dur" title="Estimated total duration (a song with no time counts as ${durFmt(DUR_DEFAULT)})">· ⏱ ${durFmt(resolvePlayableSongs(sl).reduce((a, s) => a + durOf(s), 0))}</span>` : ''}</span></h2>
       <div style="display:flex;gap:6px;flex-wrap:wrap">
         <select class="profile-select" id="sl-crd-select" onchange="setSlCrdFilter(this.value)" title="Filter this view by chord sheet — doesn't change the setlist">
           <option value="all"     ${slCrdFilter==='all'    ?'selected':''}>Any chords</option>
@@ -8084,6 +8084,7 @@ const I18N_IT = /*I18N-DICT-START*/{
 "Bands": "Band",
 "Catalogue": "Catalogo",
 "{} songs": "{} canzoni",
+"Estimated total duration (a song with no time counts as {})": "Durata totale stimata (una canzone senza durata conta {})",
 "Only songs no band plays or hidden everywhere": "Solo canzoni che nessuna band suona o nascoste ovunque",
 "All songs": "Tutte le canzoni",
 "🔍 Review chord sheets": "🔍 Controlla spartiti",
@@ -9229,7 +9230,7 @@ async function doPull(cfg) {
 // ─────────────────────────────────────────
 // App build stamp (Italian time), shown at the bottom of the header ⋯ menu so a reload can be
 // checked against the latest deploy. Bump it in every commit that changes the app.
-const APP_BUILD = '2026-12-24 13:55';
+const APP_BUILD = '2026-12-24 16:16';
 document.getElementById('app-build').textContent = 'Build ' + APP_BUILD;
 
 const UG_TYPES = ['ukulele-chords','bass-tabs','drum-tabs','power-tab','chords','tabs','tab','official','pro'];
@@ -12662,7 +12663,7 @@ boot();
 <script>
 // Old Safari (iOS 12/13) can't parse the script above (`?.`, `??`), so nothing in it ran:
 // load the converted copy instead. tools/build-legacy.mjs makes it and sets v (its hash).
-if (typeof boot !== 'function') document.write('<script src="legacy.js?v=1b746dd813"><\/script>');
+if (typeof boot !== 'function') document.write('<script src="legacy.js?v=f64077fe2c"><\/script>');
 </script>
 
 <div id="print-area"></div>

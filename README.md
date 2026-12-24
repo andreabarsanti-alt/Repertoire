@@ -48,7 +48,7 @@ A single-page web app for managing a musical repertoire — built to run on an i
 - Create and manage multiple setlists
 - **🖼 Setlist image** — any setlist can have a small picture (✎ → Image: a poster, a venue photo…), shown as a thumbnail in the list and the setlist header
 - **Setlist groups** — the left pane lists setlists in four collapsible groups: **Generic** (working lists, alphabetical), **Live** (gigs), **Showcase** and **Rehearsal**, the dated ones most recent first (shown e.g. "Rehearsal · 7 Aug 2026"). A soundcheck is nested under the gig on the same date (tap `▾ 1 SC` on the gig to hide/show it); with no gig that day it's listed in Live on its own. Which groups are open is remembered on the device. Mark a setlist Live and pick its type and date from the same modal you name it in; older live setlists count as gigs
-- Two-column layout: setlist selector on the left, song list on the right
+- Two-column layout: setlist selector on the left, song list on the right. The title row shows the number of songs and the estimated total duration (a song with no time counts as 3:30)
 - **⎙ Print** a setlist (or the whole song list) — sections expanded, optional capo/harp column. In the home-screen app (where iOS ignores printing) it makes a PDF and opens the share sheet, which has **Print** and Save to Files; in a browser tab it opens the printer menu directly
 - Add songs, remove songs, reorder by drag-and-drop or ↑↓ buttons
 - **# Go to position** — the # button next to ↑↓ asks for a position number (the box starts empty, the current position is shown above it) and moves the song straight there

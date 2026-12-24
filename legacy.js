@@ -495,7 +495,7 @@ async function updateCheck(force) {
   try {
     const r = await fetch(location.pathname + "?_uc=" + Date.now(), { cache: "no-store" });
     if (!r.ok) return "fail";
-    const m = (await r.text()).match(/^const APP_BUILD = '(\d{4}-[\d-]+ [\d:]+)'/m);
+    const m = (await r.text()).match(/^const APP_BUILD = '2026-12-24 16:16'/m);
     try {
       localStorage.setItem(UPDATE_CHECK_KEY, String(Date.now()));
     } catch {
@@ -4687,7 +4687,7 @@ function renderSetDetail() {
   }).join("");
   const filteredEmpty = items.length > 0 && slCrdFilter !== "all" && shownCount === 0;
   const dateSuffix = sl.type === "live" ? ' <span style="color:var(--text-dim);font-size:0.75rem;font-weight:400">\xB7 <span class="set-kind">'.concat(liveKindLabel(sl), "</span>").concat(sl.date ? " \xB7 " + formatSetDate(sl.date) : "", "</span>") : "";
-  el.innerHTML = '\n    <div class="set-detail-header">\n      <h2>'.concat(safeImg(sl.img) ? '<img class="set-thumb hdr" src="'.concat(safeImg(sl.img), '" alt="">') : "").concat(esc(sl.name)).concat(dateSuffix, ' <span style="color:var(--text-dim);font-size:0.75rem;font-weight:400">').concat(playCount, ' songs</span></h2>\n      <div style="display:flex;gap:6px;flex-wrap:wrap">\n        <select class="profile-select" id="sl-crd-select" onchange="setSlCrdFilter(this.value)" title="Filter this view by chord sheet \u2014 doesn\'t change the setlist">\n          <option value="all"     ').concat(slCrdFilter === "all" ? "selected" : "", '>Any chords</option>\n          <option value="with"    ').concat(slCrdFilter === "with" ? "selected" : "", '>\u{1F3B8} Has chords</option>\n          <option value="without" ').concat(slCrdFilter === "without" ? "selected" : "", '>No chords</option>\n        </select>\n        <button class="btn btn-secondary btn-sm" onclick="openPrintModal(\'setlist\')" title="Print setlist">\u2399 Print</button>\n        ').concat(hasSections ? '\n        <button class="btn btn-secondary btn-sm" onclick="expandAllSections(true)">\u2922 Expand all</button>\n        <button class="btn btn-secondary btn-sm" onclick="expandAllSections(false)">\u2921 Collapse all</button>' : "", '\n        <button class="btn btn-secondary btn-sm" onclick="openAddSectionModal()">+ Add Section</button>\n        <button class="btn btn-primary   btn-sm" onclick="openAddSongsModal()">+ Add Songs</button>\n      </div>\n    </div>\n    <div id="sl-list">').concat(rowsHtml, "</div>\n    ").concat(filteredEmpty ? '<div class="empty" style="padding:20px">No songs match this filter</div>' : "");
+  el.innerHTML = '\n    <div class="set-detail-header">\n      <h2>'.concat(safeImg(sl.img) ? '<img class="set-thumb hdr" src="'.concat(safeImg(sl.img), '" alt="">') : "").concat(esc(sl.name)).concat(dateSuffix, ' <span style="color:var(--text-dim);font-size:0.75rem;font-weight:400"><span>').concat(playCount, " songs</span>").concat(playCount ? ' <span class="set-dur" title="Estimated total duration (a song with no time counts as '.concat(durFmt(DUR_DEFAULT), ')">\xB7 \u23F1 ').concat(durFmt(resolvePlayableSongs(sl).reduce((a, s) => a + durOf(s), 0)), "</span>") : "", '</span></h2>\n      <div style="display:flex;gap:6px;flex-wrap:wrap">\n        <select class="profile-select" id="sl-crd-select" onchange="setSlCrdFilter(this.value)" title="Filter this view by chord sheet \u2014 doesn\'t change the setlist">\n          <option value="all"     ').concat(slCrdFilter === "all" ? "selected" : "", '>Any chords</option>\n          <option value="with"    ').concat(slCrdFilter === "with" ? "selected" : "", '>\u{1F3B8} Has chords</option>\n          <option value="without" ').concat(slCrdFilter === "without" ? "selected" : "", '>No chords</option>\n        </select>\n        <button class="btn btn-secondary btn-sm" onclick="openPrintModal(\'setlist\')" title="Print setlist">\u2399 Print</button>\n        ').concat(hasSections ? '\n        <button class="btn btn-secondary btn-sm" onclick="expandAllSections(true)">\u2922 Expand all</button>\n        <button class="btn btn-secondary btn-sm" onclick="expandAllSections(false)">\u2921 Collapse all</button>' : "", '\n        <button class="btn btn-secondary btn-sm" onclick="openAddSectionModal()">+ Add Section</button>\n        <button class="btn btn-primary   btn-sm" onclick="openAddSongsModal()">+ Add Songs</button>\n      </div>\n    </div>\n    <div id="sl-list">').concat(rowsHtml, "</div>\n    ").concat(filteredEmpty ? '<div class="empty" style="padding:20px">No songs match this filter</div>' : "");
   initDrag();
 }
 function sectionSongCount(items, idx) {
@@ -6434,6 +6434,7 @@ const I18N_IT = (
     "Bands": "Band",
     "Catalogue": "Catalogo",
     "{} songs": "{} canzoni",
+    "Estimated total duration (a song with no time counts as {})": "Durata totale stimata (una canzone senza durata conta {})",
     "Only songs no band plays or hidden everywhere": "Solo canzoni che nessuna band suona o nascoste ovunque",
     "All songs": "Tutte le canzoni",
     "\u{1F50D} Review chord sheets": "\u{1F50D} Controlla spartiti",
@@ -7699,7 +7700,7 @@ async function doPull(cfg) {
   document.addEventListener("mouseup", onEnd);
   document.addEventListener("touchend", onEnd);
 })();
-const APP_BUILD = "2026-12-24 13:55";
+const APP_BUILD = "2026-12-24 16:16";
 document.getElementById("app-build").textContent = "Build " + APP_BUILD;
 const UG_TYPES = ["ukulele-chords", "bass-tabs", "drum-tabs", "power-tab", "chords", "tabs", "tab", "official", "pro"];
 function parseUGUrl(url) {
