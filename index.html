@@ -2335,6 +2335,7 @@ function hardReloadPage() {
 // (rep_update_check, not per profile), at boot, on return to the app and hourly while open.
 const UPDATE_CHECK_KEY = 'rep_update_check';
 const UPDATE_CHECK_MS = 24 * 3600 * 1000;
+const APP_BUILD_RE = /^const APP_BUILD = '(\d{4}-[\d-]+ [\d:]+)'/m;   // any build: a bump must change only APP_BUILD itself
 async function updateCheck(force) {
   if (!/^https?:$/.test(location.protocol)) return 'off';
   let last = 0; try { last = +localStorage.getItem(UPDATE_CHECK_KEY) || 0; } catch {}
@@ -2342,7 +2343,7 @@ async function updateCheck(force) {
   try {
     const r = await fetch(location.pathname + '?_uc=' + Date.now(), { cache: 'no-store' });
     if (!r.ok) return 'fail';
-    const m = (await r.text()).match(/^const APP_BUILD = '2026-12-24 16:16'/m);
+    const m = (await r.text()).match(APP_BUILD_RE);
     try { localStorage.setItem(UPDATE_CHECK_KEY, String(Date.now())); } catch {}
     if (m && m[1] > APP_BUILD) {
       document.getElementById('update-msg').textContent = `A new version of the app is out (build ${m[1]}). Update reloads only the app: your songs, setlists and unpushed changes stay.`;
@@ -9239,7 +9240,7 @@ async function doPull(cfg) {
 // ─────────────────────────────────────────
 // App build stamp (Italian time), shown at the bottom of the header ⋯ menu so a reload can be
 // checked against the latest deploy. Bump it in every commit that changes the app.
-const APP_BUILD = '2026-12-24 16:26';
+const APP_BUILD = '2026-12-24 16:31';
 document.getElementById('app-build').textContent = 'Build ' + APP_BUILD;
 
 const UG_TYPES = ['ukulele-chords','bass-tabs','drum-tabs','power-tab','chords','tabs','tab','official','pro'];
@@ -12733,7 +12734,7 @@ boot();
 <script>
 // Old Safari (iOS 12/13) can't parse the script above (`?.`, `??`), so nothing in it ran:
 // load the converted copy instead. tools/build-legacy.mjs makes it and sets v (its hash).
-if (typeof boot !== 'function') document.write('<script src="legacy.js?v=53970b5af5"><\/script>');
+if (typeof boot !== 'function') document.write('<script src="legacy.js?v=05d0d22150"><\/script>');
 </script>
 
 <div id="print-area"></div>

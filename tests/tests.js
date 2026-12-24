@@ -375,6 +375,10 @@ const TESTS = {
     eq(es.filter(e => e.kind === 'likes').map(e => Object.keys(e.del)[0]).sort(), ['likes/a/' + ph, 'likes/b/snp202612012130_000'], 'one per heart');
     eq(es.length, 4, 'nothing else');
   },
+  'update check reads any build stamp'(app, eq) {
+    const read = b => (app.APP_BUILD_RE.exec("x\nconst APP_BUILD = '" + b + "';\n") || [])[1];
+    eq([read('2030-01-02 03:04'), read(app.APP_BUILD)], ['2030-01-02 03:04', app.APP_BUILD], 'the build in the fetched page');
+  },
   'lyrics guess: same title and artist, the most frequent text'(app, eq) {
     const r = (trackName, artistName, plainLyrics, instrumental) => ({ trackName, artistName, plainLyrics, instrumental: !!instrumental });
     const pick = (rs, t, a) => app.lrcPick(rs, t, a)?.plainLyrics ?? null;

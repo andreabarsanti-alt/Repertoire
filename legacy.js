@@ -484,6 +484,7 @@ function hardReloadPage() {
 }
 const UPDATE_CHECK_KEY = "rep_update_check";
 const UPDATE_CHECK_MS = 24 * 3600 * 1e3;
+const APP_BUILD_RE = /^const APP_BUILD = '(\d{4}-[\d-]+ [\d:]+)'/m;
 async function updateCheck(force) {
   if (!/^https?:$/.test(location.protocol)) return "off";
   let last = 0;
@@ -495,7 +496,7 @@ async function updateCheck(force) {
   try {
     const r = await fetch(location.pathname + "?_uc=" + Date.now(), { cache: "no-store" });
     if (!r.ok) return "fail";
-    const m = (await r.text()).match(/^const APP_BUILD = '2026-12-24 16:16'/m);
+    const m = (await r.text()).match(APP_BUILD_RE);
     try {
       localStorage.setItem(UPDATE_CHECK_KEY, String(Date.now()));
     } catch {
@@ -7708,7 +7709,7 @@ async function doPull(cfg) {
   document.addEventListener("mouseup", onEnd);
   document.addEventListener("touchend", onEnd);
 })();
-const APP_BUILD = "2026-12-24 16:26";
+const APP_BUILD = "2026-12-24 16:31";
 document.getElementById("app-build").textContent = "Build " + APP_BUILD;
 const UG_TYPES = ["ukulele-chords", "bass-tabs", "drum-tabs", "power-tab", "chords", "tabs", "tab", "official", "pro"];
 function parseUGUrl(url) {
