@@ -93,7 +93,13 @@ function migrateCrdPlayed(data = db) {
 function migrateAll() {
   const a = migrateSetlists();
   const b = migrateCrdPlayed();
-  return a || b;
+  let c = false;
+  (db.songs || []).forEach((s) => {
+    const was = s.artist + "|" + s.tags;
+    songSplit(s);
+    if (was !== s.artist + "|" + s.tags) c = true;
+  });
+  return a || b || c;
 }
 let db = { songs: [], setlists: [], tagMeta: {}, tuneUp: false, chordsAsPlayed: true };
 const KB_MODE_KEY = "rep_keyboard_mode_" + PROFILE + DATA_NS;
@@ -236,9 +242,9 @@ async function durGuessOne(inputId) {
   var _a2, _b2;
   const el = document.getElementById(inputId), s = db.songs.find((x) => x.id === inlineEditId);
   if (!el || !s) return;
-  const title = ((_a2 = document.getElementById("ie-title")) == null ? void 0 : _a2.value.trim()) || s.title, tags = ((_b2 = document.getElementById("ie-tags")) == null ? void 0 : _b2.value) || s.tags;
+  const title = ((_a2 = document.getElementById("ie-title")) == null ? void 0 : _a2.value.trim()) || s.title, artist = ((_b2 = document.getElementById("ie-artist")) == null ? void 0 : _b2.value) || s.artist;
   toast("Looking it up\u2026");
-  const d = await durLookup({ title, tags });
+  const d = await durLookup({ title, artist });
   if (d) {
     el.value = durFmt(d);
     toast("Found: " + durFmt(d));
@@ -278,14 +284,6 @@ async function boot() {
       db.songs.forEach((s) => {
         if ("ugLink" in s) {
           delete s.ugLink;
-          dirty = true;
-        }
-        if (s.artist) {
-          const existing = (s.tags || "").split(",").map((t) => t.trim()).filter(Boolean);
-          if (!existing.includes(s.artist)) {
-            s.tags = [s.artist, ...existing].join(", ");
-          }
-          delete s.artist;
           dirty = true;
         }
       });
@@ -642,14 +640,14 @@ function sortBy(col) {
 }
 function renderSongsHeader() {
   const cls = (c) => sortCol === c ? sortDir === "asc" ? "sort-asc" : "sort-desc" : "sort-ind";
-  document.getElementById("songs-thead").innerHTML = '<tr>\n    <th class="'.concat(cls("title"), '"  data-col="title"  onclick="sortBy(\'title\')">Title</th>\n    <th class="').concat(cls("artist"), '" data-col="artist" onclick="sortBy(\'artist\')" title="Sort by artist (a song\'s first tag)">Artist \xB7 Tags</th>\n    ').concat(songsShowDur ? '<th class="'.concat(cls("dur"), '" data-col="dur" onclick="sortBy(\'dur\')" title="Duration (3:30 when not set)">\u23F1</th>') : "", '\n    <th title="\u{1F464} My songs">\u{1F464}</th>\n    <th></th>\n  </tr>');
+  document.getElementById("songs-thead").innerHTML = '<tr>\n    <th class="'.concat(cls("title"), '"  data-col="title"  onclick="sortBy(\'title\')">Title</th>\n    <th class="').concat(cls("artist"), '" data-col="artist" onclick="sortBy(\'artist\')" title="Sort by artist">Artist \xB7 Tags</th>\n    ').concat(songsShowDur ? '<th class="'.concat(cls("dur"), '" data-col="dur" onclick="sortBy(\'dur\')" title="Duration (3:30 when not set)">\u23F1</th>') : "", '\n    <th title="\u{1F464} My songs">\u{1F464}</th>\n    <th></th>\n  </tr>');
 }
 function setSongsCrdFilter(f) {
   songsCrdFilter = f;
   renderSongs();
 }
 function songArtist(s) {
-  return ((s.tags || "").split(",")[0] || "").trim();
+  return tagList(s.artist)[0] || "";
 }
 function songTallyRoundAt(kind, saved) {
   const rs = Object.keys(liveTally()[kind] || {}).map(Number).filter((r) => r <= saved);
@@ -672,7 +670,7 @@ function renderSongs() {
   const q = (document.getElementById("songs-search").value || "").toLowerCase();
   renderHiddenBtn();
   let rows = db.songs.filter(
-    (s) => !s.hidden && !s.tmp && (!q || (s.title || "").toLowerCase().includes(q) || (s.tags || "").toLowerCase().includes(q) || (s.key || "").toLowerCase().includes(q)) && (songsCrdFilter === "all" || songsCrdFilter === "with" === !!s.crd) && (songsScopeFilter === "all" || (songsScopeFilter === "tryout" ? !!s.tryOut : !s.tryOut)) && (songsOwnerFilter === "all" || songsOwnerFilter === "mine" === !!s.mine)
+    (s) => !s.hidden && !s.tmp && (!q || (s.title || "").toLowerCase().includes(q) || songTagsText(s).toLowerCase().includes(q) || (s.key || "").toLowerCase().includes(q)) && (songsCrdFilter === "all" || songsCrdFilter === "with" === !!s.crd) && (songsScopeFilter === "all" || (songsScopeFilter === "tryout" ? !!s.tryOut : !s.tryOut)) && (songsOwnerFilter === "all" || songsOwnerFilter === "mine" === !!s.mine)
   );
   {
     const os = document.getElementById("songs-owner-select");
@@ -714,7 +712,7 @@ function renderSongs() {
   ).join("");
 }
 function songDisplayRow(s) {
-  const tagChips = (s.tags || "").split(",").map((t) => t.trim()).filter(Boolean).map((t) => '<span class="tag-chip">'.concat(esc(t), "</span>")).join("");
+  const tagChips = songTagList(s).map((t) => '<span class="tag-chip">'.concat(esc(t), "</span>")).join("");
   const badges = kchBadges(s, { noMine: true });
   const mineCol = mineChips(s);
   const titleEl = songTitleLink(s, { cls: "tbl-title", wrap: "strong" });
@@ -724,7 +722,7 @@ function songDisplayRow(s) {
 }
 function songEditRow(s) {
   const k = 'onkeydown="handleInlineKey(event,'.concat(jsq(s.id), ')"');
-  return '<tr class="editing-row">\n    <td>\n      <input class="inline-fi" id="ie-title" value="'.concat(esc(s.title), '" placeholder="Title" ').concat(k, '>\n      <div class="inline-kch-row">\n        <label class="ie-lbl">Original<input class="inline-fi inline-sm" id="ie-orig" value="').concat(esc(s.origKey || ""), '" onchange="formOrigChanged(\'ie-\')" placeholder="A" title="The key the song was originally recorded in. The chord sheet is saved in this key" ').concat(k, '></label>\n        <label class="ie-lbl">Band key<input class="inline-fi inline-sm" id="ie-key" value="').concat(esc(s.key || ""), '" placeholder="G" title="The band key: the key this band plays the song in (the sounding key). The capo and the half-step tuning give the shapes you play" oninput="formPlayHint(\'ie-\')" ').concat(k, '></label>\n        <label class="ie-lbl">').concat(capoWord(), '<input class="inline-fi inline-sm" id="ie-capo" value="').concat(esc(s.capo || ""), '" placeholder="0" oninput="formPlayHint(\'ie-\')" ').concat(k, '></label>\n        <span class="form-play-hint" id="ie-play">').concat(esc(playHintText(s.key, s.capo)), '</span>\n        <label class="ie-lyr ie-harp cb" title="Harp: its key is the band key, or the relative major for a minor key"><input type="checkbox" id="ie-harp" ').concat(s.harp ? "checked" : "", '><span class="cb-on">Harp</span><span class="cb-off">No harp</span></label>\n        <label class="ie-lyr cb" title="Lyrics only: the chord reader shows the words without chords"><input type="checkbox" id="ie-lyrics" ').concat(s.lyricsOnly ? "checked" : "", '><span class="cb-on">\u{1F3A4} Lyrics only</span><span class="cb-off">\u{1F3B8} Chords</span></label>\n      </div>\n      <div class="ie-checks">\n        <label class="cb"><input type="checkbox" id="ie-tryout" ').concat(s.tryOut ? "" : "checked", '><span class="cb-on">\u2713 Ready</span><span class="cb-off">Not ready</span></label>\n      </div>\n    </td>\n    <td><input class="inline-fi" id="ie-tags" value="').concat(esc(s.tags || ""), '" placeholder="Tags" ').concat(k, "></td>\n    ").concat(songsShowDur ? '<td class="dur-col"><input class="inline-fi inline-sm" id="ie-dur" value="'.concat(s.dur > 0 ? durFmt(s.dur) : "", '" placeholder="').concat(durFmt(DUR_DEFAULT), '" title="Duration, m:ss (rounded to a half minute; empty = ').concat(durFmt(DUR_DEFAULT), ')" ').concat(k, '><button type="button" class="btn btn-secondary btn-sm btn-icon" onclick="durGuessOne(\'ie-dur\')" title="Guess it from the web">\u{1F50D}</button></td>') : "", '\n    <td></td>\n    <td><div class="row-actions">\n      <button class="btn btn-primary   btn-sm btn-icon" onclick="saveInlineEdit(').concat(jsq(s.id), ')" title="Save">\u2713</button>\n      <button class="btn btn-secondary btn-sm btn-icon" onclick="cancelInlineEdit()"        title="Cancel">\u2715</button>\n    </div></td>\n  </tr>\n  <tr class="editing-row editing-row-crd">\n    <td colspan="').concat(songsShowDur ? 5 : 4, '">\n      <label class="crd-edit-label">Chord Sheet (CRD) \u2014 if filled in, this song opens in-app instead of Ultimate Guitar <span style="display:inline-flex;gap:6px"><button type="button" class="crd-expand-btn" onclick="pasteCrdInto(\'ie-crd\')" title="Paste chords copied from the UG app (or anywhere)">\u{1F4CB} Paste</button><button type="button" class="crd-expand-btn" onclick="openCrdEditor(\'ie-crd\')" title="Open full-page editor">\u2922 Full editor</button></span></label>\n      <textarea class="inline-fi fi" id="ie-crd" rows="8" data-key="').concat(esc(sheetKeyFor(s)), '" placeholder="Paste or type a chord/lyric sheet\u2026">').concat(esc(sheetTextFor(s)), "</textarea>\n    </td>\n  </tr>");
+  return '<tr class="editing-row">\n    <td>\n      <input class="inline-fi" id="ie-title" value="'.concat(esc(s.title), '" placeholder="Title" ').concat(k, '>\n      <div class="inline-kch-row">\n        <label class="ie-lbl">Original<input class="inline-fi inline-sm" id="ie-orig" value="').concat(esc(s.origKey || ""), '" onchange="formOrigChanged(\'ie-\')" placeholder="A" title="The key the song was originally recorded in. The chord sheet is saved in this key" ').concat(k, '></label>\n        <label class="ie-lbl">Band key<input class="inline-fi inline-sm" id="ie-key" value="').concat(esc(s.key || ""), '" placeholder="G" title="The band key: the key this band plays the song in (the sounding key). The capo and the half-step tuning give the shapes you play" oninput="formPlayHint(\'ie-\')" ').concat(k, '></label>\n        <label class="ie-lbl">').concat(capoWord(), '<input class="inline-fi inline-sm" id="ie-capo" value="').concat(esc(s.capo || ""), '" placeholder="0" oninput="formPlayHint(\'ie-\')" ').concat(k, '></label>\n        <span class="form-play-hint" id="ie-play">').concat(esc(playHintText(s.key, s.capo)), '</span>\n        <label class="ie-lyr ie-harp cb" title="Harp: its key is the band key, or the relative major for a minor key"><input type="checkbox" id="ie-harp" ').concat(s.harp ? "checked" : "", '><span class="cb-on">Harp</span><span class="cb-off">No harp</span></label>\n        <label class="ie-lyr cb" title="Lyrics only: the chord reader shows the words without chords"><input type="checkbox" id="ie-lyrics" ').concat(s.lyricsOnly ? "checked" : "", '><span class="cb-on">\u{1F3A4} Lyrics only</span><span class="cb-off">\u{1F3B8} Chords</span></label>\n      </div>\n      <div class="ie-checks">\n        <label class="cb"><input type="checkbox" id="ie-tryout" ').concat(s.tryOut ? "" : "checked", '><span class="cb-on">\u2713 Ready</span><span class="cb-off">Not ready</span></label>\n      </div>\n    </td>\n    <td><label class="ie-lbl ie-at">Artist<input class="inline-fi" id="ie-artist" value="').concat(esc(s.artist || ""), '" placeholder="Artist" autocomplete="off" ').concat(k, '></label>\n      <label class="ie-lbl ie-at">Tags<input class="inline-fi" id="ie-tags" value="').concat(esc(s.tags || ""), '" placeholder="Tags" autocomplete="off" ').concat(k, "></label></td>\n    ").concat(songsShowDur ? '<td class="dur-col"><input class="inline-fi inline-sm" id="ie-dur" value="'.concat(s.dur > 0 ? durFmt(s.dur) : "", '" placeholder="').concat(durFmt(DUR_DEFAULT), '" title="Duration, m:ss (rounded to a half minute; empty = ').concat(durFmt(DUR_DEFAULT), ')" ').concat(k, '><button type="button" class="btn btn-secondary btn-sm btn-icon" onclick="durGuessOne(\'ie-dur\')" title="Guess it from the web">\u{1F50D}</button></td>') : "", '\n    <td></td>\n    <td><div class="row-actions">\n      <button class="btn btn-primary   btn-sm btn-icon" onclick="saveInlineEdit(').concat(jsq(s.id), ')" title="Save">\u2713</button>\n      <button class="btn btn-secondary btn-sm btn-icon" onclick="cancelInlineEdit()"        title="Cancel">\u2715</button>\n    </div></td>\n  </tr>\n  <tr class="editing-row editing-row-crd">\n    <td colspan="').concat(songsShowDur ? 5 : 4, '">\n      <label class="crd-edit-label">Chord Sheet (CRD) \u2014 if filled in, this song opens in-app instead of Ultimate Guitar <span style="display:inline-flex;gap:6px"><button type="button" class="crd-expand-btn" onclick="pasteCrdInto(\'ie-crd\')" title="Paste chords copied from the UG app (or anywhere)">\u{1F4CB} Paste</button><button type="button" class="crd-expand-btn" onclick="openCrdEditor(\'ie-crd\')" title="Open full-page editor">\u2922 Full editor</button></span></label>\n      <textarea class="inline-fi fi" id="ie-crd" rows="8" data-key="').concat(esc(sheetKeyFor(s)), '" placeholder="Paste or type a chord/lyric sheet\u2026">').concat(esc(sheetTextFor(s)), "</textarea>\n    </td>\n  </tr>");
 }
 function handleRowClick(e, id) {
   if (e.target.closest("button, a")) return;
@@ -743,7 +741,7 @@ function startInlineEdit(id) {
   }, 0);
 }
 function saveInlineEdit(id) {
-  var _a2, _b2, _c2, _d, _e, _f, _g, _h, _i;
+  var _a2, _b2, _c2, _d, _e, _f, _g, _h, _i, _j;
   const s = db.songs.find((x) => x.id === id);
   if (!s) return;
   const title = (_a2 = document.getElementById("ie-title")) == null ? void 0 : _a2.value.trim();
@@ -761,18 +759,20 @@ function saveInlineEdit(id) {
     if (dur) s.dur = dur;
     else delete s.dur;
   }
-  s.tags = ((_b2 = document.getElementById("ie-tags")) == null ? void 0 : _b2.value.trim()) || "";
-  s.harp = harpValue(!!((_c2 = document.getElementById("ie-harp")) == null ? void 0 : _c2.checked), s.key, s.harp);
-  s.origKey = ((_d = document.getElementById("ie-orig")) == null ? void 0 : _d.value.trim()) || "";
+  s.artist = tagList((_b2 = document.getElementById("ie-artist")) == null ? void 0 : _b2.value).join(", ");
+  s.tags = tagList((_c2 = document.getElementById("ie-tags")) == null ? void 0 : _c2.value).join(", ");
+  songSplit(s);
+  s.harp = harpValue(!!((_d = document.getElementById("ie-harp")) == null ? void 0 : _d.checked), s.key, s.harp);
+  s.origKey = ((_e = document.getElementById("ie-orig")) == null ? void 0 : _e.value.trim()) || "";
   saveBandKeyCapo(
     s,
-    (_e = document.getElementById("ie-key")) == null ? void 0 : _e.value,
-    (_f = document.getElementById("ie-capo")) == null ? void 0 : _f.value,
-    ((_g = document.getElementById("ie-crd")) == null ? void 0 : _g.value) || "",
+    (_f = document.getElementById("ie-key")) == null ? void 0 : _f.value,
+    (_g = document.getElementById("ie-capo")) == null ? void 0 : _g.value,
+    ((_h = document.getElementById("ie-crd")) == null ? void 0 : _h.value) || "",
     formSheetKey("ie-")
   );
-  s.tryOut = !((_h = document.getElementById("ie-tryout")) == null ? void 0 : _h.checked);
-  s.lyricsOnly = !!((_i = document.getElementById("ie-lyrics")) == null ? void 0 : _i.checked);
+  s.tryOut = !((_i = document.getElementById("ie-tryout")) == null ? void 0 : _i.checked);
+  s.lyricsOnly = !!((_j = document.getElementById("ie-lyrics")) == null ? void 0 : _j.checked);
   inlineEditId = null;
   save();
   renderAll();
@@ -785,6 +785,7 @@ function cancelInlineEdit() {
 function resetSongForm() {
   document.getElementById("song-modal-title").textContent = "Add Song";
   document.getElementById("f-title").value = "";
+  document.getElementById("f-artist").value = "";
   document.getElementById("f-tags").value = "";
   document.getElementById("f-key").value = "";
   document.getElementById("f-orig").value = "";
@@ -826,7 +827,7 @@ function catHitsRender() {
   const hits = Object.entries(catCache.songs).filter(([id, c]) => (c.title || "").toLowerCase().includes(q) && !(have.has(id) && !have.get(id).hidden)).sort((a, b) => (a[1].title || "").localeCompare(b[1].title || "")).slice(0, 6);
   box.innerHTML = hits.length ? '<div class="cat-hits-h">Already in the catalogue \u2014 use it instead of typing it again:</div>' + hits.map(([id, c]) => {
     var _a2;
-    return '<button type="button" class="cat-hit" onclick="catPick('.concat(jsq(id), ')"><b>').concat(esc(c.title || ""), "</b>").concat(c.tags ? ' <span class="adm-dim">'.concat(esc(c.tags), "</span>") : "").concat(((_a2 = have.get(id)) == null ? void 0 : _a2.hidden) ? ' <span class="adm-dim">\xB7 \u{1F648} hidden here: bring back</span>' : "").concat(c.crd ? " \u{1F3B8}" : "", "</button>");
+    return '<button type="button" class="cat-hit" onclick="catPick('.concat(jsq(id), ')"><b>').concat(esc(c.title || ""), "</b>").concat(songTagsText(c) ? ' <span class="adm-dim">'.concat(esc(songTagsText(c)), "</span>") : "").concat(((_a2 = have.get(id)) == null ? void 0 : _a2.hidden) ? ' <span class="adm-dim">\xB7 \u{1F648} hidden here: bring back</span>' : "").concat(c.crd ? " \u{1F3B8}" : "", "</button>");
   }).join("") : "";
 }
 function catPick(id, as) {
@@ -901,13 +902,13 @@ function renderCatModal() {
   const have = new Map(db.songs.map((x) => [x.id, x])), others = ((catBands == null ? void 0 : catBands.list) || []).filter((b) => b.id !== PROFILE);
   const rows = Object.entries(catCache.songs).filter(([id, c]) => {
     if (have.has(id) && !have.get(id).hidden) return false;
-    if (q && !((c.title || "") + " " + (c.tags || "")).toLowerCase().includes(q)) return false;
+    if (q && !((c.title || "") + " " + songTagsText(c)).toLowerCase().includes(q)) return false;
     const inB = others.filter((b) => b.songs.has(id));
     return !where || (where === "-" ? !inB.length : inB.some((b) => b.id === where));
   });
   if (where === "" || where === "-") for (const [id, p] of Object.entries((catPeople == null ? void 0 : catPeople.songs) || {})) {
     if (catCache.songs[id] || have.has(id)) continue;
-    if (q && !((p.e.title || "") + " " + (p.e.tags || "")).toLowerCase().includes(q)) continue;
+    if (q && !((p.e.title || "") + " " + songTagsText(p.e)).toLowerCase().includes(q)) continue;
     rows.push([id, p.e, p.by]);
   }
   rows.sort((a, b) => (a[1].title || "").localeCompare(b[1].title || ""));
@@ -915,7 +916,7 @@ function renderCatModal() {
   box.innerHTML = rows.length ? rows.slice(0, 200).map(([id, c, by]) => {
     var _a2;
     const inB = others.filter((b) => b.songs.has(id)).map((b) => b.name), hid = (_a2 = have.get(id)) == null ? void 0 : _a2.hidden;
-    return '<div class="cat-row"><div class="cat-row-t"><b>'.concat(esc(c.title || ""), "</b>").concat(c.crd ? " \u{1F3B8}" : "", '<div class="adm-dim">').concat(esc(c.tags || "")).concat(c.tags ? " \xB7 " : "").concat(by ? "\u{1F464} " + esc(by) + "'s" : hid ? "\u{1F648} hidden in this band" : inB.length ? "in " + esc(inB.join(", ")) : "no band", '</div></div>\n      <div class="cat-row-b">').concat(hid ? '<button class="btn btn-secondary btn-sm" onclick="catPick('.concat(jsq(id), ",'band')\">").concat(lead ? "Bring back" : "\u{1F4E4} Propose bringing back", "</button>") : '<button class="btn btn-secondary btn-sm" onclick="catPick('.concat(jsq(id), ",'band')\" title=\"").concat(lead ? "Add it to this band (\u2B06 Push to share)" : "Propose it to this band (sent with your next \u2B06 Push)", '">').concat(lead ? "+ Band" : "\u{1F4E4} Propose", '</button>\n           <button class="btn btn-secondary btn-sm" onclick="catPick(').concat(jsq(id), ',\'mine\')" title="Add it to \u{1F464} My songs: only you see it">\u{1F464} Mine</button>'), "</div></div>");
+    return '<div class="cat-row"><div class="cat-row-t"><b>'.concat(esc(c.title || ""), "</b>").concat(c.crd ? " \u{1F3B8}" : "", '<div class="adm-dim">').concat(esc(songTagsText(c))).concat(songTagsText(c) ? " \xB7 " : "").concat(by ? "\u{1F464} " + esc(by) + "'s" : hid ? "\u{1F648} hidden in this band" : inB.length ? "in " + esc(inB.join(", ")) : "no band", '</div></div>\n      <div class="cat-row-b">').concat(hid ? '<button class="btn btn-secondary btn-sm" onclick="catPick('.concat(jsq(id), ",'band')\">").concat(lead ? "Bring back" : "\u{1F4E4} Propose bringing back", "</button>") : '<button class="btn btn-secondary btn-sm" onclick="catPick('.concat(jsq(id), ",'band')\" title=\"").concat(lead ? "Add it to this band (\u2B06 Push to share)" : "Propose it to this band (sent with your next \u2B06 Push)", '">').concat(lead ? "+ Band" : "\u{1F4E4} Propose", '</button>\n           <button class="btn btn-secondary btn-sm" onclick="catPick(').concat(jsq(id), ',\'mine\')" title="Add it to \u{1F464} My songs: only you see it">\u{1F464} Mine</button>'), "</div></div>");
   }).join("") + (rows.length > 200 ? '<div class="adm-dim">\u2026and '.concat(rows.length - 200, " more: search to narrow</div>") : "") : '<div class="adm-dim">No songs here</div>';
 }
 let catPeople = null;
@@ -964,7 +965,7 @@ function helpTab(t) {
   document.getElementById("help-lead").classList.toggle("hidden", t !== "lead");
 }
 function catSong(id, c, tuneUp, mine) {
-  const s = { id, title: c.title || "", tags: c.tags || "", origKey: c.origKey || "", key: c.origKey || "", capo: "", harp: "", tryOut: true };
+  const s = { id, title: c.title || "", artist: c.artist || "", tags: c.tags || "", origKey: c.origKey || "", key: c.origKey || "", capo: "", harp: "", tryOut: true };
   const play = playKeyFor(s, tuneUp);
   s.crd = c.crdKey && play ? crdInKey(c.crd || "", c.crdKey, play) : c.crd || "";
   if (mine) {
@@ -982,7 +983,8 @@ function saveSong() {
   db.songs.push({
     id: uid(),
     title,
-    tags: document.getElementById("f-tags").value.trim(),
+    artist: tagList(document.getElementById("f-artist").value).join(", "),
+    tags: tagList(document.getElementById("f-tags").value).join(", "),
     key: document.getElementById("f-key").value.trim(),
     capo: document.getElementById("f-capo").value.trim(),
     harp: harpValue(document.getElementById("f-harp").checked, document.getElementById("f-key").value.trim()),
@@ -1210,7 +1212,7 @@ function songEditOp(s, id, c0, b0, cc, cb, refused, skip) {
     if (propEq(from, to) || propEq(now, to) || refused.has("".concat(id, "|").concat(f, "|").concat(JSON.stringify(propNorm(to))))) return;
     changes[f] = { from: propNorm(from), to: propNorm(to), ...extra };
   };
-  [...V2_CAT_FIELDS, "origKey"].forEach((f) => {
+  [...V2_CAT_FIELDS, "origKey"].filter((f) => f !== "artist" || s.artist !== void 0).forEach((f) => {
     var _a3;
     return add(f, c0[f] || "", s[f] || "", ((_a3 = cc[id]) == null ? void 0 : _a3[f]) || "");
   });
@@ -1540,7 +1542,7 @@ function diff3(base, cur, prop) {
   }
   return { ok, text: out.join("\n") };
 }
-const PROP_FIELD = { title: "Title", tags: "Artist \xB7 tags", ugLink: "UG link", origKey: "Original key", crd: "Chords", key: "Band key", harp: "Harp", tryOut: "Not ready", dur: "Duration", attrs: "Attributes", hidden: "Hidden" };
+const PROP_FIELD = { title: "Title", artist: "Artist", tags: "Tags", ugLink: "UG link", origKey: "Original key", crd: "Chords", key: "Band key", harp: "Harp", tryOut: "Not ready", dur: "Duration", attrs: "Attributes", hidden: "Hidden" };
 const propShow = (v) => v === "" ? '<span style="color:var(--text-dim)">\u2014</span>' : v === true ? "yes" : esc(typeof v === "string" ? v : JSON.stringify(v));
 function propNow(op, f) {
   var _a2, _b2, _c2, _d;
@@ -1623,7 +1625,7 @@ function propLeadRender(el) {
       if (/Setlist$/.test(op.type) && !propCur) return "";
       if (op.type === "addSong") {
         const have = !!((_a2 = propCur.band.songs) == null ? void 0 : _a2[op.id]), m = op.song || {};
-        return '<div class="prop-op'.concat(have ? " dis" : "", '"><label class="cb"><input type="checkbox" id="').concat(id, '" ').concat(have ? "disabled" : "checked", '><span class="cb-on">\u2713 Accept</span><span class="cb-off">Skip</span></label> <label>\u2795 <b>').concat(esc(m.title || ""), '</b> <span class="adm-dim">').concat(esc(m.tags || "")).concat(m.key ? " \xB7 key " + esc(m.key) : "").concat(m.origKey ? " \xB7 original " + esc(m.origKey) : "", "</span></label>").concat(have ? ' <span class="prop-st same">already in the band</span>' : "", "\n            ").concat(m.crd ? '<details><summary class="adm-dim">Chords</summary><div class="prop-diff">'.concat(esc(m.crd), "</div></details>") : "", "</div>");
+        return '<div class="prop-op'.concat(have ? " dis" : "", '"><label class="cb"><input type="checkbox" id="').concat(id, '" ').concat(have ? "disabled" : "checked", '><span class="cb-on">\u2713 Accept</span><span class="cb-off">Skip</span></label> <label>\u2795 <b>').concat(esc(m.title || ""), '</b> <span class="adm-dim">').concat(esc(songTagsText(m))).concat(m.key ? " \xB7 key " + esc(m.key) : "").concat(m.origKey ? " \xB7 original " + esc(m.origKey) : "", "</span></label>").concat(have ? ' <span class="prop-st same">already in the band</span>' : "", "\n            ").concat(m.crd ? '<details><summary class="adm-dim">Chords</summary><div class="prop-diff">'.concat(esc(m.crd), "</div></details>") : "", "</div>");
       }
       if (/Setlist$/.test(op.type)) return propSetlistHtml(op, id);
       const gone = !((_b2 = propCur.cat.songs) == null ? void 0 : _b2[op.id]) || !op.cat && !((_c2 = propCur.band.songs) == null ? void 0 : _c2[op.id]);
@@ -1670,7 +1672,7 @@ async function proposalDecide(k, accept) {
         const op = d.ops[j];
         if (op.type === "addSong") {
           if (B.songs[op.id]) continue;
-          const m = op.song || {}, c = { origKey: m.origKey || "", crd: m.crd || "", crdKey: m.crd ? m.crdKey || null : null }, be = {};
+          const m = songSplit(op.song || {}), c = { origKey: m.origKey || "", crd: m.crd || "", crdKey: m.crd ? m.crdKey || null : null }, be = {};
           if (m.land && !C.songs[op.id]) c.land = m.land;
           V2_CAT_FIELDS.forEach((f) => {
             c[f] = m[f] || "";
@@ -1929,7 +1931,7 @@ async function slMoveGo(move) {
 function propApplyLocal(op, set) {
   var _a2;
   if (op.type === "addSong") {
-    const m = op.song || {};
+    const m = songSplit(op.song || {});
     let s2 = db.songs.find((x) => x.id === op.id);
     if (s2 && !s2.mine) return;
     if (!s2) {
@@ -1962,7 +1964,7 @@ function propApplyLocal(op, set) {
     if (f === "crd") {
       const play = playKeyFor(s, db.tuneUp);
       s.crd = ch.key && play ? crdInKey(ch.to, ch.key, play) : ch.to;
-    } else if (ch.to === "") delete s[f];
+    } else if (ch.to === "" && !V2_CAT_FIELDS.includes(f)) delete s[f];
     else s[f] = ch.to;
   }
 }
@@ -2185,8 +2187,8 @@ function renderAdminTab() {
     sets: (b.json.setlists || []).filter((sl) => (sl.items || []).some((it) => it.songId === id || it.altSongId === id)).map((sl) => sl.name)
   }));
   const q = adminQ.trim().toLowerCase();
-  const songs = Object.entries(cat).map(([id, c]) => ({ id, c, u: use(id) })).filter((x) => !adminOrphans || !x.u.length || x.u.every((u) => u.hidden)).filter((x) => !q || (x.c.title || "").toLowerCase().includes(q) || (x.c.tags || "").toLowerCase().includes(q)).sort((a, b) => (a.c.title || "").localeCompare(b.c.title || ""));
-  const songRows = songs.slice(0, 200).map(({ id, c, u }) => '<div class="adm-song">\n      <span class="adm-song-t">'.concat(esc(c.title || id), "<small>").concat(esc((c.tags || "").split(",")[0] || ""), '</small></span>\n      <span class="adm-dim">').concat(u.length ? u.map((x) => "".concat(esc(adminBandName(x.bid))).concat(x.hidden ? " \u{1F648}" : "")).join(" \xB7 ") : "no band", '</span>\n      <button class="btn btn-danger btn-sm" onclick="adminDeleteSong(').concat(jsq(id), ')" title="Remove from the catalogue and every band, for good">\u{1F5D1} Delete for good</button></div>')).join("");
+  const songs = Object.entries(cat).map(([id, c]) => ({ id, c, u: use(id) })).filter((x) => !adminOrphans || !x.u.length || x.u.every((u) => u.hidden)).filter((x) => !q || (x.c.title || "").toLowerCase().includes(q) || songTagsText(x.c).toLowerCase().includes(q)).sort((a, b) => (a.c.title || "").localeCompare(b.c.title || ""));
+  const songRows = songs.slice(0, 200).map(({ id, c, u }) => '<div class="adm-song">\n      <span class="adm-song-t">'.concat(esc(c.title || id), "<small>").concat(esc(songArtist(c)), '</small></span>\n      <span class="adm-dim">').concat(u.length ? u.map((x) => "".concat(esc(adminBandName(x.bid))).concat(x.hidden ? " \u{1F648}" : "")).join(" \xB7 ") : "no band", '</span>\n      <button class="btn btn-danger btn-sm" onclick="adminDeleteSong(').concat(jsq(id), ')" title="Remove from the catalogue and every band, for good">\u{1F5D1} Delete for good</button></div>')).join("");
   root.innerHTML = '<div class="live-bar">\n      <h3 class="live-req-h">Admin</h3>\n      <span class="live-status">'.concat(esc(DATA_OWNER), "/").concat(esc(DATA_REPO), " \xB7 ").concat(esc(DATA_BRANCH), '</span>\n      <span class="live-bar-right"><button class="btn btn-secondary btn-sm btn-icon" onclick="adminData=null;adminLoad()" title="Reload">\u21BB</button></span>\n    </div>\n    ').concat(adminFollowHtml(), "\n    ").concat(adminPropsHtml(), "\n    ").concat(adminReviewHtml(), '\n    <div class="adm-sec"><div class="adm-sec-h">Bands <button class="btn btn-primary btn-sm" onclick="adminCreateBand()">+ New band</button></div>').concat(bandRows, '</div>\n    <div class="adm-sec"><div class="adm-sec-h">').concat(adminSecHead("cat", "Catalogue"), ' <span class="adm-dim">').concat(Object.keys(cat).length, " songs</span></div>\n      ").concat(adminSecOpen("cat") ? '<div class="adm-member"><input class="fi" id="adm-cat-q" placeholder="Search title or artist" value="'.concat(esc(adminQ), '" oninput="adminSearch(this.value)" style="max-width:280px">\n        <label class="tune-toggle cb"><input type="checkbox" ').concat(adminOrphans ? "checked" : "", ' onchange="adminOrphans=this.checked;renderAdminTab()"><span class="cb-on">Only songs no band plays or hidden everywhere</span><span class="cb-off">All songs</span></label></div>\n      ').concat(songRows || '<div class="adm-dim">No songs match</div>').concat(songs.length > 200 ? '<div class="adm-dim">\u2026 '.concat(songs.length - 200, " more \u2014 search to narrow</div>") : "") : "", "</div>\n    ").concat(adminTotHtml());
 }
 let adminReview = null;
@@ -2364,10 +2366,7 @@ function adminTotHtml() {
     var _a2;
     return k === "_text" ? "\u{1F4AC} Messages and other requests" : ((_a2 = idOf[k]) == null ? void 0 : _a2.title) || "(not a song of this band: ".concat(k, ")");
   };
-  const list = Object.entries(groups).filter(([k]) => {
-    var _a2;
-    return !q || titleOf(k).toLowerCase().includes(q) || (((_a2 = idOf[k]) == null ? void 0 : _a2.tags) || "").toLowerCase().includes(q);
-  }).sort((a, b) => (a[0] === "_text") - (b[0] === "_text") || titleOf(a[0]).localeCompare(titleOf(b[0])));
+  const list = Object.entries(groups).filter(([k]) => !q || titleOf(k).toLowerCase().includes(q) || songTagsText(idOf[k] || {}).toLowerCase().includes(q)).sort((a, b) => (a[0] === "_text") - (b[0] === "_text") || titleOf(a[0]).localeCompare(titleOf(b[0])));
   const songOpts = (sel) => db.songs.filter((s) => !s.tmp).slice().sort((a, b) => (a.title || "").localeCompare(b.title || "")).map((s) => '<option value="'.concat(esc(s.id), '" ').concat(s.id === sel ? "selected" : "", ">").concat(esc(s.title), "</option>")).join("");
   const entry = (e) => {
     var _a2;
@@ -4759,11 +4758,11 @@ function slRow(item, i, total, nested, num) {
   const badges = kchBadges(s);
   const altHtml = item.altSongId ? altRow(item, i) : '<button class="sl-alt-add" onclick="event.stopPropagation();openAltModal('.concat(i, ')">+ alternate</button>');
   const selected = i === selectedItemIdx;
-  return '<div class="sl-row drag-item'.concat(nested ? " sl-nested" : "").concat(selected ? " selected" : "").concat(s.tryOut ? " sl-tryout" : "").concat(s.hidden ? " sl-hidden" : "", '" data-idx="').concat(i, '" onclick="selectItem(').concat(i, ')" title="Click to select \u2014 new songs and sections are inserted right after the selected item">\n    <span class="drag-handle">\u283F</span>\n    <span class="sl-num">').concat(num, '.</span>\n    <div class="sl-info">\n      <div style="display:flex;align-items:baseline;gap:8px;flex-wrap:wrap">\n        ').concat(titleEl, "\n        ").concat(badges ? '<div class="kch-wrap" style="margin-top:0">'.concat(badges, "</div>") : "", "\n        ").concat(altHtml, '\n      </div>\n      <div class="sl-meta">').concat(esc(s.tags), '</div>\n    </div>\n    <div class="sl-btns">\n      <button class="btn btn-secondary btn-sm btn-icon" onclick="event.stopPropagation();startSlEdit(').concat(jsq(s.id), ')" title="Edit song">\u270E</button>\n      <button class="btn btn-secondary btn-sm btn-icon" onclick="event.stopPropagation();moveSlSong(').concat(i, ',-1)" ').concat(i === 0 ? "disabled" : "", ' title="Up">\u2191</button>\n      <button class="btn btn-secondary btn-sm btn-icon" onclick="event.stopPropagation();moveSlSong(').concat(i, ',1)" ').concat(i === total - 1 && !nested ? "disabled" : "", ' title="').concat(i === total - 1 && nested ? "Leave section (already last)" : "Down", '">\u2193</button>\n      <button class="btn btn-secondary btn-sm btn-icon" onclick="event.stopPropagation();moveSlSongTo(').concat(i, ')" title="Go to position #">#</button>\n      <button class="btn btn-danger btn-sm btn-icon" onclick="event.stopPropagation();removeSlItem(').concat(i, ')" title="Remove from setlist">\u2715</button>\n    </div>\n  </div>');
+  return '<div class="sl-row drag-item'.concat(nested ? " sl-nested" : "").concat(selected ? " selected" : "").concat(s.tryOut ? " sl-tryout" : "").concat(s.hidden ? " sl-hidden" : "", '" data-idx="').concat(i, '" onclick="selectItem(').concat(i, ')" title="Click to select \u2014 new songs and sections are inserted right after the selected item">\n    <span class="drag-handle">\u283F</span>\n    <span class="sl-num">').concat(num, '.</span>\n    <div class="sl-info">\n      <div style="display:flex;align-items:baseline;gap:8px;flex-wrap:wrap">\n        ').concat(titleEl, "\n        ").concat(badges ? '<div class="kch-wrap" style="margin-top:0">'.concat(badges, "</div>") : "", "\n        ").concat(altHtml, '\n      </div>\n      <div class="sl-meta">').concat(esc(songTagsText(s)), '</div>\n    </div>\n    <div class="sl-btns">\n      <button class="btn btn-secondary btn-sm btn-icon" onclick="event.stopPropagation();startSlEdit(').concat(jsq(s.id), ')" title="Edit song">\u270E</button>\n      <button class="btn btn-secondary btn-sm btn-icon" onclick="event.stopPropagation();moveSlSong(').concat(i, ',-1)" ').concat(i === 0 ? "disabled" : "", ' title="Up">\u2191</button>\n      <button class="btn btn-secondary btn-sm btn-icon" onclick="event.stopPropagation();moveSlSong(').concat(i, ',1)" ').concat(i === total - 1 && !nested ? "disabled" : "", ' title="').concat(i === total - 1 && nested ? "Leave section (already last)" : "Down", '">\u2193</button>\n      <button class="btn btn-secondary btn-sm btn-icon" onclick="event.stopPropagation();moveSlSongTo(').concat(i, ')" title="Go to position #">#</button>\n      <button class="btn btn-danger btn-sm btn-icon" onclick="event.stopPropagation();removeSlItem(').concat(i, ')" title="Remove from setlist">\u2715</button>\n    </div>\n  </div>');
 }
 function slEditRow(s, i, nested) {
   const k = 'onkeydown="handleSlEditKey(event,'.concat(jsq(s.id), ')"');
-  return '<div class="sl-edit-row'.concat(nested ? " sl-nested" : "", '" data-idx="').concat(i, '">\n    <div class="sl-edit-top">\n      <input class="inline-fi" id="sl-ie-title" value="').concat(esc(s.title), '" placeholder="Title" ').concat(k, '>\n      <div class="row-actions">\n        <button class="btn btn-primary   btn-sm btn-icon" onclick="saveSlEdit(').concat(jsq(s.id), ')" title="Save">\u2713</button>\n        <button class="btn btn-secondary btn-sm btn-icon" onclick="cancelSlEdit()"        title="Cancel">\u2715</button>\n      </div>\n    </div>\n    <div class="inline-kch-row">\n      <label class="ie-lbl">Original<input class="inline-fi inline-sm" id="sl-ie-orig" value="').concat(esc(s.origKey || ""), '" onchange="formOrigChanged(\'sl-ie-\')" placeholder="A" title="The key the song was originally recorded in. The chord sheet is saved in this key" ').concat(k, '></label>\n      <label class="ie-lbl">Band key<input class="inline-fi inline-sm" id="sl-ie-key" value="').concat(esc(s.key || ""), '" placeholder="G" title="The band key: the key this band plays the song in (the sounding key). The capo and the half-step tuning give the shapes you play" oninput="formPlayHint(\'sl-ie-\')" ').concat(k, '></label>\n      <label class="ie-lbl">').concat(capoWord(), '<input class="inline-fi inline-sm" id="sl-ie-capo" value="').concat(esc(s.capo || ""), '" placeholder="0" oninput="formPlayHint(\'sl-ie-\')" ').concat(k, '></label>\n      <span class="form-play-hint" id="sl-ie-play">').concat(esc(playHintText(s.key, s.capo)), '</span>\n      <label class="ie-lyr ie-harp cb" title="Harp: its key is the band key, or the relative major for a minor key"><input type="checkbox" id="sl-ie-harp" ').concat(s.harp ? "checked" : "", '><span class="cb-on">Harp</span><span class="cb-off">No harp</span></label>\n        <label class="ie-lyr cb" title="Lyrics only: the chord reader shows the words without chords"><input type="checkbox" id="sl-ie-lyrics" ').concat(s.lyricsOnly ? "checked" : "", '><span class="cb-on">\u{1F3A4} Lyrics only</span><span class="cb-off">\u{1F3B8} Chords</span></label>\n    </div>\n    <div class="ie-checks">\n      <label class="cb"><input type="checkbox" id="sl-ie-tryout" ').concat(s.tryOut ? "" : "checked", '><span class="cb-on">\u2713 Ready</span><span class="cb-off">Not ready</span></label>\n    </div>\n    <input class="inline-fi" id="sl-ie-tags" value="').concat(esc(s.tags || ""), '" placeholder="Tags" ').concat(k, '>\n    <div>\n      <label class="crd-edit-label">Chord Sheet (CRD) \u2014 if filled in, this song opens in-app instead of Ultimate Guitar <span style="display:inline-flex;gap:6px"><button type="button" class="crd-expand-btn" onclick="pasteCrdInto(\'sl-ie-crd\')" title="Paste chords copied from the UG app (or anywhere)">\u{1F4CB} Paste</button><button type="button" class="crd-expand-btn" onclick="openCrdEditor(\'sl-ie-crd\')" title="Open full-page editor">\u2922 Full editor</button></span></label>\n      <textarea class="inline-fi" id="sl-ie-crd" rows="8" data-key="').concat(esc(sheetKeyFor(s)), '" placeholder="Paste or type a chord/lyric sheet\u2026">').concat(esc(sheetTextFor(s)), "</textarea>\n    </div>\n  </div>");
+  return '<div class="sl-edit-row'.concat(nested ? " sl-nested" : "", '" data-idx="').concat(i, '">\n    <div class="sl-edit-top">\n      <input class="inline-fi" id="sl-ie-title" value="').concat(esc(s.title), '" placeholder="Title" ').concat(k, '>\n      <div class="row-actions">\n        <button class="btn btn-primary   btn-sm btn-icon" onclick="saveSlEdit(').concat(jsq(s.id), ')" title="Save">\u2713</button>\n        <button class="btn btn-secondary btn-sm btn-icon" onclick="cancelSlEdit()"        title="Cancel">\u2715</button>\n      </div>\n    </div>\n    <div class="inline-kch-row">\n      <label class="ie-lbl">Original<input class="inline-fi inline-sm" id="sl-ie-orig" value="').concat(esc(s.origKey || ""), '" onchange="formOrigChanged(\'sl-ie-\')" placeholder="A" title="The key the song was originally recorded in. The chord sheet is saved in this key" ').concat(k, '></label>\n      <label class="ie-lbl">Band key<input class="inline-fi inline-sm" id="sl-ie-key" value="').concat(esc(s.key || ""), '" placeholder="G" title="The band key: the key this band plays the song in (the sounding key). The capo and the half-step tuning give the shapes you play" oninput="formPlayHint(\'sl-ie-\')" ').concat(k, '></label>\n      <label class="ie-lbl">').concat(capoWord(), '<input class="inline-fi inline-sm" id="sl-ie-capo" value="').concat(esc(s.capo || ""), '" placeholder="0" oninput="formPlayHint(\'sl-ie-\')" ').concat(k, '></label>\n      <span class="form-play-hint" id="sl-ie-play">').concat(esc(playHintText(s.key, s.capo)), '</span>\n      <label class="ie-lyr ie-harp cb" title="Harp: its key is the band key, or the relative major for a minor key"><input type="checkbox" id="sl-ie-harp" ').concat(s.harp ? "checked" : "", '><span class="cb-on">Harp</span><span class="cb-off">No harp</span></label>\n        <label class="ie-lyr cb" title="Lyrics only: the chord reader shows the words without chords"><input type="checkbox" id="sl-ie-lyrics" ').concat(s.lyricsOnly ? "checked" : "", '><span class="cb-on">\u{1F3A4} Lyrics only</span><span class="cb-off">\u{1F3B8} Chords</span></label>\n    </div>\n    <div class="ie-checks">\n      <label class="cb"><input type="checkbox" id="sl-ie-tryout" ').concat(s.tryOut ? "" : "checked", '><span class="cb-on">\u2713 Ready</span><span class="cb-off">Not ready</span></label>\n    </div>\n    <label class="ie-lbl ie-at">Artist<input class="inline-fi" id="sl-ie-artist" value="').concat(esc(s.artist || ""), '" placeholder="Artist" autocomplete="off" ').concat(k, '></label>\n    <label class="ie-lbl ie-at">Tags<input class="inline-fi" id="sl-ie-tags" value="').concat(esc(s.tags || ""), '" placeholder="Tags" autocomplete="off" ').concat(k, '></label>\n    <div>\n      <label class="crd-edit-label">Chord Sheet (CRD) \u2014 if filled in, this song opens in-app instead of Ultimate Guitar <span style="display:inline-flex;gap:6px"><button type="button" class="crd-expand-btn" onclick="pasteCrdInto(\'sl-ie-crd\')" title="Paste chords copied from the UG app (or anywhere)">\u{1F4CB} Paste</button><button type="button" class="crd-expand-btn" onclick="openCrdEditor(\'sl-ie-crd\')" title="Open full-page editor">\u2922 Full editor</button></span></label>\n      <textarea class="inline-fi" id="sl-ie-crd" rows="8" data-key="').concat(esc(sheetKeyFor(s)), '" placeholder="Paste or type a chord/lyric sheet\u2026">').concat(esc(sheetTextFor(s)), "</textarea>\n    </div>\n  </div>");
 }
 function handleSlEditKey(e, id) {
   if (e.key === "Enter") saveSlEdit(id);
@@ -4778,7 +4777,7 @@ function startSlEdit(id) {
   }, 0);
 }
 function saveSlEdit(id) {
-  var _a2, _b2, _c2, _d, _e, _f, _g, _h, _i;
+  var _a2, _b2, _c2, _d, _e, _f, _g, _h, _i, _j;
   const s = db.songs.find((x) => x.id === id);
   if (!s) return;
   const title = (_a2 = document.getElementById("sl-ie-title")) == null ? void 0 : _a2.value.trim();
@@ -4787,18 +4786,20 @@ function saveSlEdit(id) {
     return;
   }
   s.title = title;
-  s.tags = ((_b2 = document.getElementById("sl-ie-tags")) == null ? void 0 : _b2.value.trim()) || "";
-  s.harp = harpValue(!!((_c2 = document.getElementById("sl-ie-harp")) == null ? void 0 : _c2.checked), s.key, s.harp);
-  s.origKey = ((_d = document.getElementById("sl-ie-orig")) == null ? void 0 : _d.value.trim()) || "";
+  s.artist = tagList((_b2 = document.getElementById("sl-ie-artist")) == null ? void 0 : _b2.value).join(", ");
+  s.tags = tagList((_c2 = document.getElementById("sl-ie-tags")) == null ? void 0 : _c2.value).join(", ");
+  songSplit(s);
+  s.harp = harpValue(!!((_d = document.getElementById("sl-ie-harp")) == null ? void 0 : _d.checked), s.key, s.harp);
+  s.origKey = ((_e = document.getElementById("sl-ie-orig")) == null ? void 0 : _e.value.trim()) || "";
   saveBandKeyCapo(
     s,
-    (_e = document.getElementById("sl-ie-key")) == null ? void 0 : _e.value,
-    (_f = document.getElementById("sl-ie-capo")) == null ? void 0 : _f.value,
-    ((_g = document.getElementById("sl-ie-crd")) == null ? void 0 : _g.value) || "",
+    (_f = document.getElementById("sl-ie-key")) == null ? void 0 : _f.value,
+    (_g = document.getElementById("sl-ie-capo")) == null ? void 0 : _g.value,
+    ((_h = document.getElementById("sl-ie-crd")) == null ? void 0 : _h.value) || "",
     formSheetKey("sl-ie-")
   );
-  s.tryOut = !((_h = document.getElementById("sl-ie-tryout")) == null ? void 0 : _h.checked);
-  s.lyricsOnly = !!((_i = document.getElementById("sl-ie-lyrics")) == null ? void 0 : _i.checked);
+  s.tryOut = !((_i = document.getElementById("sl-ie-tryout")) == null ? void 0 : _i.checked);
+  s.lyricsOnly = !!((_j = document.getElementById("sl-ie-lyrics")) == null ? void 0 : _j.checked);
   slEditSongId = null;
   save();
   renderAll();
@@ -4952,7 +4953,7 @@ function renderAltPickList(q) {
   const hideExisting = ((_a2 = document.getElementById("alt-hide-existing")) == null ? void 0 : _a2.checked) !== false;
   const hideTryout = !!((_b2 = document.getElementById("alt-hide-tryout")) == null ? void 0 : _b2.checked);
   const ql = q.toLowerCase();
-  const list = db.songs.filter((s) => !s.hidden && !(s.mine && !sl.mine) && s.id !== item.songId && (!hideExisting || !have.has(s.id) || s.id === item.altSongId) && !(hideTryout && s.tryOut) && (!ql || s.title.toLowerCase().includes(ql) || (s.tags || "").toLowerCase().includes(ql)));
+  const list = db.songs.filter((s) => !s.hidden && !(s.mine && !sl.mine) && s.id !== item.songId && (!hideExisting || !have.has(s.id) || s.id === item.altSongId) && !(hideTryout && s.tryOut) && (!ql || s.title.toLowerCase().includes(ql) || songTagsText(s).toLowerCase().includes(ql)));
   const el = document.getElementById("alt-pick-list");
   if (!list.length) {
     el.innerHTML = '<div class="empty" style="padding:16px">No songs</div>';
@@ -4960,7 +4961,7 @@ function renderAltPickList(q) {
   }
   el.innerHTML = list.map((s) => {
     const already = have.has(s.id) && s.id !== item.altSongId;
-    return '\n    <label class="song-pick-item">\n      <input type="radio" name="alt-pick" value="'.concat(s.id, '" ').concat(item.altSongId === s.id ? "checked" : "", '>\n      <div>\n        <div class="pick-title').concat(s.tryOut ? "" : " song-ready", '">').concat(esc(s.title)).concat(already ? ' <span class="kch">\u2713 In setlist</span>' : "", '</div>\n        <div class="pick-sub">').concat(esc(s.tags)).concat(s.key ? " \xB7 " + esc(s.key) : "", "</div>\n      </div>\n    </label>");
+    return '\n    <label class="song-pick-item">\n      <input type="radio" name="alt-pick" value="'.concat(s.id, '" ').concat(item.altSongId === s.id ? "checked" : "", '>\n      <div>\n        <div class="pick-title').concat(s.tryOut ? "" : " song-ready", '">').concat(esc(s.title)).concat(already ? ' <span class="kch">\u2713 In setlist</span>' : "", '</div>\n        <div class="pick-sub">').concat(esc(songTagsText(s))).concat(s.key ? " \xB7 " + esc(s.key) : "", "</div>\n      </div>\n    </label>");
   }).join("");
 }
 function confirmAltPick() {
@@ -5399,15 +5400,12 @@ function openAddSongsModal() {
   renderPickList("");
   openModal("add-songs-modal");
 }
-function songTagList(s) {
-  return (s.tags || "").split(",").map((t) => t.trim()).filter(Boolean);
-}
 function renderPickArtists() {
   const count = /* @__PURE__ */ new Map(), first = /* @__PURE__ */ new Set();
-  visibleSongs().forEach((s) => songTagList(s).forEach((t, i) => {
+  visibleSongs().forEach((s) => songTagList(s).forEach((t) => {
     count.set(t, (count.get(t) || 0) + 1);
-    if (i === 0) first.add(t);
   }));
+  visibleSongs().forEach((s) => tagList(s.artist).forEach((t) => first.add(t)));
   const byName = (a, b) => a.localeCompare(b, void 0, { sensitivity: "base" });
   const opts = (arr) => arr.sort(byName).map((t) => '<option value="'.concat(esc(t), '">').concat(esc(t), " (").concat(count.get(t), ")</option>")).join("");
   const artists = [...count.keys()].filter((t) => first.has(t));
@@ -5457,7 +5455,7 @@ function renderPickList(q) {
   const hideExisting = ((_a2 = document.getElementById("pick-hide-existing")) == null ? void 0 : _a2.checked) !== false;
   const hideTryout = !!((_b2 = document.getElementById("pick-hide-tryout")) == null ? void 0 : _b2.checked);
   const ql = q.toLowerCase();
-  const list = db.songs.filter((s) => !s.hidden && !(s.mine && !(sl == null ? void 0 : sl.mine)) && (!hideExisting || !have.has(s.id)) && !(hideTryout && s.tryOut) && (!ql || s.title.toLowerCase().includes(ql) || (s.tags || "").toLowerCase().includes(ql)));
+  const list = db.songs.filter((s) => !s.hidden && !(s.mine && !(sl == null ? void 0 : sl.mine)) && (!hideExisting || !have.has(s.id)) && !(hideTryout && s.tryOut) && (!ql || s.title.toLowerCase().includes(ql) || songTagsText(s).toLowerCase().includes(ql)));
   const el = document.getElementById("pick-list");
   if (!list.length) {
     el.innerHTML = '<div class="empty" style="padding:16px">No songs to add</div>';
@@ -5465,7 +5463,7 @@ function renderPickList(q) {
   }
   el.innerHTML = list.map((s) => {
     const already = have.has(s.id);
-    return '\n    <label class="song-pick-item">\n      <span class="cb"><input type="checkbox" value="'.concat(s.id, '"><span class="cb-on">\u2713 Add</span><span class="cb-off">Skip</span></span>\n      <div>\n        <div class="pick-title').concat(s.tryOut ? "" : " song-ready", '">').concat(esc(s.title)).concat(already ? ' <span class="kch">\u2713 In setlist</span>' : "", '</div>\n        <div class="pick-sub">').concat(esc(s.tags)).concat(s.key ? " \xB7 " + esc(s.key) : "", "</div>\n      </div>\n    </label>");
+    return '\n    <label class="song-pick-item">\n      <span class="cb"><input type="checkbox" value="'.concat(s.id, '"><span class="cb-on">\u2713 Add</span><span class="cb-off">Skip</span></span>\n      <div>\n        <div class="pick-title').concat(s.tryOut ? "" : " song-ready", '">').concat(esc(s.title)).concat(already ? ' <span class="kch">\u2713 In setlist</span>' : "", '</div>\n        <div class="pick-sub">').concat(esc(songTagsText(s))).concat(s.key ? " \xB7 " + esc(s.key) : "", "</div>\n      </div>\n    </label>");
   }).join("");
 }
 function confirmAddSongs() {
@@ -6133,7 +6131,7 @@ const I18N_IT = (
     "Songs this band hid with \u2715 \u2014 bring them back": "Canzoni che questa band ha nascosto con \u2715 \u2014 riportale indietro",
     "Set every song's \u2764 and \u{1F64B} totals, and the all-time visits, back to zero": "Riporta a zero i totali \u2764 e \u{1F64B} di ogni canzone e le visite di sempre",
     "Search\u2026": "Cerca\u2026",
-    "Sort by artist (a song's first tag)": "Ordina per artista (il primo tag della canzone)",
+    "Sort by artist": "Ordina per artista",
     "Setlist for the live and the audience page": "Scaletta per il live e la pagina del pubblico",
     "Search title or artist": "Cerca titolo o artista",
     "Song title": "Titolo della canzone",
@@ -6622,7 +6620,6 @@ const I18N_IT = (
     "Proposed: it goes to the band's leads with your next \u2B06 Push": "Proposta: va ai leader della band con il tuo prossimo \u2B06 Push",
     "Proposal withdrawn (with your next \u2B06 Push)": "Proposta ritirata (con il tuo prossimo \u2B06 Push)",
     "Proposal withdrawn": "Proposta ritirata",
-    "Artist \xB7 tags": "Artista \xB7 tag",
     "\u2795 Setlist": "\u2795 Scaletta",
     "\u{1F5D1} Setlist": "\u{1F5D1} Scaletta",
     "\u23F3 Waiting for a lead": "\u23F3 In attesa di un leader",
@@ -7029,7 +7026,7 @@ function getGithubConfig() {
 }
 const V2_BAND_SONG_FIELDS = ["key", "harp", "tryOut", "attrs", "hidden", "dur"];
 const V2_USER_SONG_FIELDS = ["capo", "autoSpeed", "lyricsOnly", "hl"];
-const V2_CAT_FIELDS = ["title", "tags"];
+const V2_CAT_FIELDS = ["title", "artist", "tags"];
 const MINE_LINK = ["from", "fromSha", "fromSig"];
 const V2_DB_SKIP = ["songs", "setlists", "tuneUp", "chordsAsPlayed", "userSettings", "baseSha"];
 const V2_BAND_SKIP = ["songs", "members", "rev", "setlists", "tuneUp", "name"];
@@ -7095,6 +7092,36 @@ function crdInKey(crd, crdKey, playKey) {
   const d = keyShift(crdKey, playKey);
   if (!crd || !d) return crd || "";
   return withSpelling(playKey, () => transposeCrdText(crd, d));
+}
+const NOT_ARTIST = ["italiana"];
+function tagList(t) {
+  return String(t || "").split(",").map((x) => x.trim()).filter(Boolean);
+}
+function songSplit(e) {
+  if (!e || e.ref && e.title === void 0) return e;
+  let tags = tagList(e.tags);
+  if (e.artist === void 0) {
+    const a = tags.filter((t) => !NOT_ARTIST.includes(t.toLowerCase()));
+    if (a.length) {
+      e.artist = a.join(", ");
+      tags = tags.filter((t) => !a.includes(t));
+    }
+  } else {
+    const a = tagList(e.artist).map((t) => t.toLowerCase());
+    tags = tags.filter((t) => !a.includes(t.toLowerCase()));
+  }
+  e.tags = tags.join(", ");
+  return e;
+}
+function splitFile(path, json) {
+  if (json && json.songs && (path === SONGS_FILE || /^mine_/.test(path))) Object.values(json.songs).forEach(songSplit);
+  return json;
+}
+function songTagList(s) {
+  return [...tagList(s.artist), ...tagList(s.tags)];
+}
+function songTagsText(s) {
+  return songTagList(s).join(", ");
 }
 const MINE_LEGACY_BAND = "two_of_us";
 function mineBandOf(m) {
@@ -7276,7 +7303,7 @@ function decomposeDb(d, cat, band, user, login, minePrev, bandId = PROFILE) {
     }
     const c = { ...prev || {} };
     V2_CAT_FIELDS.forEach((f) => {
-      c[f] = s[f] || "";
+      if (f !== "artist" || s.artist !== void 0 || !c.artist) c[f] = s[f] || "";
     });
     delete c.ugLink;
     c.origKey = orig;
@@ -7344,7 +7371,7 @@ function mineSig(e) {
   if (!e) return "";
   const k = parseKeyName(e.origKey) ? String(e.origKey).trim() : e.crdKey;
   const crd = e.crdKey && k ? crdInKey(e.crd || "", e.crdKey, k) : e.crd || "";
-  const t = [e.title || "", e.tags || "", String(e.origKey || "").trim(), crd.replace(/[ \t\u00a0]+/g, " ").replace(/ *\n */g, "\n").trim()].join("\n");
+  const t = [e.title || "", songTagsText(e), String(e.origKey || "").trim(), crd.replace(/[ \t\u00a0]+/g, " ").replace(/ *\n */g, "\n").trim()].join("\n");
   let h = 2166136261;
   for (let i = 0; i < t.length; i++) {
     h ^= t.charCodeAt(i);
@@ -7372,7 +7399,7 @@ async function repoGetFile(cfg, path, onBranch, inRepo) {
   } catch (e) {
     res = null;
   }
-  if (res && res.ok) return JSON.parse(await res.text());
+  if (res && res.ok) return splitFile(path, JSON.parse(await res.text()));
   if (res && res.status === 404) return null;
   if (!res) throw new Error("GitHub unreachable");
   const err = await res.json().catch(() => ({}));
@@ -7474,7 +7501,7 @@ async function repoGetWithSha(cfg, path, headers) {
     if (!raw.ok) throw new Error("GET ".concat(path, " ").concat(raw.status));
     text = await raw.text();
   }
-  return { json: JSON.parse(text), sha: meta.sha, text };
+  return { json: splitFile(path, JSON.parse(text)), sha: meta.sha, text };
 }
 async function repoPutFile(cfg, path, text, sha, headers) {
   const bytes = new TextEncoder().encode(text);
@@ -7672,7 +7699,7 @@ async function doPull(cfg) {
   document.addEventListener("mouseup", onEnd);
   document.addEventListener("touchend", onEnd);
 })();
-const APP_BUILD = "2026-12-20 09:45";
+const APP_BUILD = "2026-12-24 13:55";
 document.getElementById("app-build").textContent = "Build " + APP_BUILD;
 const UG_TYPES = ["ukulele-chords", "bass-tabs", "drum-tabs", "power-tab", "chords", "tabs", "tab", "official", "pro"];
 function parseUGUrl(url) {
@@ -7692,7 +7719,7 @@ function parseUGUrl(url) {
 }
 function openUGImport(noFocus) {
   document.getElementById("ug-import-url").value = "";
-  for (const f of ["ug-import-title", "ug-import-tags"]) {
+  for (const f of ["ug-import-title", "ug-import-artist", "ug-import-tags"]) {
     const el = document.getElementById(f);
     el.value = "";
     el.dataset.auto = "";
@@ -7740,7 +7767,7 @@ function pasteUGLink() {
       el.dataset.auto = "1";
     }
     if (meta.artist) {
-      const el = document.getElementById("ug-import-tags");
+      const el = document.getElementById("ug-import-artist");
       el.value = meta.artist;
       el.dataset.auto = "1";
     }
@@ -7764,7 +7791,7 @@ function onUGImportInput() {
   };
   if (parsed) {
     fill("ug-import-title", parsed.title);
-    fill("ug-import-tags", parsed.artist);
+    fill("ug-import-artist", parsed.artist);
   }
   document.getElementById("ug-import-btn").disabled = !parsed;
 }
@@ -7779,10 +7806,12 @@ function quickAddUGImport() {
     titleEl.focus();
     return;
   }
-  const tags = document.getElementById("ug-import-tags").value.trim() || parsed.artist || "";
+  const artist = tagList(document.getElementById("ug-import-artist").value || parsed.artist).join(", ");
+  const tags = tagList(document.getElementById("ug-import-tags").value).join(", ");
   db.songs.push({
     id: uid(),
     title,
+    artist,
     tags,
     key: document.getElementById("ug-import-key").value.trim(),
     capo: document.getElementById("ug-import-capo").value.trim(),
@@ -7848,14 +7877,14 @@ function pasteCrdInto(id) {
 document.getElementById("ug-import-url").addEventListener("keydown", (e) => {
   if (e.key === "Enter" && !document.getElementById("ug-import-btn").disabled) quickAddUGImport();
 });
-document.getElementById("ug-import-tags").addEventListener("keydown", (e) => {
+["ug-import-artist", "ug-import-tags"].forEach((id) => document.getElementById(id).addEventListener("keydown", (e) => {
   if (e.key === "Enter" && tagAcEl.style.display === "none" && !document.getElementById("ug-import-btn").disabled) quickAddUGImport();
-});
+}));
 const tagAcEl = document.getElementById("tag-ac");
 let tagAcTarget = null;
-function allTags() {
+function allTags(kind) {
   const s = /* @__PURE__ */ new Set();
-  db.songs.forEach((song) => (song.tags || "").split(",").map((t) => t.trim()).filter(Boolean).forEach((t) => s.add(t)));
+  db.songs.forEach((song) => (kind ? tagList(song[kind]) : songTagList(song)).forEach((t) => s.add(t)));
   return [...s].sort((a, b) => a.localeCompare(b));
 }
 function showTagAc(input) {
@@ -7868,7 +7897,7 @@ function showTagAc(input) {
     return;
   }
   const already = val.split(",").map((t) => t.trim().toLowerCase()).filter(Boolean);
-  const matches = allTags().filter((t) => t.toLowerCase().startsWith(partial) && !already.includes(t.toLowerCase()));
+  const matches = allTags(/artist$/.test(input.id) ? "artist" : "tags").filter((t) => t.toLowerCase().startsWith(partial) && !already.includes(t.toLowerCase()));
   if (!matches.length) {
     hideTagAc();
     return;
@@ -7892,15 +7921,16 @@ function selectTagAc(e, tag) {
   const val = tagAcTarget.value;
   const lastComma = val.lastIndexOf(",");
   const prefix = lastComma >= 0 ? val.slice(0, lastComma + 1) + " " : "";
-  tagAcTarget.value = prefix + tag + ", ";
+  tagAcTarget.value = prefix + tag + (/artist$/.test(tagAcTarget.id) ? "" : ", ");
   tagAcTarget.focus();
   hideTagAc();
 }
+const TAG_AC_IDS = ["f-", "ie-", "sl-ie-", "ug-import-"].flatMap((p) => [p + "artist", p + "tags"]);
 document.addEventListener("input", (e) => {
-  if (["f-tags", "ie-tags", "ug-import-tags"].includes(e.target.id)) showTagAc(e.target);
+  if (TAG_AC_IDS.includes(e.target.id)) showTagAc(e.target);
 });
 document.addEventListener("focusout", (e) => {
-  if (["f-tags", "ie-tags", "ug-import-tags"].includes(e.target.id)) setTimeout(hideTagAc, 150);
+  if (TAG_AC_IDS.includes(e.target.id)) setTimeout(hideTagAc, 150);
 });
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && tagAcEl.style.display !== "none") {
@@ -8798,7 +8828,7 @@ function liveExtraMatch(s, ex = liveExtra()) {
   const tagOn = ex.useTag && ex.tag;
   if (!ex.ready && !tagOn) return false;
   if (ex.ready && s.tryOut) return false;
-  if (tagOn && !(s.tags || "").split(",").some((t) => t.trim().toLowerCase() === ex.tag.toLowerCase())) return false;
+  if (tagOn && !songTagList(s).some((t) => t.toLowerCase() === ex.tag.toLowerCase())) return false;
   return true;
 }
 function liveExtraBar() {
@@ -9132,6 +9162,7 @@ function followOpen(id, fresh, by) {
 }
 function followStore(p) {
   var _a2;
+  songSplit(p);
   let s = db.songs.find((x) => x.id === p.id), isNew = !s;
   if (s == null ? void 0 : s.tmp) {
     delete s.tmp;
@@ -9332,6 +9363,7 @@ function gfStop() {
 function gfTmpSong(p) {
   var _a2;
   db.songs = db.songs.filter((x) => !x.tmp);
+  songSplit(p);
   const s = { id: p.id, tmp: true };
   V2_CAT_FIELDS.forEach((f) => {
     s[f] = p[f] || "";
@@ -10217,7 +10249,7 @@ async function liveClearRequests() {
   toast("Requests cleared");
 }
 function livePubSong(s, o) {
-  return { id: s.id, k: fbKey(s.id), t: s.title || "", g: (s.tags || "").split(",").map((t) => t.trim()).filter(Boolean), o };
+  return { id: s.id, k: fbKey(s.id), t: s.title || "", a: tagList(s.artist).join(", "), g: songTagList(s), o };
 }
 async function liveEnsurePublished(songId) {
   const ids = livePubIds(), s = db.songs.find((x) => x.id === songId);

@@ -1,9 +1,9 @@
 // The test cases: each takes the loaded app and an `eq(actual, expected, what)` assert.
 const fixture = () => ({
   cat: { rev: 3, songs: {
-    a1: { title: 'Alpha', tags: 'Artist A', origKey: 'G', crd: '[Verse]\nG       C       D\nHello there friend\n!Riff: G C', crdKey: 'G' },
-    b2: { title: 'Beta', tags: 'Artist B', origKey: 'E', crd: 'E  A  B7\nla la la\nC#m  F#m\noh', crdKey: 'E' },
-    c3: { title: 'Other band only', tags: '', origKey: 'C', crd: 'C', crdKey: 'C' },
+    a1: { title: 'Alpha', artist: 'Artist A', tags: '', origKey: 'G', crd: '[Verse]\nG       C       D\nHello there friend\n!Riff: G C', crdKey: 'G' },
+    b2: { title: 'Beta', artist: 'Artist B', tags: '', origKey: 'E', crd: 'E  A  B7\nla la la\nC#m  F#m\noh', crdKey: 'E' },
+    c3: { title: 'Other band only', artist: '', tags: '', origKey: 'C', crd: 'C', crdKey: 'C' },
   } },
   band: { tuneUp: true, rev: 5, members: { me: 'lead' }, name: 'Test Band',
     songs: { a1: { key: 'G', harp: 'C' }, b2: { key: 'F' } },
@@ -127,7 +127,7 @@ const TESTS = {
     eq(app.proposalOps(base, base, new Set()).length, 0, 'not proposed: nothing');
     cp.propose = true;
     eq(app.proposalOps(base, base, new Set()).length, 0, 'proposed but unchanged: nothing');
-    cp.tags = 'Artist A, folk'; cp.crd = cp.crd.replace('Hello there friend', 'Hello my friend');
+    cp.tags = 'folk'; cp.crd = cp.crd.replace('Hello there friend', 'Hello my friend');
     const ops = app.proposalOps(base, base, new Set());
     eq(ops.length, 1, 'one op');
     eq(ops[0].type + ' ' + ops[0].id + ' ' + ops[0].copy, 'editSong a1 ' + cp.id, 'an edit of a1');
@@ -173,7 +173,7 @@ const TESTS = {
     const f = fixture();
     app.db = app.composeDb(clone(f.cat), clone(f.band), clone(f.user), null);
     const s = app.db.songs.find(x => x.id === 'a1');
-    app.songMoveToMine(s); s.tags = 'Artist A, live';
+    app.songMoveToMine(s); s.tags = 'live';
     const base = { cat: clone(f.cat), band: clone(f.band) };
     const ops = app.proposalOps(base, base, new Set());
     eq(ops.map(o => o.type + ':' + Object.keys(o.changes).join(',') + (o.cat ? ':cat' : '')).sort().join(' '), 'editSong:hidden editSong:tags:cat', 'hide + catalogue edit');
@@ -261,12 +261,12 @@ const TESTS = {
   },
   'a 👤 song someone used becomes a pointer to songs.json'(app, eq) {
     const f = fixture();
-    const m = { title: 'Mine', tags: 'Me', origKey: 'A', crd: 'A  D\nla', crdKey: 'A', key: 'A', capo: '2' };
+    const m = { title: 'Mine', artist: 'Me', tags: '', origKey: 'A', crd: 'A  D\nla', crdKey: 'A', key: 'A', capo: '2' };
     // Picked by someone else: the copy they keep has the same signature (catSong → mineEntry round trip).
     const pick = app.catSong('m1', m, true, false); pick.mine = true;
     eq(app.mineSig(app.mineEntry(pick, true)), app.mineSig(m), 'same signature after a pick');
     // A lead's push put it in songs.json with its landing signature: the owner's copy turns into a pointer.
-    const cat = clone(f.cat); cat.songs.m1 = { title: 'Mine', tags: 'Me', origKey: 'A', crd: 'A  D\nla', crdKey: 'A', land: app.mineSig(m) };
+    const cat = clone(f.cat); cat.songs.m1 = { title: 'Mine', artist: 'Me', tags: '', origKey: 'A', crd: 'A  D\nla', crdKey: 'A', land: app.mineSig(m) };
     cat.songs.m1.crd = 'A  D  E\nla'; cat.songs.m1.title = 'Mine (edited by a lead)';
     let d = app.composeDb(clone(cat), clone(f.band), clone(f.user), { songs: { m1: m } });
     let s = d.songs.find(x => x.id === 'm1');
@@ -386,6 +386,27 @@ const TESTS = {
     const out = app.decomposeDb(d, clone(f.cat), clone(f.band), clone(f.user), 'me');
     eq(out.band.songs[d.songs[0].id].dur, 270, 'band file');
     eq(out.cat.songs[d.songs[0].id].dur, undefined, 'not in songs.json');
+  },
+  'Artist and tags are two fields; older entries are split'(app, eq) {
+    const sp = e => { const r = app.songSplit(clone(e)); return [r.artist, r.tags]; };
+    eq(sp({ title: 'x', tags: 'Ligabue ,  Italiana' }), ['Ligabue', 'Italiana'], 'Italiana is a tag');
+    eq(sp({ title: 'x', tags: 'U2,' }), ['U2', ''], 'trailing comma');
+    eq(sp({ title: 'x', tags: 'Robert Johnson, The Rolling Stones' }), ['Robert Johnson, The Rolling Stones', ''], 'two artists');
+    eq(sp({ title: 'x', tags: 'Italiana' }), [undefined, 'Italiana'], 'no artist found: left unset');
+    eq(sp({ title: 'x', artist: '', tags: 'rock' }), ['', 'rock'], 'an artist cleared by hand stays empty');
+    eq(sp({ title: 'x', artist: 'U2', tags: 'u2, rock' }), ['U2', 'rock'], 'an older build put the artist back in the tags');
+    eq(app.songSplit({ ref: true }), { ref: true }, 'pointers untouched');
+    const f = fixture(), old = clone(f.cat);
+    Object.values(old.songs).forEach(c => { c.tags = [c.artist, c.tags].filter(Boolean).join(', '); delete c.artist; });
+    eq(app.mineSig(old.songs.a1), app.mineSig(f.cat.songs.a1), 'same signature before and after the split');
+    const d = app.composeDb(clone(f.cat), clone(f.band), clone(f.user), null);
+    const a1 = d.songs.find(s => s.id === 'a1');
+    eq([a1.artist, a1.tags], ['Artist A', ''], 'composed');
+    a1.tags = 'folk';
+    eq([app.livePubSong(a1, 0).a, app.livePubSong(a1, 0).g], ['Artist A', ['Artist A', 'folk']], 'audience page: artist, and bubbles for both');
+    delete a1.artist;
+    const out = app.decomposeDb(d, clone(f.cat), clone(f.band), clone(f.user), 'me');
+    eq([out.cat.songs.a1.artist, out.cat.songs.a1.tags], ['Artist A', 'folk'], 'a push never blanks an artist it doesn\'t know');
   },
 };
 if (typeof module !== 'undefined') module.exports = { TESTS };

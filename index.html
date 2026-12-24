@@ -317,6 +317,7 @@ input:checked + .lyrics-icon { opacity: 1; }
 .inline-kch-row { display: flex; gap: 10px; margin-top: 5px; flex-wrap: wrap; row-gap: 6px; align-items: flex-end; }
 .inline-kch-row .inline-sm { width: 46px; max-width: 52px; }
 .ie-lbl.ie-harp { margin-left: 18px; }
+.ie-lbl.ie-at { margin-bottom: 6px; }
 .ie-checks { display: flex; gap: 16px; margin-top: 6px; font-size: 0.72rem; color: var(--text-dim); }
 .ie-checks label:not(.cb) { display: flex; align-items: center; gap: 4px; cursor: pointer; white-space: nowrap; }
 .crd-editor-keys { gap: 14px; align-items: flex-end; }
@@ -1407,7 +1408,8 @@ label.cb.cb, span.cb.cb { display: inline-grid; }   /* over .fg label, .f-checks
     </div>
     <div class="fg"><label>Title *</label><input class="fi" id="f-title" type="text" placeholder="Song title" oninput="catHitsRender()" autocomplete="off">
       <div id="f-cat-hits" class="cat-hits"></div></div>
-    <div class="fg"><label>Tags (comma separated)</label><input class="fi" id="f-tags" type="text" placeholder="Neil Young, rock, acoustic"></div>
+    <div class="fg"><label>Artist</label><input class="fi" id="f-artist" type="text" placeholder="Neil Young" autocomplete="off"></div>
+    <div class="fg"><label>Tags (comma separated)</label><input class="fi" id="f-tags" type="text" placeholder="rock, acoustic" autocomplete="off"></div>
     <div class="fg-row">
       <div class="fg"><label title="The key the song was originally recorded in. The chord sheet is saved in this key">Original key</label><input class="fi" id="f-orig" type="text" placeholder="A" onchange="formOrigChanged('f-')"></div>
       <div class="fg"><label title="The band key: the key this band plays the song in (the sounding key). The capo and the half-step tuning give the shapes you play">Band key</label><input class="fi" id="f-key" type="text" placeholder="G" oninput="formPlayHint('f-')"></div>
@@ -1699,8 +1701,12 @@ label.cb.cb, span.cb.cb { display: inline-grid; }   /* over .fg label, .f-checks
       <input class="fi" id="ug-import-title" type="text" placeholder="Song title" oninput="this.dataset.auto=''">
     </div>
     <div class="fg">
+      <label>Artist</label>
+      <input class="fi" id="ug-import-artist" type="text" placeholder="Neil Young" autocomplete="off" oninput="this.dataset.auto=''">
+    </div>
+    <div class="fg">
       <label>Tags (comma separated)</label>
-      <input class="fi" id="ug-import-tags" type="text" placeholder="Neil Young" oninput="this.dataset.auto=''">
+      <input class="fi" id="ug-import-tags" type="text" placeholder="rock, acoustic" autocomplete="off">
     </div>
     <div class="fg-row">
       <div class="fg"><label title="The key the song was originally recorded in. The chord sheet is saved in this key">Original key</label><input class="fi" id="ug-import-orig" type="text" placeholder="A" onchange="formOrigChanged('ug-import-')"></div>
@@ -1931,7 +1937,9 @@ function migrateCrdPlayed(data = db) {
 function migrateAll() {
   const a = migrateSetlists();
   const b = migrateCrdPlayed();
-  return a || b;
+  let c = false;
+  (db.songs || []).forEach(s => { const was = s.artist + '|' + s.tags; songSplit(s); if (was !== s.artist + '|' + s.tags) c = true; });
+  return a || b || c;
 }
 
 let db = { songs:[], setlists:[], tagMeta:{}, tuneUp:false, chordsAsPlayed:true };
@@ -2049,9 +2057,9 @@ async function durGuessAll() {
 async function durGuessOne(inputId) {
   const el = document.getElementById(inputId), s = db.songs.find(x => x.id === inlineEditId);
   if (!el || !s) return;
-  const title = document.getElementById('ie-title')?.value.trim() || s.title, tags = document.getElementById('ie-tags')?.value || s.tags;
+  const title = document.getElementById('ie-title')?.value.trim() || s.title, artist = document.getElementById('ie-artist')?.value || s.artist;
   toast('Looking it up…');
-  const d = await durLookup({ title, tags });
+  const d = await durLookup({ title, artist });
   if (d) { el.value = durFmt(d); toast('Found: ' + durFmt(d)); } else toast('Not found');
 }
 let songsOwnerFilter = 'all'; // 'all' | 'band' | 'mine' — 👤 My songs (s.mine) or the band's
@@ -2096,18 +2104,9 @@ async function boot() {
     try {
       db = JSON.parse(saved);
       // Migrate any old locale-subdomain UG links (it., www., etc.)
-      // Also migrate legacy artist field into tags
       let dirty = false;
       db.songs.forEach(s => {
         if ('ugLink' in s) { delete s.ugLink; dirty = true; }   // UG links aren't kept any more (Andrea, 2026-12-01)
-        if (s.artist) {
-          const existing = (s.tags || '').split(',').map(t => t.trim()).filter(Boolean);
-          if (!existing.includes(s.artist)) {
-            s.tags = [s.artist, ...existing].join(', ');
-          }
-          delete s.artist;
-          dirty = true;
-        }
       });
       // One-time reset of every song's auto-scroll speed to 30 (Andrea, 2026-11-30), once per device and
       // profile; the repo files on the data branch were set to 30 the same day, so they stay in sync.
@@ -2481,7 +2480,7 @@ function renderSongsHeader() {
   const cls = c => sortCol === c ? (sortDir === 'asc' ? 'sort-asc' : 'sort-desc') : 'sort-ind';
   document.getElementById('songs-thead').innerHTML = `<tr>
     <th class="${cls('title')}"  data-col="title"  onclick="sortBy('title')">Title</th>
-    <th class="${cls('artist')}" data-col="artist" onclick="sortBy('artist')" title="Sort by artist (a song's first tag)">Artist · Tags</th>
+    <th class="${cls('artist')}" data-col="artist" onclick="sortBy('artist')" title="Sort by artist">Artist · Tags</th>
     ${songsShowDur ? `<th class="${cls('dur')}" data-col="dur" onclick="sortBy('dur')" title="Duration (3:30 when not set)">⏱</th>` : ''}
     <th title="👤 My songs">👤</th>
     <th></th>
@@ -2493,9 +2492,9 @@ function setSongsCrdFilter(f) {
   renderSongs();
 }
 
-// A song's artist = its first tag (same rule as the Add Songs picker's "Artists" list).
+// A song's (first) artist.
 function songArtist(s) {
-  return ((s.tags || '').split(',')[0] || '').trim();
+  return tagList(s.artist)[0] || '';
 }
 
 // ── Kept totals (Andrea, 2026-11-29; moved to Firebase in Phase 2 step 7, review R#3/R#9): Reset
@@ -2531,7 +2530,7 @@ function renderSongs() {
   let rows = db.songs.filter(s => !s.hidden && !s.tmp &&
     (!q ||
       (s.title || '').toLowerCase().includes(q) ||
-      (s.tags  || '').toLowerCase().includes(q) ||
+      songTagsText(s).toLowerCase().includes(q) ||
       (s.key   || '').toLowerCase().includes(q)) &&
     (songsCrdFilter === 'all' || (songsCrdFilter === 'with') === !!s.crd) &&
     (songsScopeFilter === 'all' || (songsScopeFilter === 'tryout' ? !!s.tryOut : !s.tryOut)) &&
@@ -2547,7 +2546,7 @@ function renderSongs() {
   { const g = document.getElementById('songs-dur-guess'); if (g) g.style.display = songsShowDur || durGuessing ? '' : 'none'; }
   if (sortCol === 'likes' || sortCol === 'reqs' || (sortCol === 'dur' && !songsShowDur)) sortCol = 'title';
 
-  // Sort by the clicked column; 'artist' sorts by first tag, then title. Songs with no
+  // Sort by the clicked column; 'artist' sorts by artist, then title. Songs with no
   // artist always go last. Ties fall back to title so the order is stable. 'likes' is numeric.
   const val = (s, col) => String(col === 'artist' ? songArtist(s) : (s[col] || '')).toLowerCase();
   const cmpCol = (a, b, col, dir) => {
@@ -2583,7 +2582,7 @@ function renderSongs() {
 }
 
 function songDisplayRow(s) {
-  const tagChips = (s.tags || '').split(',').map(t => t.trim()).filter(Boolean)
+  const tagChips = songTagList(s)
                  .map(t => `<span class="tag-chip">${esc(t)}</span>`).join('');
   const badges = kchBadges(s, { noMine: true });
   const mineCol = mineChips(s);
@@ -2633,7 +2632,8 @@ function songEditRow(s) {
         <label class="cb"><input type="checkbox" id="ie-tryout" ${s.tryOut ? '' : 'checked'}><span class="cb-on">✓ Ready</span><span class="cb-off">Not ready</span></label>
       </div>
     </td>
-    <td><input class="inline-fi" id="ie-tags" value="${esc(s.tags||'')}" placeholder="Tags" ${k}></td>
+    <td><label class="ie-lbl ie-at">Artist<input class="inline-fi" id="ie-artist" value="${esc(s.artist||'')}" placeholder="Artist" autocomplete="off" ${k}></label>
+      <label class="ie-lbl ie-at">Tags<input class="inline-fi" id="ie-tags" value="${esc(s.tags||'')}" placeholder="Tags" autocomplete="off" ${k}></label></td>
     ${songsShowDur ? `<td class="dur-col"><input class="inline-fi inline-sm" id="ie-dur" value="${s.dur > 0 ? durFmt(s.dur) : ''}" placeholder="${durFmt(DUR_DEFAULT)}" title="Duration, m:ss (rounded to a half minute; empty = ${durFmt(DUR_DEFAULT)})" ${k}><button type="button" class="btn btn-secondary btn-sm btn-icon" onclick="durGuessOne('ie-dur')" title="Guess it from the web">🔍</button></td>` : ''}
     <td></td>
     <td><div class="row-actions">
@@ -2674,7 +2674,9 @@ function saveInlineEdit(id) {
   if (dur === null) { toast('Duration: type it as m:ss, e.g. 3:30'); return; }
   s.title       = title;
   if (dur !== undefined) { if (dur) s.dur = dur; else delete s.dur; }
-  s.tags        = document.getElementById('ie-tags')?.value.trim()        || '';
+  s.artist      = tagList(document.getElementById('ie-artist')?.value).join(', ');
+  s.tags        = tagList(document.getElementById('ie-tags')?.value).join(', ');
+  songSplit(s);
   s.harp        = harpValue(!!document.getElementById('ie-harp')?.checked, s.key, s.harp);
   s.origKey     = document.getElementById('ie-orig')?.value.trim()        || '';
   saveBandKeyCapo(s, document.getElementById('ie-key')?.value, document.getElementById('ie-capo')?.value,
@@ -2696,6 +2698,7 @@ function cancelInlineEdit() {
 function resetSongForm() {
   document.getElementById('song-modal-title').textContent = 'Add Song';
   document.getElementById('f-title').value  = '';
+  document.getElementById('f-artist').value = '';
   document.getElementById('f-tags').value   = '';
   document.getElementById('f-key').value    = '';
   document.getElementById('f-orig').value   = '';
@@ -2732,7 +2735,7 @@ function catHitsRender() {
   const hits = Object.entries(catCache.songs).filter(([id, c]) => (c.title || '').toLowerCase().includes(q) && !(have.has(id) && !have.get(id).hidden))
     .sort((a, b) => (a[1].title || '').localeCompare(b[1].title || '')).slice(0, 6);
   box.innerHTML = hits.length ? `<div class="cat-hits-h">Already in the catalogue — use it instead of typing it again:</div>` + hits.map(([id, c]) =>
-    `<button type="button" class="cat-hit" onclick="catPick(${jsq(id)})"><b>${esc(c.title || '')}</b>${c.tags ? ` <span class="adm-dim">${esc(c.tags)}</span>` : ''}${have.get(id)?.hidden ? ' <span class="adm-dim">· 🙈 hidden here: bring back</span>' : ''}${c.crd ? ' 🎸' : ''}</button>`).join('') : '';
+    `<button type="button" class="cat-hit" onclick="catPick(${jsq(id)})"><b>${esc(c.title || '')}</b>${songTagsText(c) ? ` <span class="adm-dim">${esc(songTagsText(c))}</span>` : ''}${have.get(id)?.hidden ? ' <span class="adm-dim">· 🙈 hidden here: bring back</span>' : ''}${c.crd ? ' 🎸' : ''}</button>`).join('') : '';
 }
 function catPick(id, as) {
   const pp = !catCache?.songs?.[id] ? catPeople?.songs?.[id] : null;   // someone's 👤 song, not in songs.json yet
@@ -2779,21 +2782,21 @@ function renderCatModal() {
   const have = new Map(db.songs.map(x => [x.id, x])), others = (catBands?.list || []).filter(b => b.id !== PROFILE);
   const rows = Object.entries(catCache.songs).filter(([id, c]) => {
     if (have.has(id) && !have.get(id).hidden) return false;
-    if (q && !((c.title || '') + ' ' + (c.tags || '')).toLowerCase().includes(q)) return false;
+    if (q && !((c.title || '') + ' ' + songTagsText(c)).toLowerCase().includes(q)) return false;
     const inB = others.filter(b => b.songs.has(id));
     return !where || (where === '-' ? !inB.length : inB.some(b => b.id === where));
   });
   // Everyone's 👤 songs not in songs.json yet (they move there, same id, once someone uses them).
   if (where === '' || where === '-') for (const [id, p] of Object.entries(catPeople?.songs || {})) {
     if (catCache.songs[id] || have.has(id)) continue;
-    if (q && !((p.e.title || '') + ' ' + (p.e.tags || '')).toLowerCase().includes(q)) continue;
+    if (q && !((p.e.title || '') + ' ' + songTagsText(p.e)).toLowerCase().includes(q)) continue;
     rows.push([id, p.e, p.by]);
   }
   rows.sort((a, b) => (a[1].title || '').localeCompare(b[1].title || ''));
   const lead = iAmLead();
   box.innerHTML = rows.length ? rows.slice(0, 200).map(([id, c, by]) => {
     const inB = others.filter(b => b.songs.has(id)).map(b => b.name), hid = have.get(id)?.hidden;
-    return `<div class="cat-row"><div class="cat-row-t"><b>${esc(c.title || '')}</b>${c.crd ? ' 🎸' : ''}<div class="adm-dim">${esc(c.tags || '')}${c.tags ? ' · ' : ''}${by ? '👤 ' + esc(by) + '\'s' : hid ? '🙈 hidden in this band' : inB.length ? 'in ' + esc(inB.join(', ')) : 'no band'}</div></div>
+    return `<div class="cat-row"><div class="cat-row-t"><b>${esc(c.title || '')}</b>${c.crd ? ' 🎸' : ''}<div class="adm-dim">${esc(songTagsText(c))}${songTagsText(c) ? ' · ' : ''}${by ? '👤 ' + esc(by) + '\'s' : hid ? '🙈 hidden in this band' : inB.length ? 'in ' + esc(inB.join(', ')) : 'no band'}</div></div>
       <div class="cat-row-b">${hid ? `<button class="btn btn-secondary btn-sm" onclick="catPick(${jsq(id)},'band')">${lead ? 'Bring back' : '📤 Propose bringing back'}</button>`
         : `<button class="btn btn-secondary btn-sm" onclick="catPick(${jsq(id)},'band')" title="${lead ? 'Add it to this band (⬆ Push to share)' : 'Propose it to this band (sent with your next ⬆ Push)'}">${lead ? '+ Band' : '📤 Propose'}</button>
            <button class="btn btn-secondary btn-sm" onclick="catPick(${jsq(id)},'mine')" title="Add it to 👤 My songs: only you see it">👤 Mine</button>`}</div></div>`;
@@ -2841,7 +2844,7 @@ function helpTab(t) {
 // A catalogue entry as a song on this device: in its original key, no capo, the sheet as played.
 function catSong(id, c, tuneUp, mine) {
   // Ready is per band: a song new to this band starts Not ready here, whatever other bands have.
-  const s = { id, title: c.title || '', tags: c.tags || '', origKey: c.origKey || '', key: c.origKey || '', capo: '', harp: '', tryOut: true };
+  const s = { id, title: c.title || '', artist: c.artist || '', tags: c.tags || '', origKey: c.origKey || '', key: c.origKey || '', capo: '', harp: '', tryOut: true };
   const play = playKeyFor(s, tuneUp);
   s.crd = (c.crdKey && play) ? crdInKey(c.crd || '', c.crdKey, play) : (c.crd || '');
   if (mine) { s.mine = true; s.ref = true; }
@@ -2854,7 +2857,8 @@ function saveSong() {
   db.songs.push({
     id:          uid(),
     title,
-    tags:        document.getElementById('f-tags').value.trim(),
+    artist:      tagList(document.getElementById('f-artist').value).join(', '),
+    tags:        tagList(document.getElementById('f-tags').value).join(', '),
     key:         document.getElementById('f-key').value.trim(),
     capo:        document.getElementById('f-capo').value.trim(),
     harp:        harpValue(document.getElementById('f-harp').checked, document.getElementById('f-key').value.trim()),
@@ -3058,7 +3062,7 @@ function songEditOp(s, id, c0, b0, cc, cb, refused, skip) {
     if (propEq(from, to) || propEq(now, to) || refused.has(`${id}|${f}|${JSON.stringify(propNorm(to))}`)) return;
     changes[f] = { from: propNorm(from), to: propNorm(to), ...extra };
   };
-  [...V2_CAT_FIELDS, 'origKey'].forEach(f => add(f, c0[f] || '', s[f] || '', cc[id]?.[f] || ''));
+  [...V2_CAT_FIELDS, 'origKey'].filter(f => f !== 'artist' || s.artist !== undefined).forEach(f => add(f, c0[f] || '', s[f] || '', cc[id]?.[f] || ''));
   const play = playKeyFor(s, db.tuneUp);
   if (c0.crdKey && play) {
     if (crdInKey(c0.crd || '', c0.crdKey, play) !== (s.crd || '')) {
@@ -3273,7 +3277,7 @@ function diff3(base, cur, prop) {
   }
   return { ok, text: out.join('\n') };
 }
-const PROP_FIELD = { title: 'Title', tags: 'Artist · tags', ugLink: 'UG link', origKey: 'Original key', crd: 'Chords', key: 'Band key', harp: 'Harp', tryOut: 'Not ready', dur: 'Duration', attrs: 'Attributes', hidden: 'Hidden' };
+const PROP_FIELD = { title: 'Title', artist: 'Artist', tags: 'Tags', ugLink: 'UG link', origKey: 'Original key', crd: 'Chords', key: 'Band key', harp: 'Harp', tryOut: 'Not ready', dur: 'Duration', attrs: 'Attributes', hidden: 'Hidden' };
 const propShow = v => v === '' ? '<span style="color:var(--text-dim)">—</span>' : v === true ? 'yes' : esc(typeof v === 'string' ? v : JSON.stringify(v));
 // The band's current value of a field, for comparing with a proposal (crd in the op's key).
 function propNow(op, f) {
@@ -3345,7 +3349,7 @@ function propLeadRender(el) {
         if (/Setlist$/.test(op.type) && !propCur) return '';
         if (op.type === 'addSong') {
           const have = !!propCur.band.songs?.[op.id], m = op.song || {};
-          return `<div class="prop-op${have ? ' dis' : ''}"><label class="cb"><input type="checkbox" id="${id}" ${have ? 'disabled' : 'checked'}><span class="cb-on">✓ Accept</span><span class="cb-off">Skip</span></label> <label>➕ <b>${esc(m.title || '')}</b> <span class="adm-dim">${esc(m.tags || '')}${m.key ? ' · key ' + esc(m.key) : ''}${m.origKey ? ' · original ' + esc(m.origKey) : ''}</span></label>${have ? ' <span class="prop-st same">already in the band</span>' : ''}
+          return `<div class="prop-op${have ? ' dis' : ''}"><label class="cb"><input type="checkbox" id="${id}" ${have ? 'disabled' : 'checked'}><span class="cb-on">✓ Accept</span><span class="cb-off">Skip</span></label> <label>➕ <b>${esc(m.title || '')}</b> <span class="adm-dim">${esc(songTagsText(m))}${m.key ? ' · key ' + esc(m.key) : ''}${m.origKey ? ' · original ' + esc(m.origKey) : ''}</span></label>${have ? ' <span class="prop-st same">already in the band</span>' : ''}
             ${m.crd ? `<details><summary class="adm-dim">Chords</summary><div class="prop-diff">${esc(m.crd)}</div></details>` : ''}</div>`;
         }
         if (/Setlist$/.test(op.type)) return propSetlistHtml(op, id);
@@ -3390,7 +3394,7 @@ async function proposalDecide(k, accept) {
         const op = d.ops[j];
         if (op.type === 'addSong') {
           if (B.songs[op.id]) continue;
-          const m = op.song || {}, c = { origKey: m.origKey || '', crd: m.crd || '', crdKey: m.crd ? (m.crdKey || null) : null }, be = {};
+          const m = songSplit(op.song || {}), c = { origKey: m.origKey || '', crd: m.crd || '', crdKey: m.crd ? (m.crdKey || null) : null }, be = {};
           if (m.land && !C.songs[op.id]) c.land = m.land;
           V2_CAT_FIELDS.forEach(f => { c[f] = m[f] || ''; });
           V2_BAND_SONG_FIELDS.forEach(f => { if (m[f] !== undefined) be[f] = m[f]; });
@@ -3581,7 +3585,7 @@ async function slMoveGo(move) {
 // What a lead accepts also lands in their own copy, so their next ⬆ Push keeps it.
 function propApplyLocal(op, set) {
   if (op.type === 'addSong') {
-    const m = op.song || {};
+    const m = songSplit(op.song || {});
     let s = db.songs.find(x => x.id === op.id);
     if (s && !s.mine) return;
     if (!s) { s = { id: op.id }; db.songs.push(s); }
@@ -3600,7 +3604,7 @@ function propApplyLocal(op, set) {
   for (const [f, ch] of Object.entries(set || {})) {
     if (s.ref && V2_BAND_SONG_FIELDS.includes(f)) continue;   // the lead's own 👤 copy keeps its key
     if (f === 'crd') { const play = playKeyFor(s, db.tuneUp); s.crd = (ch.key && play) ? crdInKey(ch.to, ch.key, play) : ch.to; }
-    else if (ch.to === '') delete s[f]; else s[f] = ch.to;
+    else if (ch.to === '' && !V2_CAT_FIELDS.includes(f)) delete s[f]; else s[f] = ch.to;
   }
 }
 
@@ -3802,10 +3806,10 @@ function renderAdminTab() {
   const q = adminQ.trim().toLowerCase();
   const songs = Object.entries(cat).map(([id, c]) => ({ id, c, u: use(id) }))
     .filter(x => !adminOrphans || !x.u.length || x.u.every(u => u.hidden))
-    .filter(x => !q || (x.c.title || '').toLowerCase().includes(q) || (x.c.tags || '').toLowerCase().includes(q))
+    .filter(x => !q || (x.c.title || '').toLowerCase().includes(q) || songTagsText(x.c).toLowerCase().includes(q))
     .sort((a, b) => (a.c.title || '').localeCompare(b.c.title || ''));
   const songRows = songs.slice(0, 200).map(({ id, c, u }) => `<div class="adm-song">
-      <span class="adm-song-t">${esc(c.title || id)}<small>${esc((c.tags || '').split(',')[0] || '')}</small></span>
+      <span class="adm-song-t">${esc(c.title || id)}<small>${esc(songArtist(c))}</small></span>
       <span class="adm-dim">${u.length ? u.map(x => `${esc(adminBandName(x.bid))}${x.hidden ? ' 🙈' : ''}`).join(' · ') : 'no band'}</span>
       <button class="btn btn-danger btn-sm" onclick="adminDeleteSong(${jsq(id)})" title="Remove from the catalogue and every band, for good">🗑 Delete for good</button></div>`).join('');
   root.innerHTML = `<div class="live-bar">
@@ -3967,7 +3971,7 @@ function adminTotHtml() {
     e.i = i; (groups[e.key] = groups[e.key] || []).push(e);
   });
   const titleOf = k => k === '_text' ? '💬 Messages and other requests' : idOf[k]?.title || `(not a song of this band: ${k})`;
-  const list = Object.entries(groups).filter(([k]) => !q || titleOf(k).toLowerCase().includes(q) || (idOf[k]?.tags || '').toLowerCase().includes(q))
+  const list = Object.entries(groups).filter(([k]) => !q || titleOf(k).toLowerCase().includes(q) || songTagsText(idOf[k] || {}).toLowerCase().includes(q))
     .sort((a, b) => (a[0] === '_text') - (b[0] === '_text') || titleOf(a[0]).localeCompare(titleOf(b[0])));
   const songOpts = sel => db.songs.filter(s => !s.tmp).slice().sort((a, b) => (a.title || '').localeCompare(b.title || ''))
     .map(s => `<option value="${esc(s.id)}" ${s.id === sel ? 'selected' : ''}>${esc(s.title)}</option>`).join('');
@@ -6339,7 +6343,7 @@ function slRow(item, i, total, nested, num) {
         ${badges ? `<div class="kch-wrap" style="margin-top:0">${badges}</div>` : ''}
         ${altHtml}
       </div>
-      <div class="sl-meta">${esc(s.tags)}</div>
+      <div class="sl-meta">${esc(songTagsText(s))}</div>
     </div>
     <div class="sl-btns">
       <button class="btn btn-secondary btn-sm btn-icon" onclick="event.stopPropagation();startSlEdit(${jsq(s.id)})" title="Edit song">✎</button>
@@ -6377,7 +6381,8 @@ function slEditRow(s, i, nested) {
     <div class="ie-checks">
       <label class="cb"><input type="checkbox" id="sl-ie-tryout" ${s.tryOut ? '' : 'checked'}><span class="cb-on">✓ Ready</span><span class="cb-off">Not ready</span></label>
     </div>
-    <input class="inline-fi" id="sl-ie-tags" value="${esc(s.tags||'')}" placeholder="Tags" ${k}>
+    <label class="ie-lbl ie-at">Artist<input class="inline-fi" id="sl-ie-artist" value="${esc(s.artist||'')}" placeholder="Artist" autocomplete="off" ${k}></label>
+    <label class="ie-lbl ie-at">Tags<input class="inline-fi" id="sl-ie-tags" value="${esc(s.tags||'')}" placeholder="Tags" autocomplete="off" ${k}></label>
     <div>
       <label class="crd-edit-label">Chord Sheet (CRD) — if filled in, this song opens in-app instead of Ultimate Guitar <span style="display:inline-flex;gap:6px"><button type="button" class="crd-expand-btn" onclick="pasteCrdInto('sl-ie-crd')" title="Paste chords copied from the UG app (or anywhere)">📋 Paste</button><button type="button" class="crd-expand-btn" onclick="openCrdEditor('sl-ie-crd')" title="Open full-page editor">⤢ Full editor</button></span></label>
       <textarea class="inline-fi" id="sl-ie-crd" rows="8" data-key="${esc(sheetKeyFor(s))}" placeholder="Paste or type a chord/lyric sheet…">${esc(sheetTextFor(s))}</textarea>
@@ -6402,7 +6407,9 @@ function saveSlEdit(id) {
   const title = document.getElementById('sl-ie-title')?.value.trim();
   if (!title) { toast('Title is required'); return; }
   s.title  = title;
-  s.tags   = document.getElementById('sl-ie-tags')?.value.trim()  || '';
+  s.artist = tagList(document.getElementById('sl-ie-artist')?.value).join(', ');
+  s.tags   = tagList(document.getElementById('sl-ie-tags')?.value).join(', ');
+  songSplit(s);
   s.harp   = harpValue(!!document.getElementById('sl-ie-harp')?.checked, s.key, s.harp);
   s.origKey = document.getElementById('sl-ie-orig')?.value.trim() || '';
   saveBandKeyCapo(s, document.getElementById('sl-ie-key')?.value, document.getElementById('sl-ie-capo')?.value,
@@ -6609,7 +6616,7 @@ function renderAltPickList(q) {
   const list = db.songs.filter(s => !s.hidden && !(s.mine && !sl.mine) && s.id !== item.songId &&
     (!hideExisting || !have.has(s.id) || s.id === item.altSongId) &&
     !(hideTryout && s.tryOut) &&
-    (!ql || s.title.toLowerCase().includes(ql) || (s.tags||'').toLowerCase().includes(ql)));
+    (!ql || s.title.toLowerCase().includes(ql) || songTagsText(s).toLowerCase().includes(ql)));
 
   const el = document.getElementById('alt-pick-list');
   if (!list.length) { el.innerHTML = '<div class="empty" style="padding:16px">No songs</div>'; return; }
@@ -6620,7 +6627,7 @@ function renderAltPickList(q) {
       <input type="radio" name="alt-pick" value="${s.id}" ${item.altSongId===s.id?'checked':''}>
       <div>
         <div class="pick-title${s.tryOut ? '' : ' song-ready'}">${esc(s.title)}${already ? ' <span class="kch">✓ In setlist</span>' : ''}</div>
-        <div class="pick-sub">${esc(s.tags)}${s.key?' · '+esc(s.key):''}</div>
+        <div class="pick-sub">${esc(songTagsText(s))}${s.key?' · '+esc(s.key):''}</div>
       </div>
     </label>`;
   }).join('');
@@ -7043,17 +7050,13 @@ function openAddSongsModal() {
   openModal('add-songs-modal');
 }
 
-function songTagList(s) { return (s.tags || '').split(',').map(t => t.trim()).filter(Boolean); }
-
-// "Add artist" dropdown: artists are just tags (a song's first tag is its artist by convention),
-// so the tags that lead some song's tag list are offered first as "Artists", every other tag
-// below as "Other tags". Each shows its song count.
+// "Add artist" dropdown: every artist, then the tags as "Other tags". Each shows its song count.
 function renderPickArtists() {
   const count = new Map(), first = new Set();
-  visibleSongs().forEach(s => songTagList(s).forEach((t, i) => {
+  visibleSongs().forEach(s => songTagList(s).forEach(t => {
     count.set(t, (count.get(t) || 0) + 1);
-    if (i === 0) first.add(t);
   }));
+  visibleSongs().forEach(s => tagList(s.artist).forEach(t => first.add(t)));
   const byName = (a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' });
   const opts = arr => arr.sort(byName).map(t => `<option value="${esc(t)}">${esc(t)} (${count.get(t)})</option>`).join('');
   const artists = [...count.keys()].filter(t => first.has(t));
@@ -7111,7 +7114,7 @@ function renderPickList(q) {
   const ql   = q.toLowerCase();
   const list = db.songs
     .filter(s => !s.hidden && !(s.mine && !sl?.mine) && (!hideExisting || !have.has(s.id)) && !(hideTryout && s.tryOut) &&
-      (!ql || s.title.toLowerCase().includes(ql) || (s.tags||'').toLowerCase().includes(ql)));
+      (!ql || s.title.toLowerCase().includes(ql) || songTagsText(s).toLowerCase().includes(ql)));
 
   const el = document.getElementById('pick-list');
   if (!list.length) { el.innerHTML = '<div class="empty" style="padding:16px">No songs to add</div>'; return; }
@@ -7122,7 +7125,7 @@ function renderPickList(q) {
       <span class="cb"><input type="checkbox" value="${s.id}"><span class="cb-on">✓ Add</span><span class="cb-off">Skip</span></span>
       <div>
         <div class="pick-title${s.tryOut ? '' : ' song-ready'}">${esc(s.title)}${already ? ' <span class="kch">✓ In setlist</span>' : ''}</div>
-        <div class="pick-sub">${esc(s.tags)}${s.key?' · '+esc(s.key):''}</div>
+        <div class="pick-sub">${esc(songTagsText(s))}${s.key?' · '+esc(s.key):''}</div>
       </div>
     </label>`;
   }).join('');
@@ -7778,7 +7781,7 @@ const I18N_IT = /*I18N-DICT-START*/{
 "Songs this band hid with ✕ — bring them back": "Canzoni che questa band ha nascosto con ✕ — riportale indietro",
 "Set every song's ❤ and 🙋 totals, and the all-time visits, back to zero": "Riporta a zero i totali ❤ e 🙋 di ogni canzone e le visite di sempre",
 "Search…": "Cerca…",
-"Sort by artist (a song's first tag)": "Ordina per artista (il primo tag della canzone)",
+"Sort by artist": "Ordina per artista",
 "Setlist for the live and the audience page": "Scaletta per il live e la pagina del pubblico",
 "Search title or artist": "Cerca titolo o artista",
 "Song title": "Titolo della canzone",
@@ -8267,7 +8270,6 @@ const I18N_IT = /*I18N-DICT-START*/{
 "Proposed: it goes to the band's leads with your next ⬆ Push": "Proposta: va ai leader della band con il tuo prossimo ⬆ Push",
 "Proposal withdrawn (with your next ⬆ Push)": "Proposta ritirata (con il tuo prossimo ⬆ Push)",
 "Proposal withdrawn": "Proposta ritirata",
-"Artist · tags": "Artista · tag",
 "➕ Setlist": "➕ Scaletta",
 "🗑 Setlist": "🗑 Scaletta",
 "⏳ Waiting for a lead": "⏳ In attesa di un leader",
@@ -8652,7 +8654,7 @@ function getGithubConfig() {
 // back on ⬆ Push. Nothing else in the app reads the files.
 const V2_BAND_SONG_FIELDS = ['key', 'harp', 'tryOut', 'attrs', 'hidden', 'dur'];   // dur = the song's length in seconds (Andrea, 2026-12-20)   // hidden: the band's 🗑 (Phase 3 step 14)
 const V2_USER_SONG_FIELDS = ['capo', 'autoSpeed', 'lyricsOnly', 'hl'];   // hl = your lyric highlights
-const V2_CAT_FIELDS = ['title', 'tags'];   // ugLink dropped (Andrea, 2026-12-01): decomposeDb removes it from the catalogue
+const V2_CAT_FIELDS = ['title', 'artist', 'tags'];   // ugLink dropped (Andrea, 2026-12-01): decomposeDb removes it from the catalogue
 const MINE_LINK = ['from', 'fromSha', 'fromSig'];   // a 👤 copy of a band song: its id, the data commit and its signature then
 const V2_DB_SKIP = ['songs', 'setlists', 'tuneUp', 'chordsAsPlayed', 'userSettings', 'baseSha'];   // db keys not copied as-is
 const V2_BAND_SKIP = ['songs', 'members', 'rev', 'setlists', 'tuneUp', 'name']; // band keys not copied as-is (name: set in the Admin tab)
@@ -8711,6 +8713,34 @@ function crdInKey(crd, crdKey, playKey) {
   if (!crd || !d) return crd || '';
   return withSpelling(playKey, () => transposeCrdText(crd, d));
 }
+
+// Artist and tags are two fields (Andrea, 2026-12-24); before, the artist was just a tag. An entry
+// without `artist` (written by an older build) is split here: every tag is an artist except the ones
+// in NOT_ARTIST. With one, the artist's names are taken out of the tags, where an older build puts
+// them back. No artist tag found: `artist` stays unset, so a push never blanks the catalogue's.
+const NOT_ARTIST = ['italiana'];
+function tagList(t) { return String(t || '').split(',').map(x => x.trim()).filter(Boolean); }
+function songSplit(e) {
+  if (!e || e.ref && e.title === undefined) return e;   // a pointer to songs.json
+  let tags = tagList(e.tags);
+  if (e.artist === undefined) {
+    const a = tags.filter(t => !NOT_ARTIST.includes(t.toLowerCase()));
+    if (a.length) { e.artist = a.join(', '); tags = tags.filter(t => !a.includes(t)); }
+  } else {
+    const a = tagList(e.artist).map(t => t.toLowerCase());
+    tags = tags.filter(t => !a.includes(t.toLowerCase()));
+  }
+  e.tags = tags.join(', ');
+  return e;
+}
+// songs.json and mine_<login>.json, split as they're read.
+function splitFile(path, json) {
+  if (json && json.songs && (path === SONGS_FILE || /^mine_/.test(path))) Object.values(json.songs).forEach(songSplit);
+  return json;
+}
+// Artist and tags together, as every list shows them.
+function songTagList(s) { return [...tagList(s.artist), ...tagList(s.tags)]; }
+function songTagsText(s) { return songTagList(s).join(', '); }
 
 // songs.json + band + user file → the flat db the app works on.
 // 👤 songs belong to the band they were made in (Andrea, 2026-12-04): each entry of mine_<login>.json
@@ -8838,7 +8868,7 @@ function decomposeDb(d, cat, band, user, login, minePrev, bandId = PROFILE) {
       } else crdKey = play;                                       // no original key yet
     }
     const c = { ...(prev || {}) };
-    V2_CAT_FIELDS.forEach(f => { c[f] = s[f] || ''; });
+    V2_CAT_FIELDS.forEach(f => { if (f !== 'artist' || s.artist !== undefined || !c.artist) c[f] = s[f] || ''; });
     delete c.ugLink;
     c.origKey = orig; c.crd = crd; c.crdKey = crd ? crdKey : null;
     if (!prev && s.land) c.land = s.land;
@@ -8885,7 +8915,7 @@ function mineSig(e) {
   if (!e) return '';
   const k = parseKeyName(e.origKey) ? String(e.origKey).trim() : e.crdKey;
   const crd = (e.crdKey && k) ? crdInKey(e.crd || '', e.crdKey, k) : (e.crd || '');
-  const t = [e.title || '', e.tags || '', String(e.origKey || '').trim(), crd.replace(/[ \t\u00a0]+/g, ' ').replace(/ *\n */g, '\n').trim()].join('\n');
+  const t = [e.title || '', songTagsText(e), String(e.origKey || '').trim(), crd.replace(/[ \t\u00a0]+/g, ' ').replace(/ *\n */g, '\n').trim()].join('\n');
   let h = 2166136261; for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619); }
   return (h >>> 0).toString(36);
 }
@@ -8904,7 +8934,7 @@ async function repoGetFile(cfg, path, onBranch, inRepo) {
   const apiUrl = `https://api.github.com/repos/${owner}/${repo}/contents/${path}?ref=${encodeURIComponent(branch)}&_=${Date.now()}`;
   let res;
   try { res = await fetch(apiUrl, { headers, cache: 'no-store' }); } catch (e) { res = null; }
-  if (res && res.ok) return JSON.parse(await res.text());
+  if (res && res.ok) return splitFile(path, JSON.parse(await res.text()));
   if (res && res.status === 404) return null;
   if (!res) throw new Error('GitHub unreachable');
   const err = await res.json().catch(() => ({}));
@@ -9003,7 +9033,7 @@ async function repoGetWithSha(cfg, path, headers) {
     if (!raw.ok) throw new Error(`GET ${path} ${raw.status}`);
     text = await raw.text();
   }
-  return { json: JSON.parse(text), sha: meta.sha, text };
+  return { json: splitFile(path, JSON.parse(text)), sha: meta.sha, text };
 }
 async function repoPutFile(cfg, path, text, sha, headers) {
   const bytes = new TextEncoder().encode(text);
@@ -9199,7 +9229,7 @@ async function doPull(cfg) {
 // ─────────────────────────────────────────
 // App build stamp (Italian time), shown at the bottom of the header ⋯ menu so a reload can be
 // checked against the latest deploy. Bump it in every commit that changes the app.
-const APP_BUILD = '2026-12-20 09:45';
+const APP_BUILD = '2026-12-24 13:55';
 document.getElementById('app-build').textContent = 'Build ' + APP_BUILD;
 
 const UG_TYPES = ['ukulele-chords','bass-tabs','drum-tabs','power-tab','chords','tabs','tab','official','pro'];
@@ -9220,7 +9250,7 @@ function parseUGUrl(url) {
 
 function openUGImport(noFocus) {
   document.getElementById('ug-import-url').value = '';
-  for (const f of ['ug-import-title', 'ug-import-tags']) {
+  for (const f of ['ug-import-title', 'ug-import-artist', 'ug-import-tags']) {
     const el = document.getElementById(f); el.value = ''; el.dataset.auto = '';
   }
   document.getElementById('ug-import-crd').value = '';
@@ -9264,7 +9294,7 @@ function pasteUGLink() {
     document.getElementById('ug-import-url').value = link[0];
     const meta = ugShareMeta(t.replace(link[0], ''));
     if (meta.title) { const el = document.getElementById('ug-import-title'); el.value = meta.title; el.dataset.auto = '1'; }
-    if (meta.artist) { const el = document.getElementById('ug-import-tags'); el.value = meta.artist; el.dataset.auto = '1'; }
+    if (meta.artist) { const el = document.getElementById('ug-import-artist'); el.value = meta.artist; el.dataset.auto = '1'; }
     onUGImportInput();
     if (!document.getElementById('ug-import-title').value.trim()) {
       toast('This link has no song name \u2014 type the title, then copy the chords and tap \ud83d\udccb Paste chords', 4500);
@@ -9277,16 +9307,16 @@ function pasteUGLink() {
 function onUGImportInput() {
   const url    = document.getElementById('ug-import-url').value.trim();
   const parsed = parseUGUrl(url);
-  // Fill Title/Tags from the link slug unless typed by hand (dataset.auto is cleared on typing).
+  // Fill Title/Artist from the link slug unless typed by hand (dataset.auto is cleared on typing).
   const fill = (id, v) => {
     const el = document.getElementById(id);
     if (v && (!el.value.trim() || el.dataset.auto === '1')) { el.value = v; el.dataset.auto = '1'; }
   };
-  if (parsed) { fill('ug-import-title', parsed.title); fill('ug-import-tags', parsed.artist); }
+  if (parsed) { fill('ug-import-title', parsed.title); fill('ug-import-artist', parsed.artist); }
   document.getElementById('ug-import-btn').disabled = !parsed;
 }
 
-// "Add Song" in the import dialog: saves straight away (title, artist tags, UG link, and the
+// "Add Song" in the import dialog: saves straight away (title, artist, tags, and the
 // pasted chord sheet if any) — one step, no second form.
 function quickAddUGImport() {
   const url    = document.getElementById('ug-import-url').value.trim();
@@ -9295,9 +9325,10 @@ function quickAddUGImport() {
   const titleEl = document.getElementById('ug-import-title');
   const title = titleEl.value.trim();
   if (!title) { toast('Type the song title'); titleEl.focus(); return; }
-  const tags = document.getElementById('ug-import-tags').value.trim() || parsed.artist || '';
+  const artist = tagList(document.getElementById('ug-import-artist').value || parsed.artist).join(', ');
+  const tags = tagList(document.getElementById('ug-import-tags').value).join(', ');
   db.songs.push({
-    id: uid(), title, tags,
+    id: uid(), title, artist, tags,
     key: document.getElementById('ug-import-key').value.trim(),
     capo: document.getElementById('ug-import-capo').value.trim(),
     harp: '',
@@ -9358,9 +9389,9 @@ function pasteCrdInto(id) {
 document.getElementById('ug-import-url').addEventListener('keydown', e => {
   if (e.key === 'Enter' && !document.getElementById('ug-import-btn').disabled) quickAddUGImport();
 });
-document.getElementById('ug-import-tags').addEventListener('keydown', e => {
+['ug-import-artist', 'ug-import-tags'].forEach(id => document.getElementById(id).addEventListener('keydown', e => {
   if (e.key === 'Enter' && tagAcEl.style.display === 'none' && !document.getElementById('ug-import-btn').disabled) quickAddUGImport();
-});
+}));
 
 // ─────────────────────────────────────────
 // TAG AUTOCOMPLETE
@@ -9368,9 +9399,10 @@ document.getElementById('ug-import-tags').addEventListener('keydown', e => {
 const tagAcEl = document.getElementById('tag-ac');
 let tagAcTarget = null;
 
-function allTags() {
+// Every artist and tag, or one kind only (kind: 'artist' | 'tags').
+function allTags(kind) {
   const s = new Set();
-  db.songs.forEach(song => (song.tags||'').split(',').map(t=>t.trim()).filter(Boolean).forEach(t=>s.add(t)));
+  db.songs.forEach(song => (kind ? tagList(song[kind]) : songTagList(song)).forEach(t => s.add(t)));
   return [...s].sort((a,b) => a.localeCompare(b));
 }
 
@@ -9382,7 +9414,7 @@ function showTagAc(input) {
   if (!partial) { hideTagAc(); return; }
 
   const already  = val.split(',').map(t=>t.trim().toLowerCase()).filter(Boolean);
-  const matches  = allTags().filter(t => t.toLowerCase().startsWith(partial) && !already.includes(t.toLowerCase()));
+  const matches  = allTags(/artist$/.test(input.id) ? 'artist' : 'tags').filter(t => t.toLowerCase().startsWith(partial) && !already.includes(t.toLowerCase()));
   if (!matches.length) { hideTagAc(); return; }
 
   const rect = input.getBoundingClientRect();
@@ -9403,16 +9435,17 @@ function selectTagAc(e, tag) {
   const val       = tagAcTarget.value;
   const lastComma = val.lastIndexOf(',');
   const prefix    = lastComma >= 0 ? val.slice(0, lastComma + 1) + ' ' : '';
-  tagAcTarget.value = prefix + tag + ', ';
+  tagAcTarget.value = prefix + tag + (/artist$/.test(tagAcTarget.id) ? '' : ', ');
   tagAcTarget.focus();
   hideTagAc();
 }
 
+const TAG_AC_IDS = ['f-', 'ie-', 'sl-ie-', 'ug-import-'].flatMap(p => [p + 'artist', p + 'tags']);
 document.addEventListener('input', e => {
-  if (['f-tags','ie-tags','ug-import-tags'].includes(e.target.id)) showTagAc(e.target);
+  if (TAG_AC_IDS.includes(e.target.id)) showTagAc(e.target);
 });
 document.addEventListener('focusout', e => {
-  if (['f-tags','ie-tags','ug-import-tags'].includes(e.target.id)) setTimeout(hideTagAc, 150);
+  if (TAG_AC_IDS.includes(e.target.id)) setTimeout(hideTagAc, 150);
 });
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && tagAcEl.style.display !== 'none') { hideTagAc(); e.stopPropagation(); }
@@ -9426,7 +9459,7 @@ document.addEventListener('keydown', e => {
 // static and the audience must never get the GitHub token, so this goes through a free Firebase
 // Realtime Database instead, spoken to over its plain REST API (no SDK, no build step):
 //   gigs/<profile>/info      public  { title, open, songsV, updatedAt, played:{key:ms}, requested:{key:n} }
-//   gigs/<profile>/songs     public  [ { id, k, t, g:[tags] } ] — title and tags only, never chords/key/capo
+//   gigs/<profile>/songs     public  [ { id, k, t, a: artist, g:[artist, tags] } ] — title, artist and tags only, never chords/key/capo
 //   gigs/<profile>/requests  owner-only read; anyone may create one while info.open is true
 //   gigs/<profile>/likes     owner-only read; likes/<song key>/<phone id> = true, written by the audience
 //   info.now = { cur, prev: { id, k, t } } — Now playing (the song open in the chord reader and the one before)
@@ -10084,7 +10117,7 @@ function liveExtraMatch(s, ex = liveExtra()) {
   const tagOn = ex.useTag && ex.tag;
   if (!ex.ready && !tagOn) return false;
   if (ex.ready && s.tryOut) return false;
-  if (tagOn && !(s.tags || '').split(',').some(t => t.trim().toLowerCase() === ex.tag.toLowerCase())) return false;
+  if (tagOn && !songTagList(s).some(t => t.toLowerCase() === ex.tag.toLowerCase())) return false;
   return true;
 }
 function liveExtraBar() {
@@ -10306,6 +10339,7 @@ function followOpen(id, fresh, by) {
 // The lead's song (catalogue + band entry, sheet in crdKey) into this device's db, under its id.
 // An existing song keeps this device's own capo, speed and Lyrics only.
 function followStore(p) {
+  songSplit(p);   // a lead on an older build sends no artist
   let s = db.songs.find(x => x.id === p.id), isNew = !s;
   if (s?.tmp) { delete s.tmp; isNew = true; }    // a copy shown from the global lead becomes the band's
   if (!s) { s = { id: p.id }; if (p.mine) s.mine = true; db.songs.push(s); }
@@ -10434,6 +10468,7 @@ function gfStop() {
 // A temporary song from the global lead's payload (like followStore, but never saved).
 function gfTmpSong(p) {
   db.songs = db.songs.filter(x => !x.tmp);
+  songSplit(p);
   const s = { id: p.id, tmp: true };
   V2_CAT_FIELDS.forEach(f => { s[f] = p[f] || ''; });
   s.origKey = p.origKey || '';
@@ -11135,7 +11170,7 @@ async function liveClearRequests() {
 // pending request for it.
 // A song played while published but not on the audience page (added to the songs after Publish,
 // or a not-Ready one): append it to the published songs so the audience sees it played.
-function livePubSong(s, o) { return { id: s.id, k: fbKey(s.id), t: s.title || '', g: (s.tags || '').split(',').map(t => t.trim()).filter(Boolean), o }; }
+function livePubSong(s, o) { return { id: s.id, k: fbKey(s.id), t: s.title || '', a: tagList(s.artist).join(', '), g: songTagList(s), o }; }
 async function liveEnsurePublished(songId) {
   const ids = livePubIds(), s = db.songs.find(x => x.id === songId);
   if (!ids || ids.includes(songId) || !s) return;
@@ -12627,7 +12662,7 @@ boot();
 <script>
 // Old Safari (iOS 12/13) can't parse the script above (`?.`, `??`), so nothing in it ran:
 // load the converted copy instead. tools/build-legacy.mjs makes it and sets v (its hash).
-if (typeof boot !== 'function') document.write('<script src="legacy.js?v=3fc97442f9"><\/script>');
+if (typeof boot !== 'function') document.write('<script src="legacy.js?v=1b746dd813"><\/script>');
 </script>
 
 <div id="print-area"></div>

@@ -11,7 +11,7 @@
 <!--
   Audience song-request page (see CLAUDE.md, "Audience requests"). Opened from the QR code shown
   in the app's Live tab: request.html?db=<firebase database host>&g=<profile id>.
-  Reads only the public gigs/<g>/info and gigs/<g>/songs nodes (titles and tags — no chords or
+  Reads only the public gigs/<g>/info and gigs/<g>/songs nodes (titles, artists and tags — no chords or
   anything else from the repertoire) and can only create requests and hearts (likes, on the Now playing songs); it never
   sees other people's requests, names, messages or like counts. Plain REST, no SDK; polls instead of streaming so a full room
   doesn't use up the free plan's simultaneous-connection limit.
@@ -116,6 +116,7 @@ header p { color: var(--text-dim); font-size: 0.9rem; margin-top: 4px; }
 }
 .song-title { flex: 1; min-width: 0; font-weight: 500; overflow-wrap: anywhere; }
 .song.played .song-title { opacity: .5; }
+.artist { display: block; font-size: 0.8rem; font-weight: 400; color: var(--text-dim); overflow-wrap: anywhere; }
 .tag { font-size: 0.72rem; padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
 .tag.played { color: #8fe0bf; background: rgba(58,170,126,.12); }
 .tag.req { color: #ff9a9a; background: rgba(196,90,90,.15); }
@@ -559,7 +560,7 @@ function renderNow() {
   const prevs = (Array.isArray(n?.prevs) ? n.prevs : Object.values(n?.prevs || {})).filter(Boolean);
   if (!prevs.length && n?.prev) prevs.push(n.prev);
   if (!cur && !prevs.length) { box.classList.add('hidden'); box.innerHTML = ''; return; }
-  const row = (s, label, cls) => `<div class="now-row ${cls}${label ? '' : ' cont'}"><span class="now-text">${label ? `<small>${label}</small>` : ''}<b>${cls === 'cur' ? '<span class="now-eq">🎶</span>' : ''}${esc(s.t)}</b></span>${s.id ? heartBtn(s.id) : ''}</div>`;
+  const row = (s, label, cls) => `<div class="now-row ${cls}${label ? '' : ' cont'}"><span class="now-text">${label ? `<small>${label}</small>` : ''}<b>${cls === 'cur' ? '<span class="now-eq">🎶</span>' : ''}${esc(s.t)}</b>${artistEl(s)}</span>${s.id ? heartBtn(s.id) : ''}</div>`;
   // Ora suoniamo, Prima, then two songs under one "Prima ancora" (Andrea, 2026-11-30); once nothing is
   // open: Abbiamo appena suonato, then two under "Prima ancora". Every row has its heart.
   box.innerHTML = (cur ? row(cur, 'Ora suoniamo', 'cur') : '')
@@ -581,12 +582,15 @@ function renderMineSummary() {
   const rows = ids.map(id => songById(id)).filter(Boolean).map(s => {
     const k = s.k || fbKey(s.id);
     const [label, cls] = ETA_LABEL[eta[k]] || (isPlayed(s) ? ETA_LABEL.played : ['Richiesta', 'req']);
-    return `<div class="mine-row"><span class="mine-t">${esc(s.t)}</span><span class="mine-st ${cls}">${label}</span></div>`;
+    return `<div class="mine-row"><span class="mine-t">${esc(s.t)}${artistEl(s)}</span><span class="mine-st ${cls}">${label}</span></div>`;
   }).concat(texts.map(t => `<div class="mine-row"><span class="mine-t">💬 ${esc(t)}</span><span class="mine-st req">Richiesta</span></div>`));
   if (!rows.length) { box.classList.add('hidden'); box.innerHTML = ''; return; }
   box.innerHTML = `<div class="mine-h">Le tue richieste</div>${rows.join('')}`;
   box.classList.remove('hidden');
 }
+// The artist under a title (a: since 2026-12-24; a setlist published before that has none).
+function artistOf(s) { return (s && (s.a || songById(s.id)?.a)) || ''; }
+function artistEl(s) { const a = artistOf(s); return a ? `<span class="artist">${esc(a)}</span>` : ''; }
 function songById(id) { return songs.find(s => s.id === id); }
 function isPlayed(s) { return !!info?.played?.[s.k || fbKey(s.id)]; }
 function reqCount(s) { return +(info?.requested?.[s.k || fbKey(s.id)] || 0); }
@@ -788,10 +792,10 @@ function songRow(s, mine) {
   const on = isLiked(s.id), open = info?.open === true;
   const heart = open ? '' : `<span class="heart mini${on ? ' on' : ''}" role="button" tabindex="0" onclick="toggleLike(${jsq(s.id)}, event)" aria-pressed="${on}" aria-label="${on ? 'Non mi piace più' : 'Mi piace'}">${on ? '❤' : '♡'}</span>`;
   return `<button class="song${isPlayed(s) ? ' played' : ''}" onclick="${open ? `openForm(${jsq(s.id)})` : `toggleLike(${jsq(s.id)}, event)`}">
-    <span class="song-title">${esc(s.t)}</span>${tags.join('')}${heart}
+    <span class="song-title">${esc(s.t)}${artistEl(s)}</span>${tags.join('')}${heart}
   </button>`;
 }
-// Song search: matches titles and tags; while it has text, the results replace the bubbles.
+// Song search: matches titles, artists and tags; while it has text, the results replace the bubbles.
 // "All titles" view (info.view === 'titles', chosen in the app when publishing): every song as a
 // row, in a random order, redrawn every couple of minutes (see maybeReshuffle).
 let shuffleRank = {}, shuffledAt = Date.now(), lastTouch = 0;
@@ -849,7 +853,7 @@ function openForm(songId) {
       <button class="btn btn-secondary btn-wide" onclick="closeSheet('form-sheet')">OK</button></div>`;
   } else {
     body.innerHTML = `
-      <div class="sheet-head"><h2>${s ? esc(s.t) : info.open !== true ? 'Scrivici qualcosa' : 'Un’altra canzone o due parole per noi'}</h2><button class="x" onclick="closeSheet('form-sheet')" aria-label="Chiudi">×</button></div>
+      <div class="sheet-head"><h2>${s ? esc(s.t) + artistEl(s) : info.open !== true ? 'Scrivici qualcosa' : 'Un’altra canzone o due parole per noi'}</h2><button class="x" onclick="closeSheet('form-sheet')" aria-label="Chiudi">×</button></div>
       ${s && isPlayed(s) ? '<p class="hint" style="text-align:left;margin-bottom:10px">Già suonata stasera — puoi comunque richiederla di nuovo.</p>' : ''}
       ${s ? '' : `<div class="fg"><label>${info.open !== true ? 'Un commento, un saluto, una dedica…' : 'Una canzone che non è in lista, un commento, un saluto…'}</label><textarea class="fi" id="rq-text" maxlength="200" placeholder="${info.open !== true ? 'es. Non vediamo l’ora!' : 'es. Harvest Moon – Neil Young, oppure: bellissima serata!'}"></textarea></div>`}
       <div class="fg"><label>Il tuo nome (facoltativo)</label><input class="fi" id="rq-name" maxlength="40" autocomplete="given-name" value="${esc(savedName())}"></div>
@@ -1084,7 +1088,7 @@ function renderEnd() {
   box.innerHTML = `<button class="btn btn-secondary btn-wide" id="end-note-btn" onclick="openPastForm(END_FORM)">✎ Com’è andata? Scrivici qualcosa</button>
     ${songs.length ? `<p class="or-pick">o metti un ❤ alle canzoni che ti sono piaciute</p><div class="sec-h">Stasera abbiamo suonato</div>` : ''}
     ${songs.map((s, i) => { const on = isLiked(s.id);
-      return `<button class="song" onclick="toggleLike(${jsq(s.id)}, event)" aria-pressed="${on}"><span class="num">${i + 1}</span><span class="song-title">${esc(s.t)}</span><span class="heart mini${on ? ' on' : ''}" aria-hidden="true">${on ? '❤' : '♡'}</span></button>`; }).join('')}`;
+      return `<button class="song" onclick="toggleLike(${jsq(s.id)}, event)" aria-pressed="${on}"><span class="num">${i + 1}</span><span class="song-title">${esc(s.t)}${artistEl(s)}</span><span class="heart mini${on ? ' on' : ''}" aria-hidden="true">${on ? '❤' : '♡'}</span></button>`; }).join('')}`;
 }
 addEventListener('hashchange', () => {
   if (!info) renderPast(); else if (info.open !== true || info.end) render(); else return;
@@ -1331,7 +1335,7 @@ else { poll(); countVisit(); }
 <script>
 // Old Safari (iOS 12/13) can't parse the script above (`?.`, `??`), so nothing in it ran:
 // load the converted copy instead. tools/build-legacy.mjs makes it and sets v (its hash).
-if (typeof render !== 'function') document.write('<script src="request-legacy.js?v=8333d94401"><\/script>');
+if (typeof render !== 'function') document.write('<script src="request-legacy.js?v=7841c19a81"><\/script>');
 </script>
 </body>
 </html>

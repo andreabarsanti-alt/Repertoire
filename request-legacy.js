@@ -366,7 +366,7 @@ function renderNow() {
     box.innerHTML = "";
     return;
   }
-  const row = (s, label, cls) => '<div class="now-row '.concat(cls).concat(label ? "" : " cont", '"><span class="now-text">').concat(label ? "<small>".concat(label, "</small>") : "", "<b>").concat(cls === "cur" ? '<span class="now-eq">\u{1F3B6}</span>' : "").concat(esc(s.t), "</b></span>").concat(s.id ? heartBtn(s.id) : "", "</div>");
+  const row = (s, label, cls) => '<div class="now-row '.concat(cls).concat(label ? "" : " cont", '"><span class="now-text">').concat(label ? "<small>".concat(label, "</small>") : "", "<b>").concat(cls === "cur" ? '<span class="now-eq">\u{1F3B6}</span>' : "").concat(esc(s.t), "</b>").concat(artistEl(s), "</span>").concat(s.id ? heartBtn(s.id) : "", "</div>");
   box.innerHTML = (cur ? row(cur, "Ora suoniamo", "cur") : "") + prevs.slice(0, 3).map((s, i) => row(s, i === 0 ? cur ? "Prima" : "Abbiamo appena suonato" : i === 1 ? "Prima ancora" : "", "prev")).join("");
   box.classList.remove("hidden");
 }
@@ -384,7 +384,7 @@ function renderMineSummary() {
   const rows = ids.map((id) => songById(id)).filter(Boolean).map((s) => {
     const k = s.k || fbKey(s.id);
     const [label, cls] = ETA_LABEL[eta[k]] || (isPlayed(s) ? ETA_LABEL.played : ["Richiesta", "req"]);
-    return '<div class="mine-row"><span class="mine-t">'.concat(esc(s.t), '</span><span class="mine-st ').concat(cls, '">').concat(label, "</span></div>");
+    return '<div class="mine-row"><span class="mine-t">'.concat(esc(s.t)).concat(artistEl(s), '</span><span class="mine-st ').concat(cls, '">').concat(label, "</span></div>");
   }).concat(texts.map((t) => '<div class="mine-row"><span class="mine-t">\u{1F4AC} '.concat(esc(t), '</span><span class="mine-st req">Richiesta</span></div>')));
   if (!rows.length) {
     box.classList.add("hidden");
@@ -393,6 +393,14 @@ function renderMineSummary() {
   }
   box.innerHTML = '<div class="mine-h">Le tue richieste</div>'.concat(rows.join(""));
   box.classList.remove("hidden");
+}
+function artistOf(s) {
+  var _a;
+  return s && (s.a || ((_a = songById(s.id)) == null ? void 0 : _a.a)) || "";
+}
+function artistEl(s) {
+  const a = artistOf(s);
+  return a ? '<span class="artist">'.concat(esc(a), "</span>") : "";
 }
 function songById(id) {
   return songs.find((s) => s.id === id);
@@ -603,7 +611,7 @@ function songRow(s, mine) {
   if (mine.includes(s.id)) tags.push('<span class="tag mine">L\'hai chiesta tu</span>');
   const on = isLiked(s.id), open = (info == null ? void 0 : info.open) === true;
   const heart = open ? "" : '<span class="heart mini'.concat(on ? " on" : "", '" role="button" tabindex="0" onclick="toggleLike(').concat(jsq(s.id), ', event)" aria-pressed="').concat(on, '" aria-label="').concat(on ? "Non mi piace pi\xF9" : "Mi piace", '">').concat(on ? "\u2764" : "\u2661", "</span>");
-  return '<button class="song'.concat(isPlayed(s) ? " played" : "", '" onclick="').concat(open ? "openForm(".concat(jsq(s.id), ")") : "toggleLike(".concat(jsq(s.id), ", event)"), '">\n    <span class="song-title">').concat(esc(s.t), "</span>").concat(tags.join("")).concat(heart, "\n  </button>");
+  return '<button class="song'.concat(isPlayed(s) ? " played" : "", '" onclick="').concat(open ? "openForm(".concat(jsq(s.id), ")") : "toggleLike(".concat(jsq(s.id), ", event)"), '">\n    <span class="song-title">').concat(esc(s.t)).concat(artistEl(s), "</span>").concat(tags.join("")).concat(heart, "\n  </button>");
 }
 let shuffleRank = {}, shuffledAt = Date.now(), lastTouch = 0;
 const SHUFFLE_MS = 15 * 6e4, IDLE_MS = 2e4;
@@ -670,7 +678,7 @@ function openForm(songId) {
   if (info.open !== true && songId) {
     body.innerHTML = '<div class="thanks"><div class="big">\u{1F512}</div><h2>Richieste chiuse</h2><p>La band non accetta richieste in questo momento.</p>\n      <button class="btn btn-secondary btn-wide" onclick="closeSheet(\'form-sheet\')">OK</button></div>';
   } else {
-    body.innerHTML = '\n      <div class="sheet-head"><h2>'.concat(s ? esc(s.t) : info.open !== true ? "Scrivici qualcosa" : "Un\u2019altra canzone o due parole per noi", '</h2><button class="x" onclick="closeSheet(\'form-sheet\')" aria-label="Chiudi">\xD7</button></div>\n      ').concat(s && isPlayed(s) ? '<p class="hint" style="text-align:left;margin-bottom:10px">Gi\xE0 suonata stasera \u2014 puoi comunque richiederla di nuovo.</p>' : "", "\n      ").concat(s ? "" : '<div class="fg"><label>'.concat(info.open !== true ? "Un commento, un saluto, una dedica\u2026" : "Una canzone che non \xE8 in lista, un commento, un saluto\u2026", '</label><textarea class="fi" id="rq-text" maxlength="200" placeholder="').concat(info.open !== true ? "es. Non vediamo l\u2019ora!" : "es. Harvest Moon \u2013 Neil Young, oppure: bellissima serata!", '"></textarea></div>'), '\n      <div class="fg"><label>Il tuo nome (facoltativo)</label><input class="fi" id="rq-name" maxlength="40" autocomplete="given-name" value="').concat(esc(savedName()), '"></div>\n      ').concat(s ? '<div class="fg"><label>Messaggio per la band (facoltativo)</label><textarea class="fi" id="rq-msg" maxlength="200" placeholder="Una dedica, un compleanno\u2026"></textarea></div>' : "", '\n      <p class="hint loc-hint">\u{1F4CD} Al momento dell\u2019invio il telefono pu\xF2 chiederti la posizione: serve solo a far sapere alla band che sei in sala. Puoi anche rifiutare.</p>\n      <div class="form-err" id="rq-err"></div>\n      <button class="btn btn-primary btn-wide" id="rq-send" onclick="sendRequest()">').concat(s ? "Invia richiesta" : "Invia", "</button>");
+    body.innerHTML = '\n      <div class="sheet-head"><h2>'.concat(s ? esc(s.t) + artistEl(s) : info.open !== true ? "Scrivici qualcosa" : "Un\u2019altra canzone o due parole per noi", '</h2><button class="x" onclick="closeSheet(\'form-sheet\')" aria-label="Chiudi">\xD7</button></div>\n      ').concat(s && isPlayed(s) ? '<p class="hint" style="text-align:left;margin-bottom:10px">Gi\xE0 suonata stasera \u2014 puoi comunque richiederla di nuovo.</p>' : "", "\n      ").concat(s ? "" : '<div class="fg"><label>'.concat(info.open !== true ? "Un commento, un saluto, una dedica\u2026" : "Una canzone che non \xE8 in lista, un commento, un saluto\u2026", '</label><textarea class="fi" id="rq-text" maxlength="200" placeholder="').concat(info.open !== true ? "es. Non vediamo l\u2019ora!" : "es. Harvest Moon \u2013 Neil Young, oppure: bellissima serata!", '"></textarea></div>'), '\n      <div class="fg"><label>Il tuo nome (facoltativo)</label><input class="fi" id="rq-name" maxlength="40" autocomplete="given-name" value="').concat(esc(savedName()), '"></div>\n      ').concat(s ? '<div class="fg"><label>Messaggio per la band (facoltativo)</label><textarea class="fi" id="rq-msg" maxlength="200" placeholder="Una dedica, un compleanno\u2026"></textarea></div>' : "", '\n      <p class="hint loc-hint">\u{1F4CD} Al momento dell\u2019invio il telefono pu\xF2 chiederti la posizione: serve solo a far sapere alla band che sei in sala. Puoi anche rifiutare.</p>\n      <div class="form-err" id="rq-err"></div>\n      <button class="btn btn-primary btn-wide" id="rq-send" onclick="sendRequest()">').concat(s ? "Invia richiesta" : "Invia", "</button>");
   }
   document.getElementById("form-sheet").classList.remove("hidden");
   setTimeout(() => {
@@ -962,7 +970,7 @@ function renderEnd() {
   box.classList.remove("hidden");
   box.innerHTML = '<button class="btn btn-secondary btn-wide" id="end-note-btn" onclick="openPastForm(END_FORM)">\u270E Com\u2019\xE8 andata? Scrivici qualcosa</button>\n    '.concat(songs2.length ? '<p class="or-pick">o metti un \u2764 alle canzoni che ti sono piaciute</p><div class="sec-h">Stasera abbiamo suonato</div>' : "", "\n    ").concat(songs2.map((s, i) => {
     const on = isLiked(s.id);
-    return '<button class="song" onclick="toggleLike('.concat(jsq(s.id), ', event)" aria-pressed="').concat(on, '"><span class="num">').concat(i + 1, '</span><span class="song-title">').concat(esc(s.t), '</span><span class="heart mini').concat(on ? " on" : "", '" aria-hidden="true">').concat(on ? "\u2764" : "\u2661", "</span></button>");
+    return '<button class="song" onclick="toggleLike('.concat(jsq(s.id), ', event)" aria-pressed="').concat(on, '"><span class="num">').concat(i + 1, '</span><span class="song-title">').concat(esc(s.t)).concat(artistEl(s), '</span><span class="heart mini').concat(on ? " on" : "", '" aria-hidden="true">').concat(on ? "\u2764" : "\u2661", "</span></button>");
   }).join(""));
 }
 addEventListener("hashchange", () => {
