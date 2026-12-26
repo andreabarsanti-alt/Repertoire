@@ -532,6 +532,29 @@ const TESTS = {
     eq(app.crdReqHtml('zz', list), '', 'not requested: nothing');
     eq(app.crdReqHtml('c3', list).includes('<b>'), false, 'names are escaped');
   },
+  '🙋 Requests sections: where they stand, what they list'(app, eq) {
+    const f = fixture();
+    app.db = app.composeDb(clone(f.cat), clone(f.band), clone(f.user), null);
+    const song = id => ({ type: 'song', songId: id }), sec = reqs => ({ type: 'section', name: 'S', ...(reqs ? { reqs: true } : {}) });
+    const sl = { items: [sec(), song('a1'), song('a1'), sec(true), { type: 'section-end' }, song('b2'), sec(true)] };
+    eq([app.setReqStops(sl, false), app.setReqStops(sl, true)], [[2, 3], [1, 2]], 'songs before each one; the Live tab counts a repeat once');
+    const st = [2, 4];
+    eq([app.crdListStop(st, 0, 1), app.crdListStop(st, 1, 2), app.crdListStop(st, 1.5, 2), app.crdListStop(st, 2, 3), app.crdListStop(st, 3, -1), app.crdListStop(undefined, 0, 1)],
+      [-1, 2, 2, -1, 4, -1], 'between two songs, after a request, past it, at the end, none');
+    const list = [
+      { id: '1', songId: 'b2', at: 1 }, { id: '2', text: 'Play Volare', at: 2 }, { id: '3', text: ' play  volare', at: 3 }, { id: '4', text: 'Ciao', at: 1, status: 'dismissed' },
+      { id: '5', songId: 'a1', at: 1 }, { id: '6', songId: 'gone', at: 1 }, { id: '7', songId: 'b2', at: 4, status: 'played' },
+    ];
+    const ids = (inSet, played) => app.liveReqWaiting(list, new Set(inSet), id => played.includes(id)).map(g => g.reqs.map(r => r.id));
+    eq(ids(['a1'], []), [['2', '3'], ['1']], 'messages too, not the setlist\'s, dismissed or deleted songs');
+    eq(ids([], ['b2']), [['2', '3'], ['5']], 'played ones left out');
+    const b = clone(f.band); app.slIids(b.setlists[0]); app.db.setlists = [clone(b.setlists[0])];
+    app.db.setlists[0].items[0].reqs = true;
+    const ops = app.setlistOps({ band: b }, { band: b }, new Set());
+    eq(ops[0].items[0].changes, { reqs: { from: '', to: true } }, 'a mate\'s change is proposed');
+    app.setlistApply(b.setlists[0], ops[0]);
+    eq(b.setlists[0].items[0].reqs, true, 'and applied');
+  },
   'Italian: patterns match whole messages, with singular and plural'(app, eq) {
     const it = app.trIt;
     eq([it('1 song'), it('12 songs'), it('⏱ 1 song · 3:30 · 2:00 left')], ['1 canzone', '12 canzoni', '⏱ 1 canzone · 3:30 · mancano 2:00'], 'counts');
