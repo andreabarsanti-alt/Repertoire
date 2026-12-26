@@ -540,10 +540,16 @@ const TESTS = {
     app.db = app.composeDb(clone(f.cat), clone(f.band), clone(f.user), null);
     const song = id => ({ type: 'song', songId: id }), sec = reqs => ({ type: 'section', name: 'S', ...(reqs ? { reqs: true } : {}) });
     const sl = { items: [sec(), song('a1'), song('a1'), sec(true), { type: 'section-end' }, song('b2'), sec(true)] };
-    eq([app.setReqStops(sl, false), app.setReqStops(sl, true)], [[2, 3], [1, 2]], 'songs before each one; the Live tab counts a repeat once');
-    const st = [2, 4];
-    eq([app.crdListStop(st, 0, 1), app.crdListStop(st, 1, 2), app.crdListStop(st, 1.5, 2), app.crdListStop(st, 2, 3), app.crdListStop(st, 3, -1), app.crdListStop(undefined, 0, 1)],
-      [-1, 2, 2, -1, 4, -1], 'between two songs, after a request, past it, at the end, none');
+    const at = (sl, once) => app.liveStops(sl, once).map(s => [s.kind, s.at, s.end]);
+    eq([at(sl, false), at(sl, true)], [[['reqs', 2, 2], ['reqs', 3, 3]], [['reqs', 1, 1], ['reqs', 2, 2]]], 'songs before each one; the Live tab counts a repeat once');
+    const st = [{ kind: 'reqs', at: 2, end: 2 }, { kind: 'encore', at: 4, end: 7 }], next = (i, j) => app.crdListStops(st, i, j).map(s => s.at);
+    eq([next(0, 1), next(1, 2), next(1.5, 2), next(2, 3), next(3, -1), next(5, -1), next(6, 7), next(7, -1), app.crdListStops(undefined, 0, 1)],
+      [[], [2], [2], [], [4], [4], [4], [], []], 'between two songs, after a request, past it, at the end, inside an encore, after it, none');
+    const enc = { items: [song('a1'), { type: 'section', name: 'E', encore: true }, song('b2'), song('a1'), { type: 'section-end' }] };
+    eq([at(enc, false), at(enc, true), [...app.livePlannedIds(enc)]], [[['encore', 1, 3]], [['encore', 1, 2]], ['a1']], 'an encore\'s songs aren\'t planned, unless they\'re in the setlist too');
+    const kinds = items => { app.sectionReqsClose(items); return items.map(x => x.songId || (x.type === 'section' ? (x.reqs ? 'R' : 'S') : '/')).join(' '); }, end = { type: 'section-end' };
+    eq([kinds([sec(true), song('a1'), song('b2')]), kinds([sec(true), song('a1'), end, song('b2')]), kinds([sec(true), end, song('a1')]), kinds([sec(true), sec(), song('a1')]), kinds([sec(true)])],
+      ['R / a1 b2', 'R / a1 b2', 'R / a1', 'R S a1', 'R'], 'a requests section holds no songs: they come after it');
     const list = [
       { id: '1', songId: 'b2', at: 1 }, { id: '2', text: 'Play Volare', at: 2 }, { id: '3', text: ' play  volare', at: 3 }, { id: '4', text: 'Ciao', at: 1, status: 'dismissed' },
       { id: '5', songId: 'a1', at: 1 }, { id: '6', songId: 'gone', at: 1 }, { id: '7', songId: 'b2', at: 4, status: 'played' },

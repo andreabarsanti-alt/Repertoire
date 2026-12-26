@@ -80,7 +80,7 @@ The repo files, the in-memory `db`, field meanings, sync and backups.
 
 - `song` items resolve to `altSongId` instead of `songId` when `useAlt` is true — lets a slot's live song be swapped without reordering.
 - `section` items are collapsible chapter headings that live inline in the same flat `items` array — every `song` item after one belongs to it by position (not by any nested/reference structure) up to the next boundary: another `section`, an explicit `section-end`, or the end of the list. `collapsed` just controls whether those rows are rendered; it never changes what plays, prints, or counts.
-- `section.reqs` (`true` or absent): a 🙋 Requests section, see [setlists.md](setlists.md). In `SL_ITEM_FIELDS`, so a mate's change to it is proposed.
+- `section.reqs` / `section.encore` (`true` or absent, never both): a 🙋 Requests or ✨ Encore section, see [setlists.md](setlists.md). In `SL_ITEM_FIELDS`, so a mate's change to them is proposed.
 - `section-end` items are an invisible boundary marker with no other fields — they close a section early instead of letting it run to the next header. See "Sections" below.
 - Legacy setlists with a flat `songIds: [id, ...]` array are migrated to `items` on load (`migrateSetlists()`), which also silently drops any leftover `subset` items from the retired embed-another-setlist feature (replaced by `section`). The same pass backfills a missing `setlist.type` — `'generic'` by default, except a handful of known pre-existing gigs matched by name (`LEGACY_LIVE_DATES`) that get `'live'` plus their date, so setlists saved before the live/generic split still land in the right list.
 

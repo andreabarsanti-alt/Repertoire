@@ -1587,8 +1587,9 @@ label.cb.cb, span.cb.cb { display: inline-grid; }   /* over .fg label, .f-checks
   <div class="modal">
     <h2 id="section-modal-title">Add Section</h2>
     <div class="fg"><label>Name *</label><input class="fi" id="f-section-name" type="text" placeholder="e.g. Set 1, Encore…" onkeydown="if(event.key==='Enter')saveSection()"></div>
-    <div class="fg"><label class="cb"><input type="checkbox" id="f-section-reqs" onchange="sectionReqsToggle(this.checked)"><span class="cb-on">🙋 Requests section</span><span class="cb-off">Normal section</span></label>
-      <div class="adm-dim" id="f-section-reqs-hint" style="font-size:.78rem;margin-top:8px">While a live runs, the Live tab lists here the requests and messages still waiting that aren't in the setlist. Going to the next song opens it, if any are waiting.</div></div>
+    <div class="fg"><label>Type</label><select class="fi" id="f-section-kind" onchange="sectionKindSet(this.value)">
+        <option value="">Normal section</option><option value="reqs">🙋 Requests section</option><option value="encore">✨ Encore section</option></select>
+      <div class="adm-dim" id="f-section-kind-hint" style="font-size:.78rem;margin-top:8px"></div></div>
     <div class="modal-footer">
       <button class="btn btn-secondary" onclick="closeModal('section-modal')">Cancel</button>
       <button class="btn btn-primary"   onclick="saveSection()">Save</button>
@@ -2271,6 +2272,11 @@ document.addEventListener('click', e => {
 // Guests (no token) keep nothing; a temporary song from the global lead is never saved.
 function save() {
   if (IS_GUEST) return;
+  db.setlists.forEach(sl => {         // a Requests section never holds songs, whatever put them there
+    const it = sl.id === activeSetId && selectedItemIdx !== null ? (sl.items || [])[selectedItemIdx] : null;
+    sectionReqsClose(sl.items || []);
+    if (it) selectedItemIdx = sl.items.indexOf(it);
+  });
   localStorage.setItem(STORAGE_KEY, JSON.stringify(db.songs.some(s => s.tmp) ? { ...db, songs: db.songs.filter(s => !s.tmp) } : db));
   syncLocalSoon();                    // the Local tab and its count
 }
@@ -3054,7 +3060,7 @@ function songEditOp(s, id, c0, b0, cc, cb, refused, skip, tune = db.tuneUp) {
 }
 // ── Setlist proposals (Phase 6 step 21) ──
 const SL_FIELDS = ['name', 'type', 'date', 'liveType', 'img'];
-const SL_ITEM_FIELDS = ['type', 'songId', 'altSongId', 'useAlt', 'name', 'reqs'];   // collapsed is display only
+const SL_ITEM_FIELDS = ['type', 'songId', 'altSongId', 'useAlt', 'name', 'reqs', 'encore'];   // collapsed is display only
 const slItem = it => { const o = {}; SL_ITEM_FIELDS.forEach(f => { const v = propNorm(it[f]); if (v !== '') o[f] = v; }); return o; };
 const slSig = sl => JSON.stringify([SL_FIELDS.map(f => propNorm(sl?.[f])), (sl?.items || []).map(it => [it.iid, slItem(it)])]);
 function setlistOps(base, cur, refused, d = db) {
@@ -3478,7 +3484,7 @@ function propSetlistHtml(op, id) {
     if (x.op === 'move') return `<div>↕ ${t} moved ${after} ${has(x.iid) ? '<span class="prop-st ok">✓</span>' : '<span class="prop-st same">no longer there</span>'}</div>`;
     return Object.entries(x.changes || {}).map(([f, ch]) => {
       const now = has(x.iid) ? propNorm(curItem(x.iid)[f]) : '', clean = propEq(now, ch.from), same = propEq(now, ch.to);
-      const what = f === 'reqs' ? (ch.to ? 'requests section' : 'normal section') : f === 'useAlt' ? (ch.to ? 'plays the alternate' : 'plays the main song') : f === 'altSongId' ? (ch.to ? `alternate: ${esc(db.songs.find(s => s.id === ch.to)?.title || 'a song')}` : 'no alternate') : f === 'songId' ? `song: ${esc(db.songs.find(s => s.id === ch.to)?.title || 'a song')}` : `${esc(f)}: ${propShow(ch.to)}`;
+      const what = f === 'reqs' ? (ch.to ? 'requests section' : 'not a requests section') : f === 'encore' ? (ch.to ? 'encore section' : 'not an encore section') : f === 'useAlt' ? (ch.to ? 'plays the alternate' : 'plays the main song') : f === 'altSongId' ? (ch.to ? `alternate: ${esc(db.songs.find(s => s.id === ch.to)?.title || 'a song')}` : 'no alternate') : f === 'songId' ? `song: ${esc(db.songs.find(s => s.id === ch.to)?.title || 'a song')}` : `${esc(f)}: ${propShow(ch.to)}`;
       return `<div>✎ ${t} — ${what} ${!has(x.iid) ? '<span class="prop-st same">no longer there</span>' : same ? '<span class="prop-st same">already</span>' : clean ? '<span class="prop-st ok">✓</span>'
         : `<span class="prop-st cf">⚠ changed meanwhile</span> <select class="fi" id="${id}-i-${x.iid.replace(/[^\w-]/g, '_')}-${f}" style="font-size:.75rem;padding:2px"><option value="to">use proposed</option><option value="now">keep current</option></select>`}</div>`;
     }).join('');
@@ -5109,29 +5115,30 @@ function crdListFrom(from, id, at = -1) {
   const set = from === 'live' ? liveSetId() : activeSetId, sl = db.setlists.find(x => x.id === set);
   const ids = (from === 'live' ? liveSetSongs(sl) : resolvePlayableSongs(sl)).map(s => s.id);
   if (!ids.length) return null;
-  let i = ids[at] === id ? at : ids.indexOf(id);
-  if (i < 0) {   // Live: a song outside the setlist (a request) sits just after the last setlist song opened
-    const seen = liveRec ? getLiveNow().hist.find(x => ids.includes(x)) : null;
+  let i = at === -2 ? -1 : ids[at] === id ? at : ids.indexOf(id);   // −2 = opened as a request, an encore song too
+  if (i < 0) {   // Live: a request sits just after the last setlist song opened
+    const planned = livePlannedIds(sl), seen = liveRec ? getLiveNow().hist.find(x => planned.has(x)) : null;
     i = (crdLiveAt && crdLiveAt.set === set ? Math.min(crdLiveAt.i, ids.length - 1) : ids.indexOf(seen)) + 0.5;
   }
-  return { from, set, ids, i, stops: setReqStops(sl, from === 'live') };
+  return { from, set, ids, i, stops: liveStops(sl, from === 'live') };
 }
-// The first 🙋 Requests section between place i and the next song j (−1 = no next song), or −1.
-function crdListStop(stops, i, j) {
-  const p = (stops || []).find(p => p > i && (j < 0 || p <= j));
-  return p === undefined ? -1 : p;
+// The 🙋 Requests and ✨ Encore sections to try when going on from place i to the next song j (−1 = no
+// next song), in order; an encore we're in comes again, to pick another.
+function crdListStops(stops, i, j) {
+  return (stops || []).filter(s => (s.at > i && (j < 0 || s.at <= j)) || (s.kind === 'encore' && i >= s.at && i < s.end));
 }
-// Reached a 🙋 Requests section (Andrea, 2026-12-26): leaves the reader for the Live tab, at that
-// section. A request opened from there, then Next, carries on from this place in the setlist.
-function crdGoRequests(L, stop) {
+// Reached one (Andrea, 2026-12-26): leaves the reader for the Live tab, at that section. A request
+// opened from there, then Next, carries on from this place in the setlist.
+function crdGoStop(L, stop) {
   closeCrdReader();
-  crdLiveAt = { set: L.set, i: stop - 1 };
+  const k = L.stops.indexOf(stop), at = liveStops(db.setlists.find(x => x.id === L.set), true)[k];
+  crdLiveAt = { set: L.set, i: (at || stop).at - 1 };
   document.querySelector('.tab-btn[data-tab="live"]')?.click();
-  document.querySelectorAll('#live-songs .live-reqsec')[L.stops.indexOf(stop)]?.scrollIntoView();
+  document.querySelectorAll('#live-songs .live-stop')[k]?.scrollIntoView();
 }
 // The next place (dir 1 / −1) in ids that ok() accepts, or −1.
 function crdListStep(ids, i, dir, ok) {
-  for (let j = dir > 0 ? Math.floor(i) + 1 : Math.ceil(i) - 1; j >= 0 && j < ids.length; j += dir) if (ok(ids[j])) return j;
+  for (let j = dir > 0 ? Math.floor(i) + 1 : Math.ceil(i) - 1; j >= 0 && j < ids.length; j += dir) if (ok(ids[j], j)) return j;
   return -1;
 }
 // When the open song was first played (auto-scroll started), for its duration.
@@ -5152,17 +5159,23 @@ function crdStoreDur() {
 // Opens the next (dir 1) or previous (−1) song of the list. False when there's none before this one.
 function crdGoSong(dir) {
   const L = crdList, old = crdSongId, song = id => db.songs.find(x => x.id === id);
-  const j = crdListStep(L.ids, L.i, dir, id => !!song(id)?.crd);
+  // During the live on this setlist, Next stops at the Requests and Encore sections; encore songs are
+  // picked in the Live tab, never opened by themselves.
+  const live = dir > 0 && !!liveRec && L.set === liveSetId(), stops = L.stops || [];
+  const inEncore = k => live && stops.some(s => s.kind === 'encore' && k >= s.at && k < s.end);
+  const j = crdListStep(L.ids, L.i, dir, (id, k) => !!song(id)?.crd && !inEncore(k));
   if (j < 0 && dir < 0) return false;
   const note = dir > 0 ? crdStoreDur() : '';
-  const titles = ids => ids.map(id => song(id)?.title).filter(Boolean);
+  const titles = ids => ids.map(song).filter(s => s && !s.crd).map(s => s.title);
   const say = (sk, extra) => { const m = [note, sk.length ? tr('No chord sheet, skipped:') + ' ' + sk.join(', ') : '', extra].filter(Boolean).join(' · '); if (m) toast(m, 3500); };
-  const stop = dir > 0 && liveRec && L.set === liveSetId() ? crdListStop(L.stops, L.i, j) : -1;
-  if (stop >= 0) {   // with nothing waiting there, it goes on to the next song
-    const inSet = new Set(liveSetSongs(db.setlists.find(x => x.id === L.set)).map(s => s.id)), isPlayed = livePlayedTest();
-    if (liveReqWaiting(liveReqList(), inSet, id => id === old || isPlayed(id)).length) {
-      crdGoRequests(L, stop);
-      say(titles(L.ids.slice(Math.floor(L.i) + 1, stop)));
+  const tries = live ? crdListStops(stops, L.i, j) : [];
+  if (tries.length) {   // with nothing waiting (or no encore song left) there, it goes on
+    const played = livePlayedTest(), isPlayed = id => id === old || played(id);
+    const planned = livePlannedIds(db.setlists.find(x => x.id === L.set));
+    const stop = tries.find(s => s.kind === 'encore' ? L.ids.slice(s.at, s.end).some(id => !isPlayed(id)) : liveReqWaiting(liveReqList(), planned, isPlayed).length);
+    if (stop) {
+      crdGoStop(L, stop);
+      say(titles(L.ids.slice(Math.floor(L.i) + 1, stop.at)));
       return true;
     }
   }
@@ -5172,7 +5185,7 @@ function crdGoSong(dir) {
   if (dir > 0 && liveRec) liveAutoPlayed(old);     // as when closing it; Now playing follows from the open below
   crdSongId = null;                                // the same song twice in a row opens again from the top
   openCrdReader(L.ids[j], { ...L, i: j });
-  say(skipped, stop >= 0 ? tr('No requests waiting') : '');
+  say(skipped, tries.some(s => s.kind === 'reqs') ? tr('No requests waiting') : '');
   return true;
 }
 // At the bottom: as far down as auto-scroll takes the sheet (the last line in the upper half), or the
@@ -6425,7 +6438,7 @@ function slBlockLen(items, idx) {
 function collapsedBefore(items, pos) {
   let collapsed = false;
   for (let j = 0; j < pos; j++) {
-    if (items[j].type === 'section') collapsed = !!items[j].collapsed;
+    if (items[j].type === 'section') collapsed = !!(items[j].collapsed || items[j].reqs);   // a Requests section can't be entered either
     else if (items[j].type === 'section-end') collapsed = false;
   }
   return collapsed;
@@ -6599,9 +6612,10 @@ function sectionBlock(item, i, total, items) {
   const blockEnd = sectionBlockEnd(items, i);
   return `<div class="section-block drag-item${selected?' selected':''}" data-idx="${i}" onclick="selectItem(${i})" title="Click to select — new songs and sections are inserted right after the selected item">
     <span class="drag-handle">⠿</span>
-    <button class="section-collapse" onclick="event.stopPropagation();toggleSectionCollapsed(${i})" title="${item.collapsed?'Expand':'Collapse'}">${item.collapsed?'▸':'▾'}</button>
+    <button class="section-collapse"${item.reqs ? ' style="visibility:hidden"' : ''} onclick="event.stopPropagation();toggleSectionCollapsed(${i})" title="${item.collapsed?'Expand':'Collapse'}">${item.collapsed?'▸':'▾'}</button>
     <span class="section-name">${esc(item.name || 'Section')}</span>
     ${item.reqs ? '<span class="section-badge" title="While a live runs, lists the requests waiting that aren\'t in the setlist">🙋 Requests</span>' : ''}
+    ${item.encore ? '<span class="section-badge" title="Songs to pick from at the end; if requested they count as not planned">✨ Encore</span>' : ''}
     ${item.reqs && !count ? '' : `<span class="section-badge">${count} song${count!==1?'s':''}</span>`}
     <div class="sl-btns">
       <button class="btn btn-secondary btn-sm btn-icon" onclick="event.stopPropagation();renameSection(${i})" title="Edit section">✎</button>
@@ -6647,7 +6661,7 @@ function sectionOut(items, idx) {
 function sectionJustAbove(items, idx) {
   let closed = false, songs = false;
   for (let j = idx - 1; j >= 0; j--) {
-    if (items[j].type === 'section') return closed ? j : null;
+    if (items[j].type === 'section') return closed && !items[j].reqs ? j : null;
     if (items[j].type === 'section-end') { if (songs) return null; closed = true; }   // songs between two ends are loose
     else if (resolveItemSong(items[j])) { if (!closed) return null; songs = true; }
   }
@@ -6760,7 +6774,7 @@ function moveSlSong(idx, dir) {
     // Not nested -- approaching a fresh section from outside. Entering it is the single step
     // here: lands as its first song if expanded, or skips the whole block if collapsed (a
     // collapsed section can't show an "inside" landing spot -- same rule drag-and-drop uses).
-    return doMove(items, idx, 1, next.collapsed ? sectionBlockEnd(items, idx + 1) : idx + 2);
+    return doMove(items, idx, 1, next.collapsed || next.reqs ? sectionBlockEnd(items, idx + 1) : idx + 2);
   }
   return doMove(items, idx, 1, idx + 2); // plain song, or an existing section-end
 }
@@ -6860,31 +6874,43 @@ function openSectionModal(idx) {
   const existing = editSectionIdx !== null ? sl.items[editSectionIdx] : null;
   document.getElementById('section-modal-title').textContent = existing ? 'Edit Section' : 'Add Section';
   document.getElementById('f-section-name').value = existing?.name || '';
-  document.getElementById('f-section-reqs').checked = !!existing?.reqs;
-  sectionReqsToggle(!!existing?.reqs);
+  const kind = existing?.reqs ? 'reqs' : existing?.encore ? 'encore' : '';
+  document.getElementById('f-section-kind').value = kind;
+  sectionKindSet(kind);
   openModal('section-modal');
   document.getElementById('f-section-name').focus();
 }
 
-// 🙋 Requests section (Andrea, 2026-12-26): a section whose `reqs` is on. In the Live tab, while a live
-// runs, it lists the waiting requests that aren't in the setlist (liveReqWaiting).
-function sectionReqsToggle(on) {
-  document.getElementById('f-section-reqs-hint').style.display = on ? '' : 'none';
-  const n = document.getElementById('f-section-name');
-  if (on && !n.value.trim()) n.value = tr('Requests');
+// Section types (Andrea, 2026-12-26), one flag on the header, both used by the Live tab while a live runs:
+// 🙋 `reqs` lists the waiting requests that aren't planned (liveReqWaiting) and never holds songs;
+// ✨ `encore` holds songs to pick from, which count as not planned when someone requests them.
+const SECTION_KINDS = {
+  reqs: { name: 'Requests', hint: "While a live runs, the Live tab lists here the requests and messages still waiting that aren't in the setlist. Going to the next song opens it, if any are waiting. It can't hold songs." },
+  encore: { name: 'Encore', hint: 'Songs to pick from at the end. If someone requests one, it shows with the requests like a song outside the setlist, so you can play it earlier. Going to the next song opens the Live tab here, to choose.' },
+};
+function sectionKindSet(kind) {
+  const k = SECTION_KINDS[kind], n = document.getElementById('f-section-name'), v = n.value.trim();
+  const hint = document.getElementById('f-section-kind-hint');
+  hint.textContent = k ? k.hint : ''; hint.style.display = k ? '' : 'none';
+  if (k && (!v || Object.values(SECTION_KINDS).some(x => v === x.name || v === tr(x.name)))) n.value = tr(k.name);
+}
+// A Requests section closes right after its header: songs that would land in it come right after it.
+function sectionReqsClose(items) {
+  for (let k = 0; k < items.length - 1; k++)
+    if (items[k].type === 'section' && items[k].reqs && items[k + 1].type !== 'section' && items[k + 1].type !== 'section-end') sectionOut(items, k + 1);
 }
 
 function saveSection() {
-  const reqs = document.getElementById('f-section-reqs').checked;
+  const kind = document.getElementById('f-section-kind').value;
   const name = document.getElementById('f-section-name').value.trim();
   if (!name) { toast('Name is required'); return; }
   const sl = db.setlists.find(s => s.id === activeSetId); if (!sl) return;
   sl.items = sl.items || [];
   if (editSectionIdx !== null) {
     const item = sl.items[editSectionIdx];
-    if (item) { item.name = name; if (reqs) item.reqs = true; else delete item.reqs; }
+    if (item) { item.name = name; delete item.reqs; delete item.encore; if (kind) item[kind] = true; }
   } else {
-    const newItem = { type: 'section', name, collapsed: false, ...(reqs ? { reqs: true } : {}) };
+    const newItem = { type: 'section', name, collapsed: false, ...(kind ? { [kind]: true } : {}) };
     if (selectedItemIdx !== null && selectedItemIdx < sl.items.length) {
       const insertAt = selectedItemIdx + 1;
       // A section otherwise runs open-ended until the next boundary (another section, or the
@@ -6972,7 +6998,7 @@ function onSlDragMove(e) {
     if (e.clientY >= rect.top && e.clientY <= rect.bottom) {
       const before = e.clientY < rect.top + rect.height / 2;
       const targetItem = items[di];
-      if (!before && targetItem.type === 'section' && (blockLen > 1 || targetItem.collapsed)) {
+      if (!before && targetItem.type === 'section' && (blockLen > 1 || targetItem.collapsed || targetItem.reqs)) {
         dropIdx = sectionBlockEnd(items, di);
       } else {
         dropIdx = di + (before ? 0 : 1);
@@ -8514,10 +8540,17 @@ const I18N_IT = /*I18N-DICT-START*/{
 "Edit section": "Modifica sezione",
 "Section saved": "Sezione salvata",
 "🙋 Requests section": "🙋 Sezione richieste",
+"✨ Encore section": "✨ Sezione bis",
+"✨ Encore": "✨ Bis",
+"Encore": "Bis",
 "requests section": "sezione richieste",
-"normal section": "sezione normale",
+"not a requests section": "non più sezione richieste",
+"encore section": "sezione bis",
+"not an encore section": "non più sezione bis",
+"Songs to pick from at the end; if requested they count as not planned": "Canzoni tra cui scegliere alla fine; se richieste contano come fuori scaletta",
+"Songs to pick from at the end. If someone requests one, it shows with the requests like a song outside the setlist, so you can play it earlier. Going to the next song opens the Live tab here, to choose.": "Canzoni tra cui scegliere alla fine. Se qualcuno ne chiede una, compare tra le richieste come una canzone fuori scaletta, così puoi suonarla prima. Passando alla canzone successiva la scheda Live si apre qui, per scegliere.",
 "Normal section": "Sezione normale",
-"While a live runs, the Live tab lists here the requests and messages still waiting that aren't in the setlist. Going to the next song opens it, if any are waiting.": "Mentre un live è in corso, la scheda Live elenca qui le richieste e i messaggi ancora in attesa che non sono in scaletta. Passando alla canzone successiva si apre, se ce ne sono.",
+"While a live runs, the Live tab lists here the requests and messages still waiting that aren't in the setlist. Going to the next song opens it, if any are waiting. It can't hold songs.": "Mentre un live è in corso, la scheda Live elenca qui le richieste e i messaggi ancora in attesa che non sono in scaletta. Passando alla canzone successiva si apre, se ce ne sono. Non può contenere canzoni.",
 "While a live runs, lists the requests waiting that aren't in the setlist": "Mentre un live è in corso, elenca le richieste in attesa che non sono in scaletta",
 "Requested, already in the setlist ({#})": "Richieste già in scaletta ({})",
 "Requests not in the setlist show here while a live runs": "Le richieste fuori scaletta compaiono qui mentre un live è in corso",
@@ -10162,7 +10195,7 @@ async function fbBackupPush(cfg, quiet) {
 // ─────────────────────────────────────────
 // App build stamp (Italian time), shown at the bottom of the header ⋯ menu so a reload can be
 // checked against the latest deploy. Bump it in every commit that changes the app.
-const APP_BUILD = '2026-12-26 15:47';
+const APP_BUILD = '2026-12-26 15:56';
 document.getElementById('app-build').textContent = 'Build ' + APP_BUILD;
 
 const UG_TYPES = ['ukulele-chords','bass-tabs','drum-tabs','power-tab','chords','tabs','tab','official','pro'];
@@ -11046,7 +11079,7 @@ function liveEtaMap() {
   const played = liveInfo?.played || {};
   const ids = new Set(liveReqList().filter(r => r.songId && r.status !== 'dismissed').map(r => r.songId));
   if (!ids.size) return {};
-  const set = liveNoSet() ? [] : liveSetSongs(db.setlists.find(x => x.id === liveSetId())).map(x => x.id);
+  const set = liveNoSet() ? [] : [...livePlannedIds(db.setlists.find(x => x.id === liveSetId()))];   // an encore song isn't planned
   const hist = getLiveNow().hist || [];
   const curId = liveRec ? hist.find(id => set.includes(id)) : null;
   const from = curId ? set.indexOf(curId) : 0;
@@ -11134,24 +11167,45 @@ function liveAudienceSongs(sl) {
 // each song once (a repeat is skipped, as in liveSetSongs), in setlist order.
 function liveSetRows(sl) {
   const seen = new Set(), out = [];
+  let encore = false;
   (sl?.items || []).forEach(it => {
-    if (it.type === 'section') { out.push({ section: it.name || 'Section', reqs: !!it.reqs }); return; }
+    if (it.type === 'section') { encore = !!it.encore; out.push({ section: it.name || 'Section', reqs: !!it.reqs, encore }); return; }
+    if (it.type === 'section-end') encore = false;
     if (it.type !== 'song') return;
     const s = resolveItemSong(it);
-    if (s && !seen.has(s.id)) { seen.add(s.id); out.push({ song: s }); }
+    if (s && !seen.has(s.id)) { seen.add(s.id); out.push({ song: s, encore }); }
   });
   return out;
 }
-// Where the 🙋 Requests sections stand in a setlist's song list: how many songs come before each one.
-// `once` = the Live tab's list, where a repeated song counts once (as in liveSetSongs).
-function setReqStops(sl, once) {
-  const seen = new Set(), out = [];
-  let n = 0;
+// The ids of the planned songs: the setlist's, without those that are only in ✨ Encore sections.
+function livePlannedIds(sl) {
+  const out = new Set();
+  let encore = false;
   (sl?.items || []).forEach(it => {
-    if (it.type === 'section') { if (it.reqs) out.push(n); return; }
+    if (it.type === 'section') encore = !!it.encore;
+    else if (it.type === 'section-end') encore = false;
+    else if (!encore) { const s = resolveItemSong(it); if (s) out.add(s.id); }
+  });
+  return out;
+}
+// Where the 🙋 Requests and ✨ Encore sections stand in a setlist's song list: `at` = how many songs
+// come before, `end` = after the encore's last song. `once` = the Live tab's list, where a repeated
+// song counts once (as in liveSetSongs).
+function liveStops(sl, once) {
+  const seen = new Set(), out = [];
+  let n = 0, enc = null;
+  (sl?.items || []).forEach(it => {
+    if (it.type === 'section') {
+      enc = null;
+      if (it.reqs || it.encore) out.push({ kind: it.reqs ? 'reqs' : 'encore', at: n, end: n });
+      if (it.encore && !it.reqs) enc = out[out.length - 1];
+      return;
+    }
+    if (it.type === 'section-end') { enc = null; return; }
     const s = resolveItemSong(it);
     if (!s || (once && seen.has(s.id))) return;
     seen.add(s.id); n++;
+    if (enc) enc.end = n;
   });
   return out;
 }
@@ -13562,7 +13616,7 @@ function liveReqGroup(reqs, done) {
 // songs not in it, free text; then oldest first.
 function liveReqRelevant(reqs) {
   const sl = db.setlists.find(x => x.id === liveSetId());
-  const inSet = new Set(sl ? liveSetSongs(sl).map(x => x.id) : []);
+  const inSet = livePlannedIds(sl);
   // Phase 2 step 12 (live-restructure.md §9, Andrea 2026-11-29): 1 friend named in the audience,
   // 2 named in the audience, 3 friend named not in the audience / no location, 4 friend unnamed in the
   // audience, 5 named with no location, 6 unnamed in the audience, 7 friend unnamed not in the audience
@@ -13761,7 +13815,7 @@ function renderLiveLists() {
     const isPlayed = playedTest(s.id);
     return `<div class="live-song${isPlayed ? ' played' : ''}">
       <span class="live-song-num">${num}</span>
-      <span class="live-song-title">${songTitleLink(s, { from: 'live' })}<span class="live-song-kch">${kchBadges(s)}</span>${msgs ? msgsHtml(s.id) : ''}</span>
+      <span class="live-song-title">${songTitleLink(s, { from: 'live', at: num === '+' ? -2 : -1 })}${num === '+' && inSet.has(s.id) ? ' <span class="section-badge">✨ Encore</span>' : ''}<span class="live-song-kch">${kchBadges(s)}</span>${msgs ? msgsHtml(s.id) : ''}</span>
       <span class="live-song-dur">${durCell(s)}</span>
       ${likes[s.id] ? `<span class="live-likes" title="Likes from the audience">❤ ${likes[s.id]}</span>` : ''}
       ${counts[s.id] ? `<span class="live-count" title="Pending requests">×${counts[s.id]}</span>` : ''}
@@ -13784,27 +13838,40 @@ function renderLiveLists() {
   };
   // 🙋 Requests sections (Andrea, 2026-12-26): while a live runs, what's waiting and not in the setlist
   // moves there (the whole list in each, if there are several); otherwise it stays in the rows underneath.
-  const waiting = liveReqWaiting(list, inSet, playedTest), served = liveReqDone(list, inSet, waiting);
+  const plannedIds = livePlannedIds(sl);   // without the encore
+  const waiting = liveReqWaiting(list, plannedIds, playedTest), served = liveReqDone(list, plannedIds, waiting);
   const groupHtml = g => g.reqs[0].songId ? row(db.songs.find(x => x.id === g.reqs[0].songId), '+') : textRow(g);
   // Requested songs that are in the setlist, played ones struck through (Andrea, 2026-12-26): folded by default, with their
   // place in the setlist; in each requests section, or under the setlist when there's none.
-  const planned = liveReqPlanned(list, inSet, playedTest);
+  const planned = liveReqPlanned(list, plannedIds, playedTest);
   const plannedHtml = () => planned.length ? `<details class="live-planned" ${livePlannedOpen ? 'open' : ''} ontoggle="livePlannedToggle(this)"><summary>Requested, already in the setlist (${planned.length})</summary>${
     planned.map(g => { const i = setSongs.findIndex(s => s.id === g.reqs[0].songId); return row(setSongs[i], i + 1, true); }).join('')}</details>` : '';
-  const reqSec = r => `<div class="live-reqsec"><div class="live-sec-h">🙋 ${esc(r.section)}${liveRec && waiting.length ? `<span class="live-sec-dur">${waiting.length}</span>` : ''}</div>${
+  const reqSec = r => `<div class="live-reqsec live-stop"><div class="live-sec-h">🙋 ${esc(r.section)}${liveRec && waiting.length ? `<span class="live-sec-dur">${waiting.length}</span>` : ''}</div>${
     !liveRec ? '<div class="live-reqsec-note">Requests not in the setlist show here while a live runs</div>'
     : waiting.length ? waiting.map(groupHtml).join('') : '<div class="live-reqsec-note">No requests waiting</div>'}${liveRec ? served.map(groupHtml).join('') + plannedHtml() : ''}</div>`;
   let num = 0;
   // ⏱ Durations (Andrea, 2026-12-20): the setlist's total (and what's left once songs are played)
   // on top, each section's own total in its header.
   const lRows = liveSetRows(sl), secTot = [];
-  lRows.forEach(r => { if (r.section) secTot.push(0); else if (secTot.length) secTot[secTot.length - 1] += durOf(r.song); });
+  let lastSec = null;
+  lRows.forEach(r => { if (r.section) secTot.push(0); else if (secTot.length && (r.encore || !lastSec.encore)) secTot[secTot.length - 1] += durOf(r.song); if (r.section) lastSec = r; });
   const lSongs = lRows.filter(r => r.song).map(r => r.song);
   const totAll = lSongs.reduce((a, s) => a + durOf(s), 0);
   const totLeft = lSongs.reduce((a, s) => a + (playedTest(s.id) ? 0 : durOf(s)), 0);
   const totLine = lSongs.length ? `<div class="live-dur-tot">⏱ ${lSongs.length} song${lSongs.length === 1 ? '' : 's'} · ${durFmt(totAll)}${totLeft < totAll ? ` · ${durFmt(totLeft)} left` : ''}</div>` : '';
   let si = 0;
-  const setRows = lRows.map(r => r.reqs ? (si++, reqSec(r)) : r.section ? `<div class="live-sec-h">${esc(r.section)}${secTot[si] ? `<span class="live-sec-dur">${durFmt(secTot[si++])}</span>` : (si++, '')}</div>` : row(r.song, ++num)).join('');
+  let inEnc = false;   // an encore's songs share a box with its header
+  const setRows = lRows.map((r, k) => {
+    const close = inEnc && !(r.song && r.encore) ? '</div>' : '';
+    if (close) inEnc = false;
+    if (r.song) return close + row(r.song, ++num);
+    const dur = secTot[si++];
+    if (r.reqs) return close + reqSec(r);
+    const head = `<div class="live-sec-h">${r.encore ? '✨ ' : ''}${esc(r.section)}${dur ? `<span class="live-sec-dur">${durFmt(dur)}</span>` : ''}</div>`;
+    if (!r.encore) return close + head;
+    inEnc = true;
+    return close + '<div class="live-reqsec live-stop">' + head + (lRows[k + 1]?.song && lRows[k + 1].encore ? '' : '<div class="live-reqsec-note">No songs yet</div>');
+  }).join('') + (inEnc ? '</div>' : '');
   const moved = !!liveRec && lRows.some(r => r.reqs);
   const inSec = new Set(moved ? [...waiting, ...served].map(g => g.reqs[0].songId).filter(Boolean) : []);
   const under = extra.filter(s => !inSec.has(s.id)).map(s => row(s, '+')).join('') + (moved ? '' : [...waiting, ...served].filter(g => !g.reqs[0].songId).map(textRow).join(''));
@@ -13824,7 +13891,7 @@ boot();
 <script>
 // Old Safari (iOS 12/13) can't parse the script above (`?.`, `??`), so nothing in it ran:
 // load the converted copy instead. tools/build-legacy.mjs makes it and sets v (its hash).
-if (typeof boot !== 'function') document.write('<script src="legacy.js?v=9850262073"><\/script>');
+if (typeof boot !== 'function') document.write('<script src="legacy.js?v=32331d4169"><\/script>');
 </script>
 
 <div id="print-area"></div>

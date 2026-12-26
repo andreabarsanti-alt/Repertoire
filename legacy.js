@@ -414,6 +414,11 @@ document.addEventListener("click", (e) => {
 });
 function save() {
   if (IS_GUEST) return;
+  db.setlists.forEach((sl) => {
+    const it = sl.id === activeSetId && selectedItemIdx !== null ? (sl.items || [])[selectedItemIdx] : null;
+    sectionReqsClose(sl.items || []);
+    if (it) selectedItemIdx = sl.items.indexOf(it);
+  });
   localStorage.setItem(STORAGE_KEY, JSON.stringify(db.songs.some((s) => s.tmp) ? { ...db, songs: db.songs.filter((s) => !s.tmp) } : db));
   syncLocalSoon();
 }
@@ -1191,7 +1196,7 @@ function songEditOp(s, id, c0, b0, cc, cb, refused, skip, tune = db.tuneUp) {
   return Object.keys(changes).length ? { type: "editSong", id, title: s.title, changes } : null;
 }
 const SL_FIELDS = ["name", "type", "date", "liveType", "img"];
-const SL_ITEM_FIELDS = ["type", "songId", "altSongId", "useAlt", "name", "reqs"];
+const SL_ITEM_FIELDS = ["type", "songId", "altSongId", "useAlt", "name", "reqs", "encore"];
 const slItem = (it) => {
   const o = {};
   SL_ITEM_FIELDS.forEach((f) => {
@@ -1776,7 +1781,7 @@ function propSetlistHtml(op, id) {
     return Object.entries(x.changes || {}).map(([f, ch]) => {
       var _a4, _b2;
       const now = has(x.iid) ? propNorm(curItem(x.iid)[f]) : "", clean = propEq(now, ch.from), same = propEq(now, ch.to);
-      const what = f === "reqs" ? ch.to ? "requests section" : "normal section" : f === "useAlt" ? ch.to ? "plays the alternate" : "plays the main song" : f === "altSongId" ? ch.to ? "alternate: ".concat(esc(((_a4 = db.songs.find((s) => s.id === ch.to)) == null ? void 0 : _a4.title) || "a song")) : "no alternate" : f === "songId" ? "song: ".concat(esc(((_b2 = db.songs.find((s) => s.id === ch.to)) == null ? void 0 : _b2.title) || "a song")) : "".concat(esc(f), ": ").concat(propShow(ch.to));
+      const what = f === "reqs" ? ch.to ? "requests section" : "not a requests section" : f === "encore" ? ch.to ? "encore section" : "not an encore section" : f === "useAlt" ? ch.to ? "plays the alternate" : "plays the main song" : f === "altSongId" ? ch.to ? "alternate: ".concat(esc(((_a4 = db.songs.find((s) => s.id === ch.to)) == null ? void 0 : _a4.title) || "a song")) : "no alternate" : f === "songId" ? "song: ".concat(esc(((_b2 = db.songs.find((s) => s.id === ch.to)) == null ? void 0 : _b2.title) || "a song")) : "".concat(esc(f), ": ").concat(propShow(ch.to));
       return "<div>\u270E ".concat(t, " \u2014 ").concat(what, " ").concat(!has(x.iid) ? '<span class="prop-st same">no longer there</span>' : same ? '<span class="prop-st same">already</span>' : clean ? '<span class="prop-st ok">\u2713</span>' : '<span class="prop-st cf">\u26A0 changed meanwhile</span> <select class="fi" id="'.concat(id, "-i-").concat(x.iid.replace(/[^\w-]/g, "_"), "-").concat(f, '" style="font-size:.75rem;padding:2px"><option value="to">use proposed</option><option value="now">keep current</option></select>'), "</div>");
     }).join("");
   }).join("");
@@ -3642,26 +3647,26 @@ function crdListFrom(from, id, at = -1) {
   const set = from === "live" ? liveSetId() : activeSetId, sl = db.setlists.find((x) => x.id === set);
   const ids = (from === "live" ? liveSetSongs(sl) : resolvePlayableSongs(sl)).map((s) => s.id);
   if (!ids.length) return null;
-  let i = ids[at] === id ? at : ids.indexOf(id);
+  let i = at === -2 ? -1 : ids[at] === id ? at : ids.indexOf(id);
   if (i < 0) {
-    const seen = liveRec ? getLiveNow().hist.find((x) => ids.includes(x)) : null;
+    const planned = livePlannedIds(sl), seen = liveRec ? getLiveNow().hist.find((x) => planned.has(x)) : null;
     i = (crdLiveAt && crdLiveAt.set === set ? Math.min(crdLiveAt.i, ids.length - 1) : ids.indexOf(seen)) + 0.5;
   }
-  return { from, set, ids, i, stops: setReqStops(sl, from === "live") };
+  return { from, set, ids, i, stops: liveStops(sl, from === "live") };
 }
-function crdListStop(stops, i, j) {
-  const p = (stops || []).find((p2) => p2 > i && (j < 0 || p2 <= j));
-  return p === void 0 ? -1 : p;
+function crdListStops(stops, i, j) {
+  return (stops || []).filter((s) => s.at > i && (j < 0 || s.at <= j) || s.kind === "encore" && i >= s.at && i < s.end);
 }
-function crdGoRequests(L, stop) {
+function crdGoStop(L, stop) {
   var _a2, _b2;
   closeCrdReader();
-  crdLiveAt = { set: L.set, i: stop - 1 };
+  const k = L.stops.indexOf(stop), at = liveStops(db.setlists.find((x) => x.id === L.set), true)[k];
+  crdLiveAt = { set: L.set, i: (at || stop).at - 1 };
   (_a2 = document.querySelector('.tab-btn[data-tab="live"]')) == null ? void 0 : _a2.click();
-  (_b2 = document.querySelectorAll("#live-songs .live-reqsec")[L.stops.indexOf(stop)]) == null ? void 0 : _b2.scrollIntoView();
+  (_b2 = document.querySelectorAll("#live-songs .live-stop")[k]) == null ? void 0 : _b2.scrollIntoView();
 }
 function crdListStep(ids, i, dir, ok) {
-  for (let j = dir > 0 ? Math.floor(i) + 1 : Math.ceil(i) - 1; j >= 0 && j < ids.length; j += dir) if (ok(ids[j])) return j;
+  for (let j = dir > 0 ? Math.floor(i) + 1 : Math.ceil(i) - 1; j >= 0 && j < ids.length; j += dir) if (ok(ids[j], j)) return j;
   return -1;
 }
 let crdPlayedAt = 0;
@@ -3682,26 +3687,27 @@ function crdStoreDur() {
 }
 function crdGoSong(dir) {
   const L = crdList, old = crdSongId, song = (id) => db.songs.find((x) => x.id === id);
-  const j = crdListStep(L.ids, L.i, dir, (id) => {
+  const live = dir > 0 && !!liveRec && L.set === liveSetId(), stops = L.stops || [];
+  const inEncore = (k) => live && stops.some((s) => s.kind === "encore" && k >= s.at && k < s.end);
+  const j = crdListStep(L.ids, L.i, dir, (id, k) => {
     var _a2;
-    return !!((_a2 = song(id)) == null ? void 0 : _a2.crd);
+    return !!((_a2 = song(id)) == null ? void 0 : _a2.crd) && !inEncore(k);
   });
   if (j < 0 && dir < 0) return false;
   const note = dir > 0 ? crdStoreDur() : "";
-  const titles = (ids) => ids.map((id) => {
-    var _a2;
-    return (_a2 = song(id)) == null ? void 0 : _a2.title;
-  }).filter(Boolean);
+  const titles = (ids) => ids.map(song).filter((s) => s && !s.crd).map((s) => s.title);
   const say = (sk, extra) => {
     const m = [note, sk.length ? tr("No chord sheet, skipped:") + " " + sk.join(", ") : "", extra].filter(Boolean).join(" \xB7 ");
     if (m) toast(m, 3500);
   };
-  const stop = dir > 0 && liveRec && L.set === liveSetId() ? crdListStop(L.stops, L.i, j) : -1;
-  if (stop >= 0) {
-    const inSet = new Set(liveSetSongs(db.setlists.find((x) => x.id === L.set)).map((s) => s.id)), isPlayed = livePlayedTest();
-    if (liveReqWaiting(liveReqList(), inSet, (id) => id === old || isPlayed(id)).length) {
-      crdGoRequests(L, stop);
-      say(titles(L.ids.slice(Math.floor(L.i) + 1, stop)));
+  const tries = live ? crdListStops(stops, L.i, j) : [];
+  if (tries.length) {
+    const played = livePlayedTest(), isPlayed = (id) => id === old || played(id);
+    const planned = livePlannedIds(db.setlists.find((x) => x.id === L.set));
+    const stop = tries.find((s) => s.kind === "encore" ? L.ids.slice(s.at, s.end).some((id) => !isPlayed(id)) : liveReqWaiting(liveReqList(), planned, isPlayed).length);
+    if (stop) {
+      crdGoStop(L, stop);
+      say(titles(L.ids.slice(Math.floor(L.i) + 1, stop.at)));
       return true;
     }
   }
@@ -3713,7 +3719,7 @@ function crdGoSong(dir) {
   if (dir > 0 && liveRec) liveAutoPlayed(old);
   crdSongId = null;
   openCrdReader(L.ids[j], { ...L, i: j });
-  say(skipped, stop >= 0 ? tr("No requests waiting") : "");
+  say(skipped, tries.some((s) => s.kind === "reqs") ? tr("No requests waiting") : "");
   return true;
 }
 function crdAtBottom() {
@@ -4878,7 +4884,7 @@ function slBlockLen(items, idx) {
 function collapsedBefore(items, pos) {
   let collapsed = false;
   for (let j = 0; j < pos; j++) {
-    if (items[j].type === "section") collapsed = !!items[j].collapsed;
+    if (items[j].type === "section") collapsed = !!(items[j].collapsed || items[j].reqs);
     else if (items[j].type === "section-end") collapsed = false;
   }
   return collapsed;
@@ -4982,7 +4988,7 @@ function sectionBlock(item, i, total, items) {
   const count = sectionSongCount(items, i);
   const selected = i === selectedItemIdx;
   const blockEnd = sectionBlockEnd(items, i);
-  return '<div class="section-block drag-item'.concat(selected ? " selected" : "", '" data-idx="').concat(i, '" onclick="selectItem(').concat(i, ')" title="Click to select \u2014 new songs and sections are inserted right after the selected item">\n    <span class="drag-handle">\u283F</span>\n    <button class="section-collapse" onclick="event.stopPropagation();toggleSectionCollapsed(').concat(i, ')" title="').concat(item.collapsed ? "Expand" : "Collapse", '">').concat(item.collapsed ? "\u25B8" : "\u25BE", '</button>\n    <span class="section-name">').concat(esc(item.name || "Section"), "</span>\n    ").concat(item.reqs ? '<span class="section-badge" title="While a live runs, lists the requests waiting that aren\'t in the setlist">\u{1F64B} Requests</span>' : "", "\n    ").concat(item.reqs && !count ? "" : '<span class="section-badge">'.concat(count, " song").concat(count !== 1 ? "s" : "", "</span>"), '\n    <div class="sl-btns">\n      <button class="btn btn-secondary btn-sm btn-icon" onclick="event.stopPropagation();renameSection(').concat(i, ')" title="Edit section">\u270E</button>\n      <button class="btn btn-secondary btn-sm btn-icon" onclick="event.stopPropagation();moveSlSong(').concat(i, ',-1)" ').concat(i === 0 ? "disabled" : "", ' title="Up">\u2191</button>\n      <button class="btn btn-secondary btn-sm btn-icon" onclick="event.stopPropagation();moveSlSong(').concat(i, ',1)" ').concat(blockEnd >= total ? "disabled" : "", ' title="Down">\u2193</button>\n      <button class="btn btn-danger btn-sm btn-icon" onclick="event.stopPropagation();removeSlItem(').concat(i, ')" title="Remove section heading (songs stay, and join the section above)">\u2715</button>\n    </div>\n  </div>');
+  return '<div class="section-block drag-item'.concat(selected ? " selected" : "", '" data-idx="').concat(i, '" onclick="selectItem(').concat(i, ')" title="Click to select \u2014 new songs and sections are inserted right after the selected item">\n    <span class="drag-handle">\u283F</span>\n    <button class="section-collapse"').concat(item.reqs ? ' style="visibility:hidden"' : "", ' onclick="event.stopPropagation();toggleSectionCollapsed(').concat(i, ')" title="').concat(item.collapsed ? "Expand" : "Collapse", '">').concat(item.collapsed ? "\u25B8" : "\u25BE", '</button>\n    <span class="section-name">').concat(esc(item.name || "Section"), "</span>\n    ").concat(item.reqs ? '<span class="section-badge" title="While a live runs, lists the requests waiting that aren\'t in the setlist">\u{1F64B} Requests</span>' : "", "\n    ").concat(item.encore ? '<span class="section-badge" title="Songs to pick from at the end; if requested they count as not planned">\u2728 Encore</span>' : "", "\n    ").concat(item.reqs && !count ? "" : '<span class="section-badge">'.concat(count, " song").concat(count !== 1 ? "s" : "", "</span>"), '\n    <div class="sl-btns">\n      <button class="btn btn-secondary btn-sm btn-icon" onclick="event.stopPropagation();renameSection(').concat(i, ')" title="Edit section">\u270E</button>\n      <button class="btn btn-secondary btn-sm btn-icon" onclick="event.stopPropagation();moveSlSong(').concat(i, ',-1)" ').concat(i === 0 ? "disabled" : "", ' title="Up">\u2191</button>\n      <button class="btn btn-secondary btn-sm btn-icon" onclick="event.stopPropagation();moveSlSong(').concat(i, ',1)" ').concat(blockEnd >= total ? "disabled" : "", ' title="Down">\u2193</button>\n      <button class="btn btn-danger btn-sm btn-icon" onclick="event.stopPropagation();removeSlItem(').concat(i, ')" title="Remove section heading (songs stay, and join the section above)">\u2715</button>\n    </div>\n  </div>');
 }
 function reindexSelection(items, selectedItem) {
   selectedItemIdx = selectedItem ? items.indexOf(selectedItem) : null;
@@ -5009,7 +5015,7 @@ function sectionOut(items, idx) {
 function sectionJustAbove(items, idx) {
   let closed = false, songs = false;
   for (let j = idx - 1; j >= 0; j--) {
-    if (items[j].type === "section") return closed ? j : null;
+    if (items[j].type === "section") return closed && !items[j].reqs ? j : null;
     if (items[j].type === "section-end") {
       if (songs) return null;
       closed = true;
@@ -5107,7 +5113,7 @@ function moveSlSong(idx, dir) {
   if (nested && (!next || next.type === "section")) return moveSlSection(idx, -1);
   if (!next) return;
   if (next.type === "section") {
-    return doMove(items, idx, 1, next.collapsed ? sectionBlockEnd(items, idx + 1) : idx + 2);
+    return doMove(items, idx, 1, next.collapsed || next.reqs ? sectionBlockEnd(items, idx + 1) : idx + 2);
   }
   return doMove(items, idx, 1, idx + 2);
 }
@@ -5207,18 +5213,29 @@ function openSectionModal(idx) {
   const existing = editSectionIdx !== null ? sl.items[editSectionIdx] : null;
   document.getElementById("section-modal-title").textContent = existing ? "Edit Section" : "Add Section";
   document.getElementById("f-section-name").value = (existing == null ? void 0 : existing.name) || "";
-  document.getElementById("f-section-reqs").checked = !!(existing == null ? void 0 : existing.reqs);
-  sectionReqsToggle(!!(existing == null ? void 0 : existing.reqs));
+  const kind = (existing == null ? void 0 : existing.reqs) ? "reqs" : (existing == null ? void 0 : existing.encore) ? "encore" : "";
+  document.getElementById("f-section-kind").value = kind;
+  sectionKindSet(kind);
   openModal("section-modal");
   document.getElementById("f-section-name").focus();
 }
-function sectionReqsToggle(on) {
-  document.getElementById("f-section-reqs-hint").style.display = on ? "" : "none";
-  const n = document.getElementById("f-section-name");
-  if (on && !n.value.trim()) n.value = tr("Requests");
+const SECTION_KINDS = {
+  reqs: { name: "Requests", hint: "While a live runs, the Live tab lists here the requests and messages still waiting that aren't in the setlist. Going to the next song opens it, if any are waiting. It can't hold songs." },
+  encore: { name: "Encore", hint: "Songs to pick from at the end. If someone requests one, it shows with the requests like a song outside the setlist, so you can play it earlier. Going to the next song opens the Live tab here, to choose." }
+};
+function sectionKindSet(kind) {
+  const k = SECTION_KINDS[kind], n = document.getElementById("f-section-name"), v = n.value.trim();
+  const hint = document.getElementById("f-section-kind-hint");
+  hint.textContent = k ? k.hint : "";
+  hint.style.display = k ? "" : "none";
+  if (k && (!v || Object.values(SECTION_KINDS).some((x) => v === x.name || v === tr(x.name)))) n.value = tr(k.name);
+}
+function sectionReqsClose(items) {
+  for (let k = 0; k < items.length - 1; k++)
+    if (items[k].type === "section" && items[k].reqs && items[k + 1].type !== "section" && items[k + 1].type !== "section-end") sectionOut(items, k + 1);
 }
 function saveSection() {
-  const reqs = document.getElementById("f-section-reqs").checked;
+  const kind = document.getElementById("f-section-kind").value;
   const name = document.getElementById("f-section-name").value.trim();
   if (!name) {
     toast("Name is required");
@@ -5231,11 +5248,12 @@ function saveSection() {
     const item = sl.items[editSectionIdx];
     if (item) {
       item.name = name;
-      if (reqs) item.reqs = true;
-      else delete item.reqs;
+      delete item.reqs;
+      delete item.encore;
+      if (kind) item[kind] = true;
     }
   } else {
-    const newItem = { type: "section", name, collapsed: false, ...reqs ? { reqs: true } : {} };
+    const newItem = { type: "section", name, collapsed: false, ...kind ? { [kind]: true } : {} };
     if (selectedItemIdx !== null && selectedItemIdx < sl.items.length) {
       const insertAt = selectedItemIdx + 1;
       const next = sl.items[insertAt];
@@ -5307,7 +5325,7 @@ function onSlDragMove(e) {
     if (e.clientY >= rect.top && e.clientY <= rect.bottom) {
       const before = e.clientY < rect.top + rect.height / 2;
       const targetItem = items[di];
-      if (!before && targetItem.type === "section" && (blockLen > 1 || targetItem.collapsed)) {
+      if (!before && targetItem.type === "section" && (blockLen > 1 || targetItem.collapsed || targetItem.reqs)) {
         dropIdx = sectionBlockEnd(items, di);
       } else {
         dropIdx = di + (before ? 0 : 1);
@@ -6873,10 +6891,17 @@ const I18N_IT = (
     "Edit section": "Modifica sezione",
     "Section saved": "Sezione salvata",
     "\u{1F64B} Requests section": "\u{1F64B} Sezione richieste",
+    "\u2728 Encore section": "\u2728 Sezione bis",
+    "\u2728 Encore": "\u2728 Bis",
+    "Encore": "Bis",
     "requests section": "sezione richieste",
-    "normal section": "sezione normale",
+    "not a requests section": "non pi\xF9 sezione richieste",
+    "encore section": "sezione bis",
+    "not an encore section": "non pi\xF9 sezione bis",
+    "Songs to pick from at the end; if requested they count as not planned": "Canzoni tra cui scegliere alla fine; se richieste contano come fuori scaletta",
+    "Songs to pick from at the end. If someone requests one, it shows with the requests like a song outside the setlist, so you can play it earlier. Going to the next song opens the Live tab here, to choose.": "Canzoni tra cui scegliere alla fine. Se qualcuno ne chiede una, compare tra le richieste come una canzone fuori scaletta, cos\xEC puoi suonarla prima. Passando alla canzone successiva la scheda Live si apre qui, per scegliere.",
     "Normal section": "Sezione normale",
-    "While a live runs, the Live tab lists here the requests and messages still waiting that aren't in the setlist. Going to the next song opens it, if any are waiting.": "Mentre un live \xE8 in corso, la scheda Live elenca qui le richieste e i messaggi ancora in attesa che non sono in scaletta. Passando alla canzone successiva si apre, se ce ne sono.",
+    "While a live runs, the Live tab lists here the requests and messages still waiting that aren't in the setlist. Going to the next song opens it, if any are waiting. It can't hold songs.": "Mentre un live \xE8 in corso, la scheda Live elenca qui le richieste e i messaggi ancora in attesa che non sono in scaletta. Passando alla canzone successiva si apre, se ce ne sono. Non pu\xF2 contenere canzoni.",
     "While a live runs, lists the requests waiting that aren't in the setlist": "Mentre un live \xE8 in corso, elenca le richieste in attesa che non sono in scaletta",
     "Requested, already in the setlist ({#})": "Richieste gi\xE0 in scaletta ({})",
     "Requests not in the setlist show here while a live runs": "Le richieste fuori scaletta compaiono qui mentre un live \xE8 in corso",
@@ -8767,7 +8792,7 @@ async function fbBackupPush(cfg, quiet) {
   document.addEventListener("mouseup", onEnd);
   document.addEventListener("touchend", onEnd);
 })();
-const APP_BUILD = "2026-12-26 15:47";
+const APP_BUILD = "2026-12-26 15:56";
 document.getElementById("app-build").textContent = "Build " + APP_BUILD;
 const UG_TYPES = ["ukulele-chords", "bass-tabs", "drum-tabs", "power-tab", "chords", "tabs", "tab", "official", "pro"];
 function parseUGUrl(url) {
@@ -9887,7 +9912,7 @@ function liveEtaMap() {
   const played = (liveInfo == null ? void 0 : liveInfo.played) || {};
   const ids = new Set(liveReqList().filter((r) => r.songId && r.status !== "dismissed").map((r) => r.songId));
   if (!ids.size) return {};
-  const set = liveNoSet() ? [] : liveSetSongs(db.setlists.find((x) => x.id === liveSetId())).map((x) => x.id);
+  const set = liveNoSet() ? [] : [...livePlannedIds(db.setlists.find((x) => x.id === liveSetId()))];
   const hist = getLiveNow().hist || [];
   const curId = liveRec ? hist.find((id) => set.includes(id)) : null;
   const from = curId ? set.indexOf(curId) : 0;
@@ -9985,32 +10010,55 @@ function liveAudienceSongs(sl) {
 }
 function liveSetRows(sl) {
   const seen = /* @__PURE__ */ new Set(), out = [];
+  let encore = false;
   ((sl == null ? void 0 : sl.items) || []).forEach((it) => {
     if (it.type === "section") {
-      out.push({ section: it.name || "Section", reqs: !!it.reqs });
+      encore = !!it.encore;
+      out.push({ section: it.name || "Section", reqs: !!it.reqs, encore });
       return;
     }
+    if (it.type === "section-end") encore = false;
     if (it.type !== "song") return;
     const s = resolveItemSong(it);
     if (s && !seen.has(s.id)) {
       seen.add(s.id);
-      out.push({ song: s });
+      out.push({ song: s, encore });
     }
   });
   return out;
 }
-function setReqStops(sl, once) {
+function livePlannedIds(sl) {
+  const out = /* @__PURE__ */ new Set();
+  let encore = false;
+  ((sl == null ? void 0 : sl.items) || []).forEach((it) => {
+    if (it.type === "section") encore = !!it.encore;
+    else if (it.type === "section-end") encore = false;
+    else if (!encore) {
+      const s = resolveItemSong(it);
+      if (s) out.add(s.id);
+    }
+  });
+  return out;
+}
+function liveStops(sl, once) {
   const seen = /* @__PURE__ */ new Set(), out = [];
-  let n = 0;
+  let n = 0, enc = null;
   ((sl == null ? void 0 : sl.items) || []).forEach((it) => {
     if (it.type === "section") {
-      if (it.reqs) out.push(n);
+      enc = null;
+      if (it.reqs || it.encore) out.push({ kind: it.reqs ? "reqs" : "encore", at: n, end: n });
+      if (it.encore && !it.reqs) enc = out[out.length - 1];
+      return;
+    }
+    if (it.type === "section-end") {
+      enc = null;
       return;
     }
     const s = resolveItemSong(it);
     if (!s || once && seen.has(s.id)) return;
     seen.add(s.id);
     n++;
+    if (enc) enc.end = n;
   });
   return out;
 }
@@ -12913,7 +12961,7 @@ function liveReqGroup(reqs, done) {
 }
 function liveReqRelevant(reqs) {
   const sl = db.setlists.find((x) => x.id === liveSetId());
-  const inSet = new Set(sl ? liveSetSongs(sl).map((x) => x.id) : []);
+  const inSet = livePlannedIds(sl);
   const tier = (r) => {
     const named = !!String(r.name || "").trim(), loc = liveLocState(r), near = loc === "near", friend = liveIsFriend(r);
     const noLoc = loc === "none" || loc === "novenue";
@@ -13035,32 +13083,47 @@ function renderLiveLists() {
   const msgsHtml = (id) => list.filter((r) => r.songId === id && r.msg && r.status !== "dismissed").map((r) => '<span class="live-song-msg">\u201C'.concat(esc(r.msg), "\u201D</span>")).join("");
   const row = (s, num2, msgs = num2 === "+") => {
     const isPlayed = playedTest(s.id);
-    return '<div class="live-song'.concat(isPlayed ? " played" : "", '">\n      <span class="live-song-num">').concat(num2, '</span>\n      <span class="live-song-title">').concat(songTitleLink(s, { from: "live" }), '<span class="live-song-kch">').concat(kchBadges(s), "</span>").concat(msgs ? msgsHtml(s.id) : "", '</span>\n      <span class="live-song-dur">').concat(durCell(s), "</span>\n      ").concat(likes[s.id] ? '<span class="live-likes" title="Likes from the audience">\u2764 '.concat(likes[s.id], "</span>") : "", "\n      ").concat(counts[s.id] ? '<span class="live-count" title="Pending requests">\xD7'.concat(counts[s.id], "</span>") : "", "\n      ").concat(whoHtml(s.id), "\n      ").concat(pub ? '<button class="btn btn-secondary btn-sm btn-icon live-played-btn'.concat(isPlayed ? " on" : "", '" onclick="liveToggleSongPlayed(').concat(jsq(s.id), ')" title="').concat(isPlayed ? "Played \u2014 tap to undo" : "Mark played", '">\u2713</button>') : "", "\n    </div>");
+    return '<div class="live-song'.concat(isPlayed ? " played" : "", '">\n      <span class="live-song-num">').concat(num2, '</span>\n      <span class="live-song-title">').concat(songTitleLink(s, { from: "live", at: num2 === "+" ? -2 : -1 })).concat(num2 === "+" && inSet.has(s.id) ? ' <span class="section-badge">\u2728 Encore</span>' : "", '<span class="live-song-kch">').concat(kchBadges(s), "</span>").concat(msgs ? msgsHtml(s.id) : "", '</span>\n      <span class="live-song-dur">').concat(durCell(s), "</span>\n      ").concat(likes[s.id] ? '<span class="live-likes" title="Likes from the audience">\u2764 '.concat(likes[s.id], "</span>") : "", "\n      ").concat(counts[s.id] ? '<span class="live-count" title="Pending requests">\xD7'.concat(counts[s.id], "</span>") : "", "\n      ").concat(whoHtml(s.id), "\n      ").concat(pub ? '<button class="btn btn-secondary btn-sm btn-icon live-played-btn'.concat(isPlayed ? " on" : "", '" onclick="liveToggleSongPlayed(').concat(jsq(s.id), ')" title="').concat(isPlayed ? "Played \u2014 tap to undo" : "Mark played", '">\u2713</button>') : "", "\n    </div>");
   };
   const textRow = (g) => {
     const gi = liveReqGroupsShown.push(g) - 1, chips = liveWhoChips(liveWhoBy(g.reqs.map((r) => ({ ...r, songId: "x" }))).x);
     return '<div class="live-song'.concat(g.done ? " played" : "", '">\n      <span class="live-song-num">+</span>\n      <span class="live-song-title"><span class="live-free">\u{1F4AC} ').concat(esc(g.reqs[0].text), "</span></span>\n      ").concat(g.reqs.length > 1 ? '<span class="live-count" title="Pending requests">\xD7'.concat(g.reqs.length, "</span>") : "", "\n      ").concat(chips ? '<span class="live-song-whos" title="Requested by">\u{1F64B} '.concat(chips, "</span>") : "", "\n      ").concat(g.done ? '<button class="btn btn-secondary btn-sm btn-icon live-played-btn on" onclick="liveMarkReqGroup('.concat(gi, ', null)" title="Played \u2014 tap to undo">\u2713</button>') : '<button class="btn btn-secondary btn-sm btn-icon live-played-btn" onclick="liveMarkReqGroup('.concat(gi, ', \'played\')" title="Mark played (a song you played) or done">\u2713</button>\n      <button class="btn btn-secondary btn-sm btn-icon" onclick="liveMarkReqGroup(').concat(gi, ', \'dismissed\')" title="Dismiss">\u2715</button>'), "\n    </div>");
   };
-  const waiting = liveReqWaiting(list, inSet, playedTest), served = liveReqDone(list, inSet, waiting);
+  const plannedIds = livePlannedIds(sl);
+  const waiting = liveReqWaiting(list, plannedIds, playedTest), served = liveReqDone(list, plannedIds, waiting);
   const groupHtml = (g) => g.reqs[0].songId ? row(db.songs.find((x) => x.id === g.reqs[0].songId), "+") : textRow(g);
-  const planned = liveReqPlanned(list, inSet, playedTest);
+  const planned = liveReqPlanned(list, plannedIds, playedTest);
   const plannedHtml = () => planned.length ? '<details class="live-planned" '.concat(livePlannedOpen ? "open" : "", ' ontoggle="livePlannedToggle(this)"><summary>Requested, already in the setlist (').concat(planned.length, ")</summary>").concat(planned.map((g) => {
     const i = setSongs.findIndex((s) => s.id === g.reqs[0].songId);
     return row(setSongs[i], i + 1, true);
   }).join(""), "</details>") : "";
-  const reqSec = (r) => '<div class="live-reqsec"><div class="live-sec-h">\u{1F64B} '.concat(esc(r.section)).concat(liveRec && waiting.length ? '<span class="live-sec-dur">'.concat(waiting.length, "</span>") : "", "</div>").concat(!liveRec ? '<div class="live-reqsec-note">Requests not in the setlist show here while a live runs</div>' : waiting.length ? waiting.map(groupHtml).join("") : '<div class="live-reqsec-note">No requests waiting</div>').concat(liveRec ? served.map(groupHtml).join("") + plannedHtml() : "", "</div>");
+  const reqSec = (r) => '<div class="live-reqsec live-stop"><div class="live-sec-h">\u{1F64B} '.concat(esc(r.section)).concat(liveRec && waiting.length ? '<span class="live-sec-dur">'.concat(waiting.length, "</span>") : "", "</div>").concat(!liveRec ? '<div class="live-reqsec-note">Requests not in the setlist show here while a live runs</div>' : waiting.length ? waiting.map(groupHtml).join("") : '<div class="live-reqsec-note">No requests waiting</div>').concat(liveRec ? served.map(groupHtml).join("") + plannedHtml() : "", "</div>");
   let num = 0;
   const lRows = liveSetRows(sl), secTot = [];
+  let lastSec = null;
   lRows.forEach((r) => {
     if (r.section) secTot.push(0);
-    else if (secTot.length) secTot[secTot.length - 1] += durOf(r.song);
+    else if (secTot.length && (r.encore || !lastSec.encore)) secTot[secTot.length - 1] += durOf(r.song);
+    if (r.section) lastSec = r;
   });
   const lSongs = lRows.filter((r) => r.song).map((r) => r.song);
   const totAll = lSongs.reduce((a, s) => a + durOf(s), 0);
   const totLeft = lSongs.reduce((a, s) => a + (playedTest(s.id) ? 0 : durOf(s)), 0);
   const totLine = lSongs.length ? '<div class="live-dur-tot">\u23F1 '.concat(lSongs.length, " song").concat(lSongs.length === 1 ? "" : "s", " \xB7 ").concat(durFmt(totAll)).concat(totLeft < totAll ? " \xB7 ".concat(durFmt(totLeft), " left") : "", "</div>") : "";
   let si = 0;
-  const setRows = lRows.map((r) => r.reqs ? (si++, reqSec(r)) : r.section ? '<div class="live-sec-h">'.concat(esc(r.section)).concat(secTot[si] ? '<span class="live-sec-dur">'.concat(durFmt(secTot[si++]), "</span>") : (si++, ""), "</div>") : row(r.song, ++num)).join("");
+  let inEnc = false;
+  const setRows = lRows.map((r, k) => {
+    var _a2;
+    const close = inEnc && !(r.song && r.encore) ? "</div>" : "";
+    if (close) inEnc = false;
+    if (r.song) return close + row(r.song, ++num);
+    const dur = secTot[si++];
+    if (r.reqs) return close + reqSec(r);
+    const head = '<div class="live-sec-h">'.concat(r.encore ? "\u2728 " : "").concat(esc(r.section)).concat(dur ? '<span class="live-sec-dur">'.concat(durFmt(dur), "</span>") : "", "</div>");
+    if (!r.encore) return close + head;
+    inEnc = true;
+    return close + '<div class="live-reqsec live-stop">' + head + (((_a2 = lRows[k + 1]) == null ? void 0 : _a2.song) && lRows[k + 1].encore ? "" : '<div class="live-reqsec-note">No songs yet</div>');
+  }).join("") + (inEnc ? "</div>" : "");
   const moved = !!liveRec && lRows.some((r) => r.reqs);
   const inSec = new Set(moved ? [...waiting, ...served].map((g) => g.reqs[0].songId).filter(Boolean) : []);
   const under = extra.filter((s) => !inSec.has(s.id)).map((s) => row(s, "+")).join("") + (moved ? "" : [...waiting, ...served].filter((g) => !g.reqs[0].songId).map(textRow).join(""));
