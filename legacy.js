@@ -8766,7 +8766,7 @@ async function fbBackupPush(cfg, quiet) {
   document.addEventListener("mouseup", onEnd);
   document.addEventListener("touchend", onEnd);
 })();
-const APP_BUILD = "2026-12-26 15:32";
+const APP_BUILD = "2026-12-26 15:33";
 document.getElementById("app-build").textContent = "Build " + APP_BUILD;
 const UG_TYPES = ["ukulele-chords", "bass-tabs", "drum-tabs", "power-tab", "chords", "tabs", "tab", "official", "pro"];
 function parseUGUrl(url) {
@@ -12941,7 +12941,9 @@ function liveWhoChips(m) {
 function crdReqHtml(id, list) {
   const m = liveWhoBy(list)[id];
   if (!m) return "";
-  return "\u{1F64B} \xD7".concat([...m.values()].reduce((n, e) => n + e.n, 0), " ").concat(liveWhoChips(m));
+  const n = [...m.values()].reduce((a, e) => a + e.n, 0);
+  const msgs = list.filter((r) => r.songId === id && r.status !== "dismissed" && r.msg).sort((a, b) => (a.at || 0) - (b.at || 0)).map((r) => '<span class="crd-req-msg no-tr">\u201C'.concat(esc(r.msg), "\u201D").concat(n > 1 && r.name ? " \u2014 ".concat(esc(r.name)) : "", "</span>")).join("");
+  return "\u{1F64B} \xD7".concat(n, " ").concat(liveWhoChips(m)).concat(msgs);
 }
 function crdRenderReq() {
   const el = document.getElementById("crd-req");

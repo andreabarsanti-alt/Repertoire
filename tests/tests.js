@@ -529,6 +529,9 @@ const TESTS = {
     ];
     eq(text('a1', list), '🙋 ×4 |Marco|Anna|', 'oldest first, one chip per name, dismissed left out');
     eq(text('b2', list), '🙋 ×1 ', 'nameless: just the count');
+    const msgs = [{ songId: 'a1', name: 'Anna', msg: 'Auguri <b>', at: 2 }, { songId: 'a1', msg: 'Per noi', at: 1 }, { songId: 'a1', msg: 'no', at: 3, status: 'dismissed' }];
+    eq(text('a1', msgs), '🙋 ×2 |Anna|“Per noi”|“Auguri &lt;b&gt;” — Anna|', 'messages, oldest first, signed when several asked');
+    eq(text('a1', msgs.slice(0, 1)), '🙋 ×1 |Anna|“Auguri &lt;b&gt;”|', 'one request: the name is already there');
     eq(app.crdReqHtml('zz', list), '', 'not requested: nothing');
     eq(app.crdReqHtml('c3', list).includes('<b>'), false, 'names are escaped');
   },
