@@ -5149,17 +5149,26 @@ function crdAtBottom() {
   return at >= Math.min(pos[pos.length - 1], el.scrollHeight - el.clientHeight) - 24;
 }
 
-function openCrdReader(id, list) {
-  const s = db.songs.find(x => x.id === id);
+// The song on the reader: this device's own, or the lead's version of it while following a lead whose
+// sheet, band key or title differs (Andrea, 2026-12-26). The lead's version lives only here, outside
+// db.songs, so it can't be saved, synced or listed; it goes when the reader closes or opens another.
+let crdLeadSong = null;
+function crdSong() {
+  if (!crdSongId) return null;
+  return crdLeadSong && crdLeadSong.id === crdSongId ? crdLeadSong : db.songs.find(x => x.id === crdSongId) || null;
+}
+
+function openCrdReader(id, list, lead) {
+  const s = lead || db.songs.find(x => x.id === id);
   if (!s || !s.crd) return;
   // Already open on this song (e.g. Enter/Space re-activating the still-focused title link behind
   // the overlay): leave it alone rather than resetting to the top and restarting auto-scroll.
   if (crdSongId === id && !document.getElementById('crd-reader').classList.contains('hidden')) return;
   document.activeElement?.blur?.();                // so pedal/keyboard keys can't re-trigger that link
-  crdSongId = id;
+  crdSongId = id; crdLeadSong = lead || null;
   crdList = list || null; crdPlayedAt = 0; crdJumpTarget = null;
   if (crdList && crdList.from === 'live') crdLiveAt = { set: crdList.set, i: Math.floor(crdList.i) };
-  document.getElementById('crd-reader').classList.toggle('crd-tmp', !!s.tmp);   // a song shown from the global lead: no edit, highlight or save
+  document.getElementById('crd-reader').classList.toggle('crd-tmp', !!s.tmp);   // the lead's copy: no edit, highlight or save
   followLeadSend(s);                               // 📡 Lead: bandmates following open it too
   gleadSend(s);                                    // ⋯ Global lead: any following app opens it too
   if (liveRec) {                                   // only while a live is running (Now playing ● Start)
@@ -5183,7 +5192,7 @@ function openCrdReader(id, list) {
 }
 
 function renderCrdBody() {
-  const s = db.songs.find(x => x.id === crdSongId);
+  const s = crdSong();
   if (!s) return;
   hideChordDiagram(); // the chord it was showing may have just been transposed
   document.getElementById('crd-title').textContent = s.title;
@@ -5217,7 +5226,7 @@ function renderCrdBody() {
 // chord body (when the playing key changed) and the read-only Capo badge need to react live.
 function crdMetaEdited(field, value) {
   if (field === 'key') crdEditKey = value; else crdEditTKey = value;
-  const s = db.songs.find(x => x.id === crdSongId);
+  const s = crdSong();
   if (!s) return;
   if (field === 'tkey') {
     document.getElementById('crd-body').innerHTML = withSpelling(crdEditTKey, () => renderCrdHTML(s.crd, crdChordsEff(s), !!s.lyricsOnly, s.hl));
@@ -5235,7 +5244,7 @@ function crdMetaEdited(field, value) {
 // Keeps the save button's enabled state in sync: dirty once the root key or the playing key
 // differs from what's saved (either way the capo that goes with them changes).
 function crdUpdateStoreBtn() {
-  const s = db.songs.find(x => x.id === crdSongId);
+  const s = crdSong();
   const btn = document.getElementById('crd-store-btn');
   if (!btn || !s) return;
   const rootChanged = crdEditKey !== (s.key || '');
@@ -5255,7 +5264,7 @@ function closeCrdReader() {
     liveAutoPlayed(crdSongId);                     // closing a published song marks it played
     liveNowClose(crdSongId);                       // and moves it to "previous" in Now playing
   }
-  crdSongId = null; crdList = null; crdPlayedAt = 0;
+  crdSongId = null; crdLeadSong = null; crdList = null; crdPlayedAt = 0;
   if (db.songs.some(s => s.tmp)) db.songs = db.songs.filter(s => !s.tmp);   // a song shown from the global lead
 }
 
@@ -5286,7 +5295,7 @@ function toggleCrdChrome(e) {
 // −/+ nudge the playing key by a semitone (handy one-handed); ↺ discards any pending playing-key
 // edit and goes back to what's derived from the song's saved key/capo/tuning.
 function crdTKeyStep(dir) {
-  const s = db.songs.find(x => x.id === crdSongId);
+  const s = crdSong();
   if (!s) return;
   let tk = parseKeyName(crdEditTKey) || parseKeyName(deriveDefaultTKey(s));
   if (!tk) return;
@@ -5294,7 +5303,7 @@ function crdTKeyStep(dir) {
   renderCrdBody();
 }
 function crdTKeyReset() {
-  const s = db.songs.find(x => x.id === crdSongId);
+  const s = crdSong();
   if (!s) return;
   crdEditTKey = deriveDefaultTKey(s);
   renderCrdBody();
@@ -5364,7 +5373,7 @@ function toggleGlobalTune() {
   }
   flipTune(db, turningOn);
   save(); renderAll();
-  if (crdSongId) { const s = db.songs.find(x => x.id === crdSongId); if (s) { crdEditKey = s.key || ''; crdEditTKey = deriveDefaultTKey(s); } renderCrdBody(); }
+  if (crdSongId) { if (crdLeadSong) crdLeadSong = followTmp(crdLeadSong.from, db.songs.find(x => x.id === crdSongId)); const s = crdSong(); if (s) { crdEditKey = s.key || ''; crdEditTKey = deriveDefaultTKey(s); } renderCrdBody(); }
 }
 // The flip itself, on any copy of the data (a sync flips the repo's copy to compare it with this one).
 function flipTune(data, turningOn) {
@@ -5432,7 +5441,7 @@ function transposeCrdText(text, semis) {
 
 function crdCommit() {
   if (!crdSongId) return;
-  const s = db.songs.find(x => x.id === crdSongId);
+  const s = crdSong();
   if (!s) return;
 
   const rootChanged = crdEditKey !== (s.key || '');
@@ -5792,7 +5801,13 @@ function crdUpdateScrollPctLabel() {
 // you left on screen. It stops by itself at the end of the song.
 const CRD_AUTO_STEP = 10, CRD_AUTO_MIN = 30, CRD_AUTO_MAX = 1800;   // seconds
 function crdAutoSecs(s) { return s && s.autoSecs > 0 ? Math.max(CRD_AUTO_MIN, Math.min(CRD_AUTO_MAX, +s.autoSecs)) : durOf(s); }
-function crdAutoSong() { return (crdSongId && db.songs.find(x => x.id === crdSongId)) || null; }
+function crdAutoSong() { return crdSong(); }
+// Your own time set while the lead's version is on screen is kept on your own song.
+function crdAutoSecsSave(s) {
+  const own = db.songs.find(x => x.id === s.id);
+  if (own && own !== s) { if (s.autoSecs > 0) own.autoSecs = s.autoSecs; else delete own.autoSecs; }
+  save(); crdAutoUpdateUI();
+}
 // crdAutoQ = how far into the song we are (0–1); crdAutoMap = the open sheet's timetable, for the
 // text size, window and time in its key (rebuilt when any of them changes).
 let crdAutoQ = 0, crdAutoMap = null, crdAutoShown = '';
@@ -5921,12 +5936,12 @@ function crdAutoSpeedStep(dir) {
   const next = Math.max(CRD_AUTO_MIN, Math.min(CRD_AUTO_MAX, dir > 0 ? Math.ceil(now / st) * st - st : Math.floor(now / st) * st + st));
   if (next === now) return;
   if (next === durOf(s)) delete s.autoSecs; else s.autoSecs = next;
-  save(); crdAutoUpdateUI();
+  crdAutoSecsSave(s);
 }
 function crdAutoSpeedReset() {
   const s = crdAutoSong(); if (!s || !(s.autoSecs > 0)) return;
   if (!confirm(`Drop your own scroll time ${durFmt(crdAutoSecs(s))} and use the song's duration (${durFmt(durOf(s))})?`)) return;
-  delete s.autoSecs; save(); crdAutoUpdateUI();
+  delete s.autoSecs; crdAutoSecsSave(s);
 }
 function crdAutoTick(ts) {
   if (!crdAutoOn) return;
@@ -8042,6 +8057,8 @@ const I18N_IT = /*I18N-DICT-START*/{
 "📡 Getting “{}” from {}…": "📡 Ricevo “{}” da {}…",
 "📡 Couldn't ask for the song:": "📡 Impossibile chiedere la canzone:",
 "📡 That song has no chord sheet here": "📡 Quella canzone qui non ha lo spartito",
+"📡 “{}”: this is the lead's version, yours is different and stays as it is": "📡 “{}”: questa è la versione del leader, la tua è diversa e resta com'è",
+"📡 “{}”: this is {}'s version, yours is different and stays as it is": "📡 “{}”: questa è la versione di {}, la tua è diversa e resta com'è",
 "📡 “{}” came from {} (not pushed yet: ↻ Sync later replaces it)": "📡 “{}” arriva da {} (non ancora inviata: un ↻ Sync più avanti la sostituisce)",
 "📡 Couldn't send the song to the band:": "📡 Impossibile inviare la canzone alla band:",
 "📡 Couldn't send the song:": "📡 Impossibile inviare la canzone:",
@@ -9748,7 +9765,7 @@ async function syncOnce(run, { send = true, manual = false, close = false }) {
   if (incoming.length || !syncSame(settings, base?.data.userSettings)) {
     renderAll();
     const s = crdSongId && db.songs.find(x => x.id === crdSongId);
-    if (s && JSON.stringify(s) !== wasOpen) { crdEditKey = s.key || ''; crdEditTKey = deriveDefaultTKey(s); renderCrdBody(); }
+    if (s && !crdLeadSong && JSON.stringify(s) !== wasOpen) { crdEditKey = s.key || ''; crdEditTKey = deriveDefaultTKey(s); renderCrdBody(); }
   }
   const res = { incoming, sent: 0, proposed: 0, held: Object.keys(m.hold).length };
   if (!send) return res;
@@ -10032,7 +10049,7 @@ async function fbBackupPush(cfg, quiet) {
 // ─────────────────────────────────────────
 // App build stamp (Italian time), shown at the bottom of the header ⋯ menu so a reload can be
 // checked against the latest deploy. Bump it in every commit that changes the app.
-const APP_BUILD = '2026-12-26 14:14';
+const APP_BUILD = '2026-12-26 15:10';
 document.getElementById('app-build').textContent = 'Build ' + APP_BUILD;
 
 const UG_TYPES = ['ukulele-chords','bass-tabs','drum-tabs','power-tab','chords','tabs','tab','official','pro'];
@@ -11065,8 +11082,8 @@ function liveSignOut() {
 // Scroll %. Only opening is sent; closing, scrolling, auto-scroll and pedal stay local.
 // Missing or different song (step 18): the follower writes `want/<uid>` = {id, at}; the lead's app,
 // listening too, answers at `songs/<key>` with the catalogue + band entry (sheet in its original
-// key, `crdKey`); the follower stores it under the same id (so the next ↻ Sync replaces it in
-// place) and opens it. The lead's next song clears `songs` and `want`. `sig` = a hash of the sheet
+// key, `crdKey`). A song the follower doesn't have is stored under the same id (the next ↻ Sync
+// replaces it in place) and opened; one it has in another version is only shown (followTmp). The lead's next song clears `songs` and `want`. `sig` = a hash of the sheet
 // in its original key, the band key and the title, so a follower can tell its copy differs.
 // Mode per device and band: localStorage FOLLOW_KEY = 'lead' | 'follow' | ''.
 // ─────────────────────────────────────────
@@ -11173,7 +11190,7 @@ function followOnChange(first) {
   // A song the follower asked for has arrived: store it and open it.
   if (followWant) {
     const got = followData.songs?.[fbKey(followWant.id)];
-    if (got && got.id === followWant.id) { const id = followWant.id; followWant = null; followStore(got); followOpen(id, true); return; }
+    if (got && got.id === followWant.id) { followWant = null; followGot(got); return; }
   }
   if (!cur?.id || !cur.at || cur.at === followSeenAt) return;
   const stale = first && Date.now() - cur.at > 10 * 60 * 1000;   // on connecting, only a song opened in the last 10 minutes
@@ -11183,21 +11200,32 @@ function followOnChange(first) {
   const mine = db.songs.find(x => x.id === cur.id && !x.tmp);
   if (mine?.crd && (!cur.sig || followSig(mine) === cur.sig)) { followOpen(cur.id); return; }
   const got = followData.songs?.[fbKey(cur.id)];
-  if (got && got.id === cur.id && got.sig === cur.sig) { followStore(got); followOpen(cur.id, true); return; }
+  if (got && got.id === cur.id && got.sig === cur.sig) { followGot(got); return; }
   followWant = { id: cur.id, at: cur.at };
   toast(`📡 Getting “${cur.title || 'the song'}” from ${cur.by || 'the lead'}…`, 3000);
   fbRoot('PUT', followPath('want/' + fbMyUid()), { id: cur.id, at: { '.sv': 'timestamp' } })
     .catch(e => { followWant = null; toast('📡 Couldn\'t ask for the song: ' + e.message, 4000); });
 }
-function followOpen(id, fresh, by) {
+// The lead's song has arrived. Never over this device's own song, which may hold changes not sent yet.
+function followGot(p) {
+  const own = db.songs.find(x => x.id === p.id && !x.tmp);
+  if (own) { followOpen(p.id, 'lead', followData.cur?.by, followTmp(p, own)); return; }
+  followStore(p); followOpen(p.id, true);
+}
+// lead = the lead's version to show instead of this device's own.
+function followOpen(id, fresh, by, lead) {
   if (db.songs.some(x => x.tmp && x.id !== id)) db.songs = db.songs.filter(x => !x.tmp || x.id === id);   // an earlier followed song
-  const s = db.songs.find(x => x.id === id);
+  const s = lead || db.songs.find(x => x.id === id);
   if (!s?.crd) { toast('📡 That song has no chord sheet here', 3000); return; }
   const rd = document.getElementById('crd-reader');
-  if (crdSongId === id && !rd.classList.contains('hidden')) return;
-  openCrdReader(id);
+  if (crdSongId === id && !rd.classList.contains('hidden')) {
+    if ((crdLeadSong?.leadSig || '') === (lead?.leadSig || '')) return;
+    crdSongId = null;                              // open here in another version: open it again
+  }
+  openCrdReader(id, null, lead);
   setTimeout(() => { followScrollApply(followData.cur, true); followScrollApply(gfCur, true); }, 400);   // catch up with the lead's scroll
-  if (fresh === 'tmp') toast(`📡 “${s.title}” from ${by || 'the lead'}`, 3000);
+  if (fresh === 'lead') toast(`📡 “${s.title}”: this is ${by || 'the lead'}'s version, yours is different and stays as it is`, 4000);
+  else if (fresh === 'tmp') toast(`📡 “${s.title}” from ${by || 'the lead'}`, 3000);
   else if (fresh) toast(`📡 “${s.title}” came from ${followData.cur?.by || 'the lead'} (not pushed yet: ↻ Sync later replaces it)`, 3500);
 }
 // The lead's song (catalogue + band entry, sheet in crdKey) into this device's db, under its id.
@@ -11205,7 +11233,7 @@ function followOpen(id, fresh, by) {
 function followStore(p) {
   songSplit(p);   // a lead on an older build sends no artist
   let s = db.songs.find(x => x.id === p.id), isNew = !s;
-  if (s?.tmp) { delete s.tmp; isNew = true; }    // a copy shown from the global lead becomes the band's
+  if (s?.tmp) { delete s.tmp; delete s.leadSig; delete s.from; isNew = true; }    // a copy shown from the global lead becomes the band's
   if (!s) { s = { id: p.id }; if (p.mine) s.mine = true; db.songs.push(s); }
   V2_CAT_FIELDS.forEach(f => { s[f] = p[f] || ''; });
   s.origKey = p.origKey || '';
@@ -11330,20 +11358,24 @@ function gfStop() {
   if (gfES) { const es = gfES; gfES = null; es.close(); }
   gfState = 'off';
 }
-// A temporary song from the global lead's payload (like followStore, but never saved).
-function gfTmpSong(p) {
-  db.songs = db.songs.filter(x => !x.tmp);
+// A song from the lead's payload to show but never save (like followStore otherwise). own = this
+// device's version of it, whose capo, scroll time, Lyrics only and highlights are kept.
+function followTmp(p, own) {
   songSplit(p);
-  const s = { id: p.id, tmp: true };
+  const s = { id: p.id, tmp: true, leadSig: p.sig || '', from: p };
   V2_CAT_FIELDS.forEach(f => { s[f] = p[f] || ''; });
   s.origKey = p.origKey || '';
   V2_BAND_SONG_FIELDS.forEach(f => { if (p[f] !== undefined && p[f] !== null) s[f] = p[f]; });
   if (s.key === undefined) s.key = '';
-  s.capo = p.capo ?? '';
+  s.capo = (own ? own.capo : p.capo) ?? '';
+  if (own) ['autoSecs', 'lyricsOnly', 'hl'].forEach(f => { if (own[f] !== undefined) s[f] = own[f]; });
   const play = playKeyFor(s, db.tuneUp);
   s.crd = (p.crdKey && play) ? crdInKey(p.crd || '', p.crdKey, play) : (p.crd || '');
-  db.songs.push(s);
   return s;
+}
+function gfTmpSong(p) {
+  db.songs = db.songs.filter(x => !x.tmp);
+  db.songs.push(followTmp(p));
 }
 function gfOnChange(first) {
   if (followMode() !== 'follow') return;
@@ -11354,13 +11386,18 @@ function gfOnChange(first) {
   if (stale) return;
   gfOpenCur();
 }
-// Opens the global lead's current song: this app's own copy when it has the song, else a temporary one.
+// Opens the global lead's current song: this app's own copy when it's the same version, else the lead's.
 function gfOpenCur() {
   const cur = gfCur; if (!cur?.id) return;
   const mine = db.songs.find(x => x.id === cur.id && !x.tmp);
+  const sent = !!cur.song?.crd && cur.song.id === cur.id;
+  if (mine && sent && cur.song.sig && !(mine.crd && followSig(mine) === cur.song.sig)) { followOpen(cur.id, 'lead', cur.by, followTmp(cur.song, mine)); return; }
   if (mine?.crd) { followOpen(cur.id); return; }
-  if (!cur.song?.crd || cur.song.id !== cur.id) { toast(`📡 “${cur.title || 'The song'}” has no chord sheet`, 3000); return; }
-  if (crdSongId === cur.id && !document.getElementById('crd-reader').classList.contains('hidden')) return;
+  if (!sent) { toast(`📡 “${cur.title || 'The song'}” has no chord sheet`, 3000); return; }
+  if (crdSongId === cur.id && !document.getElementById('crd-reader').classList.contains('hidden')) {
+    if ((crdSong()?.leadSig || '') === (cur.song.sig || '')) return;
+    crdSongId = null;                              // the lead changed it since: open it again
+  }
   gfTmpSong(cur.song);
   followOpen(cur.id, 'tmp', cur.by);
 }
@@ -11380,7 +11417,7 @@ async function setGlobalLead(on) {
   try { on ? localStorage.setItem(GLEAD_KEY, '1') : localStorage.removeItem(GLEAD_KEY); } catch {}
   renderGleadToggle();
   if (on) {
-    const s = crdSongId && !document.getElementById('crd-reader').classList.contains('hidden') ? db.songs.find(x => x.id === crdSongId) : null;
+    const s = crdSongId && !document.getElementById('crd-reader').classList.contains('hidden') ? crdSong() : null;
     if (s) gleadSend(s);
     toast('📡 Global lead on: any app in Follow mode opens the songs you open', 3500);
   } else {
@@ -11397,8 +11434,11 @@ function renderGleadToggle() {
 }
 // ── Follow the lead's scroll (Andrea, 2026-12-16) ──
 // The lead's app writes its sheet position into the node it already leads: `cur/pos` =
-// {id, f, t} (f = scrollTop as a fraction of the sheet's scroll range, so a different text size,
-// screen or capo still lands on about the same place; t = the lead's clock, only to tell updates
+// {id, l, a, n, f, t}. l = the played line (crdPlayRows, counted with its hidden chord lines, and the
+// share of it) that sits a × the pane's height from the top; the follower puts the same line at the
+// same height, whatever its text size, screen or Lyrics only (Andrea, 2026-12-26). n = how many
+// played lines the lead's sheet has: with another number the lines can't be matched, and f (scrollTop
+// as a fraction of the scroll range, all that older builds send) is used. t = the lead's clock, only to tell updates
 // apart). No rule change: `cur` is already lead-written (band) / admin-written (global) and read by
 // the followers. A new song rewrites `cur`, which drops `pos` (back to the top). Sent only while
 // the lead's ⋯ → 📡 Lead: songs + scroll is on (device-local LSCROLL_KEY, off by default); every
@@ -11434,10 +11474,13 @@ function followScrollSend() {
   if (!el || !to.length || document.getElementById('crd-reader').classList.contains('hidden')) return;
   const max = crdScrollRange(el);
   const f = max > 0 ? Math.round(Math.max(0, Math.min(1, el.scrollTop / max)) * 10000) / 10000 : 0;
-  const key = crdSongId + ':' + f;
+  const m = crdLineMap(el), top = Math.max(0, Math.min(el.scrollTop, el.scrollHeight - el.clientHeight));
+  const a = crdLineAnchor(top, max, el.clientHeight, pedalAutoMode), l = crdLineAt(m, top + a);
+  const at = { l: Math.round(l * 1000) / 1000, a: Math.round(a / (el.clientHeight || 1) * 10000) / 10000, n: m.n };
+  const key = [crdSongId, f, at.l, at.a].join(':');
   if (key === fscrollSent) return;
   fscrollSent = key;
-  const pos = { id: crdSongId, f, t: Date.now() };
+  const pos = { id: crdSongId, f, ...at, t: Date.now() };
   to.forEach(path => fbRoot('PUT', path, pos).catch(() => {}));
 }
 (function () {
@@ -11447,6 +11490,44 @@ function followScrollSend() {
 // The scroll range without the extra room Pedal Auto-scroll adds under the sheet, so a lead and a
 // follower agree whichever has it on.
 function crdScrollRange(el) { return Math.max(0, el.scrollHeight - el.clientHeight - (pedalAutoMode ? window.innerHeight * 0.32 : 0)); }
+// The sheet as laid out here, as [line, pixel] steps: −1 = the very top, 0…n−1 = the top of each
+// played line, n = the bottom of the last one, n+1 = the end of the sheet. Hidden chord lines
+// (Lyrics only) all sit under the lyric before them. Kept until the layout changes.
+let crdLines = null;
+function crdLineMap(el) {
+  const s = crdSong(), end = crdScrollRange(el) + el.clientHeight;
+  const key = [crdSongId, end, el.clientWidth, crdFontSize, !!s.lyricsOnly, s.crd].join();
+  if (!crdLines || crdLines.key !== key) crdLines = { key, ...crdLineSteps(crdMeasureRows(s, el), end) };
+  return crdLines;
+}
+function crdLineSteps(rows, end) {
+  const y = [0]; let last = 0;
+  const add = v => y.push(last = Math.max(last, v));
+  rows.forEach(r => add(r.top));
+  if (rows.length) add(rows[rows.length - 1].bottom);
+  add(end);
+  return { n: rows.length, y };
+}
+function crdLineAt(m, px) {      // pixel → line
+  const y = m.y; let i = y.length - 2;
+  while (i > 0 && y[i] > px) i--;
+  const h = y[i + 1] - y[i];
+  return i - 1 + (h > 0 ? Math.max(0, Math.min(1, (px - y[i]) / h)) : 0);
+}
+function crdLineY(m, l) {        // line → pixel
+  const y = m.y, x = Math.max(0, Math.min(y.length - 1, l + 1)), i = Math.min(y.length - 2, Math.floor(x));
+  return y[i] + (y[i + 1] - y[i]) * (x - i);
+}
+// How far down the pane the line to match is: 30%, where auto-scroll keeps the line being played.
+// It starts from 0 at the top of the sheet and goes down to the bottom at its end, so both ends match
+// too. With the extra room under the sheet (roomy: Pedal Auto-scroll) the last line gets to 30% by itself.
+function crdLineAnchor(top, max, h, roomy) {
+  if (max <= 0) return 0;
+  const a = Math.min(0.3 * h, roomy ? max : 0.3 * max), b = Math.min(0.7 * h, 0.7 * max);
+  if (top < a) return 0.3 * h * top / a;
+  if (!roomy && top > max - b) return h - 0.7 * h * Math.max(0, max - top) / b;
+  return 0.3 * h;
+}
 // Follower side: glide to the lead's position when it's for the song open here.
 function followScrollApply(cur, force) {
   const p = cur?.pos;
@@ -11456,8 +11537,11 @@ function followScrollApply(cur, force) {
   if (key === fscrollSeen && !force) return;
   fscrollSeen = key;
   const el = document.getElementById('crd-scroll'); if (!el) return;
-  const max = crdScrollRange(el);
-  const to = Math.round(Math.max(0, Math.min(1, p.f)) * max), from = el.scrollTop, t0 = performance.now(), dur = 450;
+  const m = typeof p.l === 'number' && typeof p.a === 'number' ? crdLineMap(el) : null;
+  const to = m && m.n === p.n
+    ? Math.round(Math.max(0, Math.min(el.scrollHeight - el.clientHeight, crdLineY(m, p.l) - p.a * el.clientHeight)))
+    : Math.round(Math.max(0, Math.min(1, p.f)) * crdScrollRange(el));
+  const from = el.scrollTop, t0 = performance.now(), dur = 450;
   cancelAnimationFrame(fscrollRaf);
   if (Math.abs(to - from) < 1) return;
   crdAutoForgetPause();
@@ -13530,7 +13614,7 @@ boot();
 <script>
 // Old Safari (iOS 12/13) can't parse the script above (`?.`, `??`), so nothing in it ran:
 // load the converted copy instead. tools/build-legacy.mjs makes it and sets v (its hash).
-if (typeof boot !== 'function') document.write('<script src="legacy.js?v=939c8eb7b7"><\/script>');
+if (typeof boot !== 'function') document.write('<script src="legacy.js?v=d25332f299"><\/script>');
 </script>
 
 <div id="print-area"></div>

@@ -375,6 +375,30 @@ const TESTS = {
       eq([pos[0], bad, back], [0, 0, 0], 'sheet ' + n);
     }
   },
+  'lead scroll: the same line whatever the text size or Lyrics only'(app, eq) {
+    // 30 lyric pairs with an 8-line solo after the 10th; b = twice the text size, c = solo hidden.
+    const make = (h, hide) => { const r = []; let y = 10; for (let k = 0; k < 38; k++) { const solo = k >= 10 && k < 18, x = solo && hide ? 0 : h; r.push({ top: y, bottom: y + x, u: 1 }); y += x; } return app.crdLineSteps(r, y + 10); };
+    const a = make(40), b = make(80), c = make(40, true), H = 600, max = a.y[a.y.length - 1] - H;
+    const go = (m, top) => { const d = app.crdLineAnchor(top, max, H, false); return app.crdLineY(m, app.crdLineAt(a, top + d)) - d; };
+    let same = 0, back = 0, prev = 0;
+    for (let top = 0; top <= max; top++) { if (Math.abs(go(a, top) - top) > 0.01) same++; const x = go(b, top); if (x < prev - 0.01) back++; prev = x; }
+    eq([same, back], [0, 0], 'same layout = same position; never backwards');
+    eq([go(b, 0), Math.round(go(b, max))], [0, b.y[b.y.length - 1] - H], 'top and end match');
+    eq(Math.round(app.crdLineAt(b, go(b, 400) + 180) * 1000), Math.round(app.crdLineAt(a, 580) * 1000), 'bigger text: same line at the same height');
+    eq([app.crdLineY(c, 10), app.crdLineY(c, 14.5), app.crdLineY(c, 18)], [410, 410, 410], 'hidden solo: waits under the last lyric');
+    eq(app.crdLineY(c, 20) - app.crdLineY(c, 18), 80, 'then goes on');
+  },
+  'follow: the lead\'s version keeps your own capo and never touches your song'(app, eq) {
+    const f = fixture();
+    app.db = app.composeDb(clone(f.cat), clone(f.band), clone(f.user), null);
+    const own = app.db.songs.find(s => s.id === 'b2'), p = app.followPayload(own), sig = p.sig;
+    p.crd += '\nnew last line'; p.capo = '7';
+    own.lyricsOnly = true;
+    const before = JSON.stringify(app.db), t = app.followTmp(p, own);
+    eq([t.tmp, t.id, t.capo, t.lyricsOnly, /new last line$/.test(t.crd)], [true, 'b2', own.capo, true, true], 'lead sheet, own settings');
+    eq(JSON.stringify(app.db), before, 'own data untouched');
+    eq(app.followSig(app.followTmp(app.followPayload(own), own)), sig, 'an unchanged sheet comes out the same');
+  },
   'auto-scroll: the duration, or your own time'(app, eq) {
     eq([app.crdAutoSecs({}), app.crdAutoSecs({ dur: 240 }), app.crdAutoSecs({ dur: 240, autoSecs: 200 }), app.crdAutoSecs({ dur: 240, autoSpeed: 45 })], [210, 240, 200, 240], 'old levels ignored');
   },

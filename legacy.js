@@ -3700,13 +3700,19 @@ function crdAtBottom() {
   const pos = crdAutoTable(el).pos;
   return at >= Math.min(pos[pos.length - 1], el.scrollHeight - el.clientHeight) - 24;
 }
-function openCrdReader(id, list) {
+let crdLeadSong = null;
+function crdSong() {
+  if (!crdSongId) return null;
+  return crdLeadSong && crdLeadSong.id === crdSongId ? crdLeadSong : db.songs.find((x) => x.id === crdSongId) || null;
+}
+function openCrdReader(id, list, lead) {
   var _a2, _b2;
-  const s = db.songs.find((x) => x.id === id);
+  const s = lead || db.songs.find((x) => x.id === id);
   if (!s || !s.crd) return;
   if (crdSongId === id && !document.getElementById("crd-reader").classList.contains("hidden")) return;
   (_b2 = (_a2 = document.activeElement) == null ? void 0 : _a2.blur) == null ? void 0 : _b2.call(_a2);
   crdSongId = id;
+  crdLeadSong = lead || null;
   crdList = list || null;
   crdPlayedAt = 0;
   crdJumpTarget = null;
@@ -3735,7 +3741,7 @@ function openCrdReader(id, list) {
   document.getElementById("crd-scroll").scrollTop = 0;
 }
 function renderCrdBody() {
-  const s = db.songs.find((x) => x.id === crdSongId);
+  const s = crdSong();
   if (!s) return;
   hideChordDiagram();
   document.getElementById("crd-title").textContent = s.title;
@@ -3749,7 +3755,7 @@ function renderCrdBody() {
 function crdMetaEdited(field, value) {
   if (field === "key") crdEditKey = value;
   else crdEditTKey = value;
-  const s = db.songs.find((x) => x.id === crdSongId);
+  const s = crdSong();
   if (!s) return;
   if (field === "tkey") {
     document.getElementById("crd-body").innerHTML = withSpelling(crdEditTKey, () => renderCrdHTML(s.crd, crdChordsEff(s), !!s.lyricsOnly, s.hl));
@@ -3764,7 +3770,7 @@ function crdMetaEdited(field, value) {
   crdUpdateStoreBtn();
 }
 function crdUpdateStoreBtn() {
-  const s = db.songs.find((x) => x.id === crdSongId);
+  const s = crdSong();
   const btn = document.getElementById("crd-store-btn");
   if (!btn || !s) return;
   const rootChanged = crdEditKey !== (s.key || "");
@@ -3784,6 +3790,7 @@ function closeCrdReader() {
     liveNowClose(crdSongId);
   }
   crdSongId = null;
+  crdLeadSong = null;
   crdList = null;
   crdPlayedAt = 0;
   if (db.songs.some((s) => s.tmp)) db.songs = db.songs.filter((s) => !s.tmp);
@@ -3807,7 +3814,7 @@ function toggleCrdChrome(e) {
   if (pedalAutoMode) crdAutoToggle();
 }
 function crdTKeyStep(dir) {
-  const s = db.songs.find((x) => x.id === crdSongId);
+  const s = crdSong();
   if (!s) return;
   let tk = parseKeyName(crdEditTKey) || parseKeyName(deriveDefaultTKey(s));
   if (!tk) return;
@@ -3815,7 +3822,7 @@ function crdTKeyStep(dir) {
   renderCrdBody();
 }
 function crdTKeyReset() {
-  const s = db.songs.find((x) => x.id === crdSongId);
+  const s = crdSong();
   if (!s) return;
   crdEditTKey = deriveDefaultTKey(s);
   renderCrdBody();
@@ -3876,7 +3883,8 @@ function toggleGlobalTune() {
   save();
   renderAll();
   if (crdSongId) {
-    const s = db.songs.find((x) => x.id === crdSongId);
+    if (crdLeadSong) crdLeadSong = followTmp(crdLeadSong.from, db.songs.find((x) => x.id === crdSongId));
+    const s = crdSong();
     if (s) {
       crdEditKey = s.key || "";
       crdEditTKey = deriveDefaultTKey(s);
@@ -3950,7 +3958,7 @@ function transposeCrdText(text, semis) {
 }
 function crdCommit() {
   if (!crdSongId) return;
-  const s = db.songs.find((x) => x.id === crdSongId);
+  const s = crdSong();
   if (!s) return;
   const rootChanged = crdEditKey !== (s.key || "");
   if (rootChanged && !parseKeyName(crdEditKey)) {
@@ -4295,7 +4303,16 @@ function crdAutoSecs(s) {
   return s && s.autoSecs > 0 ? Math.max(CRD_AUTO_MIN, Math.min(CRD_AUTO_MAX, +s.autoSecs)) : durOf(s);
 }
 function crdAutoSong() {
-  return crdSongId && db.songs.find((x) => x.id === crdSongId) || null;
+  return crdSong();
+}
+function crdAutoSecsSave(s) {
+  const own = db.songs.find((x) => x.id === s.id);
+  if (own && own !== s) {
+    if (s.autoSecs > 0) own.autoSecs = s.autoSecs;
+    else delete own.autoSecs;
+  }
+  save();
+  crdAutoUpdateUI();
 }
 let crdAutoQ = 0, crdAutoMap = null, crdAutoShown = "";
 function crdMeasureRows(s, el) {
@@ -4446,16 +4463,14 @@ function crdAutoSpeedStep(dir) {
   if (next === now) return;
   if (next === durOf(s)) delete s.autoSecs;
   else s.autoSecs = next;
-  save();
-  crdAutoUpdateUI();
+  crdAutoSecsSave(s);
 }
 function crdAutoSpeedReset() {
   const s = crdAutoSong();
   if (!s || !(s.autoSecs > 0)) return;
   if (!confirm("Drop your own scroll time ".concat(durFmt(crdAutoSecs(s)), " and use the song's duration (").concat(durFmt(durOf(s)), ")?"))) return;
   delete s.autoSecs;
-  save();
-  crdAutoUpdateUI();
+  crdAutoSecsSave(s);
 }
 function crdAutoTick(ts) {
   if (!crdAutoOn) return;
@@ -6416,6 +6431,8 @@ const I18N_IT = (
     "\u{1F4E1} Getting \u201C{}\u201D from {}\u2026": "\u{1F4E1} Ricevo \u201C{}\u201D da {}\u2026",
     "\u{1F4E1} Couldn't ask for the song:": "\u{1F4E1} Impossibile chiedere la canzone:",
     "\u{1F4E1} That song has no chord sheet here": "\u{1F4E1} Quella canzone qui non ha lo spartito",
+    "\u{1F4E1} \u201C{}\u201D: this is the lead's version, yours is different and stays as it is": "\u{1F4E1} \u201C{}\u201D: questa \xE8 la versione del leader, la tua \xE8 diversa e resta com'\xE8",
+    "\u{1F4E1} \u201C{}\u201D: this is {}'s version, yours is different and stays as it is": "\u{1F4E1} \u201C{}\u201D: questa \xE8 la versione di {}, la tua \xE8 diversa e resta com'\xE8",
     "\u{1F4E1} \u201C{}\u201D came from {} (not pushed yet: \u21BB Sync later replaces it)": "\u{1F4E1} \u201C{}\u201D arriva da {} (non ancora inviata: un \u21BB Sync pi\xF9 avanti la sostituisce)",
     "\u{1F4E1} Couldn't send the song to the band:": "\u{1F4E1} Impossibile inviare la canzone alla band:",
     "\u{1F4E1} Couldn't send the song:": "\u{1F4E1} Impossibile inviare la canzone:",
@@ -8313,7 +8330,7 @@ async function syncOnce(run, { send = true, manual = false, close = false }) {
   if (incoming.length || !syncSame(settings, base == null ? void 0 : base.data.userSettings)) {
     renderAll();
     const s = crdSongId && db.songs.find((x) => x.id === crdSongId);
-    if (s && JSON.stringify(s) !== wasOpen) {
+    if (s && !crdLeadSong && JSON.stringify(s) !== wasOpen) {
       crdEditKey = s.key || "";
       crdEditTKey = deriveDefaultTKey(s);
       renderCrdBody();
@@ -8652,7 +8669,7 @@ async function fbBackupPush(cfg, quiet) {
   document.addEventListener("mouseup", onEnd);
   document.addEventListener("touchend", onEnd);
 })();
-const APP_BUILD = "2026-12-26 14:14";
+const APP_BUILD = "2026-12-26 15:10";
 document.getElementById("app-build").textContent = "Build " + APP_BUILD;
 const UG_TYPES = ["ukulele-chords", "bass-tabs", "drum-tabs", "power-tab", "chords", "tabs", "tab", "official", "pro"];
 function parseUGUrl(url) {
@@ -10134,10 +10151,8 @@ function followOnChange(first) {
   if (followWant) {
     const got2 = (_a2 = followData.songs) == null ? void 0 : _a2[fbKey(followWant.id)];
     if (got2 && got2.id === followWant.id) {
-      const id = followWant.id;
       followWant = null;
-      followStore(got2);
-      followOpen(id, true);
+      followGot(got2);
       return;
     }
   }
@@ -10153,8 +10168,7 @@ function followOnChange(first) {
   }
   const got = (_b2 = followData.songs) == null ? void 0 : _b2[fbKey(cur.id)];
   if (got && got.id === cur.id && got.sig === cur.sig) {
-    followStore(got);
-    followOpen(cur.id, true);
+    followGot(got);
     return;
   }
   followWant = { id: cur.id, at: cur.at };
@@ -10164,22 +10178,36 @@ function followOnChange(first) {
     toast("\u{1F4E1} Couldn't ask for the song: " + e.message, 4e3);
   });
 }
-function followOpen(id, fresh, by) {
+function followGot(p) {
+  var _a2;
+  const own = db.songs.find((x) => x.id === p.id && !x.tmp);
+  if (own) {
+    followOpen(p.id, "lead", (_a2 = followData.cur) == null ? void 0 : _a2.by, followTmp(p, own));
+    return;
+  }
+  followStore(p);
+  followOpen(p.id, true);
+}
+function followOpen(id, fresh, by, lead) {
   var _a2;
   if (db.songs.some((x) => x.tmp && x.id !== id)) db.songs = db.songs.filter((x) => !x.tmp || x.id === id);
-  const s = db.songs.find((x) => x.id === id);
+  const s = lead || db.songs.find((x) => x.id === id);
   if (!(s == null ? void 0 : s.crd)) {
     toast("\u{1F4E1} That song has no chord sheet here", 3e3);
     return;
   }
   const rd = document.getElementById("crd-reader");
-  if (crdSongId === id && !rd.classList.contains("hidden")) return;
-  openCrdReader(id);
+  if (crdSongId === id && !rd.classList.contains("hidden")) {
+    if (((crdLeadSong == null ? void 0 : crdLeadSong.leadSig) || "") === ((lead == null ? void 0 : lead.leadSig) || "")) return;
+    crdSongId = null;
+  }
+  openCrdReader(id, null, lead);
   setTimeout(() => {
     followScrollApply(followData.cur, true);
     followScrollApply(gfCur, true);
   }, 400);
-  if (fresh === "tmp") toast("\u{1F4E1} \u201C".concat(s.title, "\u201D from ").concat(by || "the lead"), 3e3);
+  if (fresh === "lead") toast("\u{1F4E1} \u201C".concat(s.title, "\u201D: this is ").concat(by || "the lead", "'s version, yours is different and stays as it is"), 4e3);
+  else if (fresh === "tmp") toast("\u{1F4E1} \u201C".concat(s.title, "\u201D from ").concat(by || "the lead"), 3e3);
   else if (fresh) toast("\u{1F4E1} \u201C".concat(s.title, "\u201D came from ").concat(((_a2 = followData.cur) == null ? void 0 : _a2.by) || "the lead", " (not pushed yet: \u21BB Sync later replaces it)"), 3500);
 }
 function followStore(p) {
@@ -10188,6 +10216,8 @@ function followStore(p) {
   let s = db.songs.find((x) => x.id === p.id), isNew = !s;
   if (s == null ? void 0 : s.tmp) {
     delete s.tmp;
+    delete s.leadSig;
+    delete s.from;
     isNew = true;
   }
   if (!s) {
@@ -10383,11 +10413,10 @@ function gfStop() {
   }
   gfState = "off";
 }
-function gfTmpSong(p) {
+function followTmp(p, own) {
   var _a2;
-  db.songs = db.songs.filter((x) => !x.tmp);
   songSplit(p);
-  const s = { id: p.id, tmp: true };
+  const s = { id: p.id, tmp: true, leadSig: p.sig || "", from: p };
   V2_CAT_FIELDS.forEach((f) => {
     s[f] = p[f] || "";
   });
@@ -10396,11 +10425,17 @@ function gfTmpSong(p) {
     if (p[f] !== void 0 && p[f] !== null) s[f] = p[f];
   });
   if (s.key === void 0) s.key = "";
-  s.capo = (_a2 = p.capo) != null ? _a2 : "";
+  s.capo = (_a2 = own ? own.capo : p.capo) != null ? _a2 : "";
+  if (own) ["autoSecs", "lyricsOnly", "hl"].forEach((f) => {
+    if (own[f] !== void 0) s[f] = own[f];
+  });
   const play = playKeyFor(s, db.tuneUp);
   s.crd = p.crdKey && play ? crdInKey(p.crd || "", p.crdKey, play) : p.crd || "";
-  db.songs.push(s);
   return s;
+}
+function gfTmpSong(p) {
+  db.songs = db.songs.filter((x) => !x.tmp);
+  db.songs.push(followTmp(p));
 }
 function gfOnChange(first) {
   if (followMode() !== "follow") return;
@@ -10412,19 +10447,27 @@ function gfOnChange(first) {
   gfOpenCur();
 }
 function gfOpenCur() {
-  var _a2;
+  var _a2, _b2;
   const cur = gfCur;
   if (!(cur == null ? void 0 : cur.id)) return;
   const mine = db.songs.find((x) => x.id === cur.id && !x.tmp);
+  const sent = !!((_a2 = cur.song) == null ? void 0 : _a2.crd) && cur.song.id === cur.id;
+  if (mine && sent && cur.song.sig && !(mine.crd && followSig(mine) === cur.song.sig)) {
+    followOpen(cur.id, "lead", cur.by, followTmp(cur.song, mine));
+    return;
+  }
   if (mine == null ? void 0 : mine.crd) {
     followOpen(cur.id);
     return;
   }
-  if (!((_a2 = cur.song) == null ? void 0 : _a2.crd) || cur.song.id !== cur.id) {
+  if (!sent) {
     toast("\u{1F4E1} \u201C".concat(cur.title || "The song", "\u201D has no chord sheet"), 3e3);
     return;
   }
-  if (crdSongId === cur.id && !document.getElementById("crd-reader").classList.contains("hidden")) return;
+  if (crdSongId === cur.id && !document.getElementById("crd-reader").classList.contains("hidden")) {
+    if ((((_b2 = crdSong()) == null ? void 0 : _b2.leadSig) || "") === (cur.song.sig || "")) return;
+    crdSongId = null;
+  }
   gfTmpSong(cur.song);
   followOpen(cur.id, "tmp", cur.by);
 }
@@ -10452,7 +10495,7 @@ async function setGlobalLead(on) {
   }
   renderGleadToggle();
   if (on) {
-    const s = crdSongId && !document.getElementById("crd-reader").classList.contains("hidden") ? db.songs.find((x) => x.id === crdSongId) : null;
+    const s = crdSongId && !document.getElementById("crd-reader").classList.contains("hidden") ? crdSong() : null;
     if (s) gleadSend(s);
     toast("\u{1F4E1} Global lead on: any app in Follow mode opens the songs you open", 3500);
   } else {
@@ -10506,10 +10549,13 @@ function followScrollSend() {
   if (!el || !to.length || document.getElementById("crd-reader").classList.contains("hidden")) return;
   const max = crdScrollRange(el);
   const f = max > 0 ? Math.round(Math.max(0, Math.min(1, el.scrollTop / max)) * 1e4) / 1e4 : 0;
-  const key = crdSongId + ":" + f;
+  const m = crdLineMap(el), top = Math.max(0, Math.min(el.scrollTop, el.scrollHeight - el.clientHeight));
+  const a = crdLineAnchor(top, max, el.clientHeight, pedalAutoMode), l = crdLineAt(m, top + a);
+  const at = { l: Math.round(l * 1e3) / 1e3, a: Math.round(a / (el.clientHeight || 1) * 1e4) / 1e4, n: m.n };
+  const key = [crdSongId, f, at.l, at.a].join(":");
   if (key === fscrollSent) return;
   fscrollSent = key;
-  const pos = { id: crdSongId, f, t: Date.now() };
+  const pos = { id: crdSongId, f, ...at, t: Date.now() };
   to.forEach((path) => fbRoot("PUT", path, pos).catch(() => {
   }));
 }
@@ -10522,6 +10568,40 @@ function followScrollSend() {
 function crdScrollRange(el) {
   return Math.max(0, el.scrollHeight - el.clientHeight - (pedalAutoMode ? window.innerHeight * 0.32 : 0));
 }
+let crdLines = null;
+function crdLineMap(el) {
+  const s = crdSong(), end = crdScrollRange(el) + el.clientHeight;
+  const key = [crdSongId, end, el.clientWidth, crdFontSize, !!s.lyricsOnly, s.crd].join();
+  if (!crdLines || crdLines.key !== key) crdLines = { key, ...crdLineSteps(crdMeasureRows(s, el), end) };
+  return crdLines;
+}
+function crdLineSteps(rows, end) {
+  const y = [0];
+  let last = 0;
+  const add = (v) => y.push(last = Math.max(last, v));
+  rows.forEach((r) => add(r.top));
+  if (rows.length) add(rows[rows.length - 1].bottom);
+  add(end);
+  return { n: rows.length, y };
+}
+function crdLineAt(m, px) {
+  const y = m.y;
+  let i = y.length - 2;
+  while (i > 0 && y[i] > px) i--;
+  const h = y[i + 1] - y[i];
+  return i - 1 + (h > 0 ? Math.max(0, Math.min(1, (px - y[i]) / h)) : 0);
+}
+function crdLineY(m, l) {
+  const y = m.y, x = Math.max(0, Math.min(y.length - 1, l + 1)), i = Math.min(y.length - 2, Math.floor(x));
+  return y[i] + (y[i + 1] - y[i]) * (x - i);
+}
+function crdLineAnchor(top, max, h, roomy) {
+  if (max <= 0) return 0;
+  const a = Math.min(0.3 * h, roomy ? max : 0.3 * max), b = Math.min(0.7 * h, 0.7 * max);
+  if (top < a) return 0.3 * h * top / a;
+  if (!roomy && top > max - b) return h - 0.7 * h * Math.max(0, max - top) / b;
+  return 0.3 * h;
+}
 function followScrollApply(cur, force) {
   const p = cur == null ? void 0 : cur.pos;
   if (followMode() !== "follow" || !p || typeof p.f !== "number" || p.id !== crdSongId) return;
@@ -10531,8 +10611,9 @@ function followScrollApply(cur, force) {
   fscrollSeen = key;
   const el = document.getElementById("crd-scroll");
   if (!el) return;
-  const max = crdScrollRange(el);
-  const to = Math.round(Math.max(0, Math.min(1, p.f)) * max), from = el.scrollTop, t0 = performance.now(), dur = 450;
+  const m = typeof p.l === "number" && typeof p.a === "number" ? crdLineMap(el) : null;
+  const to = m && m.n === p.n ? Math.round(Math.max(0, Math.min(el.scrollHeight - el.clientHeight, crdLineY(m, p.l) - p.a * el.clientHeight))) : Math.round(Math.max(0, Math.min(1, p.f)) * crdScrollRange(el));
+  const from = el.scrollTop, t0 = performance.now(), dur = 450;
   cancelAnimationFrame(fscrollRaf);
   if (Math.abs(to - from) < 1) return;
   crdAutoForgetPause();
