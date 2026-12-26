@@ -6355,7 +6355,7 @@ function renderSetDetail() {
         if (collapsed) return '';
         if (s && slCrdFilter !== 'all' && (slCrdFilter === 'with') !== !!s.crd) return '';
         if (s) shownCount++;
-        return slRow(it, i, items.length, nested, num);
+        return slRow(it, i, items.length, nested, num, items);
       }).join('');
   const filteredEmpty = items.length > 0 && slCrdFilter !== 'all' && shownCount === 0;
 
@@ -6474,7 +6474,7 @@ function altRow(item, i) {
   </div>`;
 }
 
-function slRow(item, i, total, nested, num) {
+function slRow(item, i, total, nested, num, items) {
   const s = resolveItemSong(item);
   if (!s) return '';
   if (slEditSongId === s.id) return slEditRow(s, i, nested);
@@ -6484,6 +6484,10 @@ function slRow(item, i, total, nested, num) {
     ? altRow(item, i)
     : `<button class="sl-alt-add" onclick="event.stopPropagation();openAltModal(${i})">+ alternate</button>`;
   const selected = i === selectedItemIdx;
+  const secBtn = nested
+    ? `<button class="btn btn-secondary btn-sm btn-icon" onclick="event.stopPropagation();moveSlSection(${i},-1)" title="Take this song and the ones after it out of the section">←</button>`
+    : sectionJustAbove(items, i) !== null
+    ? `<button class="btn btn-secondary btn-sm btn-icon" onclick="event.stopPropagation();moveSlSection(${i},1)" title="Put this song and the ones after it into the section above">→</button>` : '';
   // kchBadges already appends a small "❓ Try out" chip, but that's easy to miss scanning a
   // long setlist -- tint the whole row too so a try-out slipping into a real setlist stands out.
   return `<div class="sl-row drag-item${nested?' sl-nested':''}${selected?' selected':''}${s.tryOut?' sl-tryout':''}${s.hidden?' sl-hidden':''}" data-idx="${i}" onclick="selectItem(${i})" title="Click to select — new songs and sections are inserted right after the selected item">
@@ -6498,6 +6502,7 @@ function slRow(item, i, total, nested, num) {
       <div class="sl-meta">${esc(songTagsText(s))}</div>
     </div>
     <div class="sl-btns">
+      ${secBtn}
       <button class="btn btn-secondary btn-sm btn-icon" onclick="event.stopPropagation();startSlEdit(${jsq(s.id)})" title="Edit song">✎</button>
       <button class="btn btn-secondary btn-sm btn-icon" onclick="event.stopPropagation();moveSlSong(${i},-1)" ${i===0?'disabled':''} title="Up">↑</button>
       <button class="btn btn-secondary btn-sm btn-icon" onclick="event.stopPropagation();moveSlSong(${i},1)" ${i===total-1&&!nested?'disabled':''} title="${i===total-1&&nested?'Leave section (already last)':'Down'}">↓</button>
@@ -6618,16 +6623,56 @@ function doMove(items, idx, len, toIdx) {
   save(); renderSetDetail();
 }
 
-// Closes the current section right where `idx` stands, without moving it: a pure membership
-// change (the item stops being nested, loses its indent, and its own ↓ becomes a real no-op
-// next render) rather than a reorder. Used whenever a nested song's next ↓ step would otherwise
-// have to also decide what happens with a *different* section in the same move (see moveSlSong).
-function exitSectionInPlace(items, idx) {
-  const selectedItem = selectedItemIdx !== null ? items[selectedItemIdx] : null;
-  items.splice(idx, 0, { type: 'section-end' });
+// Takes the song at `idx` and the ones after it out of their section (nothing moves): the section
+// now closes right before `idx`. Any section-end further down, before the next header, would be
+// left closing nothing, so the first is reused (keeps its iid) and the rest go. Returns how many
+// songs came out.
+function sectionOut(items, idx) {
+  let n = 0, end = null, open = true;
+  for (let j = idx; j < items.length && items[j].type !== 'section'; j++) {
+    if (items[j].type === 'section-end') { end = end || items[j]; open = false; items.splice(j--, 1); }
+    else if (open && resolveItemSong(items[j])) n++;
+  }
+  items.splice(idx, 0, end || { type: 'section-end' });
+  return n;
+}
+
+// Index of the header of the closed section the song at `idx` comes right after, or null: only the
+// first song after a section can go into it with nothing in between being swallowed too.
+function sectionJustAbove(items, idx) {
+  let closed = false, songs = false;
+  for (let j = idx - 1; j >= 0; j--) {
+    if (items[j].type === 'section') return closed ? j : null;
+    if (items[j].type === 'section-end') { if (songs) return null; closed = true; }   // songs between two ends are loose
+    else if (resolveItemSong(items[j])) { if (!closed) return null; songs = true; }
+  }
+  return null;
+}
+
+// The opposite of sectionOut: the song at `idx` and the ones after it, up to the next header, join
+// the section just above, which is expanded so they stay visible. Returns how many went in.
+function sectionIn(items, idx) {
+  const at = sectionJustAbove(items, idx);
+  if (at === null) return 0;
+  items[at].collapsed = false;
+  let n = 0, out = false;
+  for (let j = at + 1; j < items.length && items[j].type !== 'section'; j++) {
+    if (items[j].type === 'section-end') { out = true; items.splice(j--, 1); }
+    else if (out && resolveItemSong(items[j])) n++;
+  }
+  return n;
+}
+
+// The ← / → buttons on a song row, and ↓ on the last song of a section (see moveSlSong).
+function moveSlSection(idx, dir) {
+  const sl = db.setlists.find(s => s.id === activeSetId); if (!sl) return;
+  const items = sl.items, selectedItem = selectedItemIdx !== null ? items[selectedItemIdx] : null;
+  const n = dir < 0 ? sectionOut(items, idx) : sectionIn(items, idx);
+  if (!n) return;
   reindexSelection(items, selectedItem);
   save(); renderSetDetail();
-  toast('Left the section');
+  const songs = `${n} song${n !== 1 ? 's' : ''}`;
+  toast(dir < 0 ? `${songs} out of the section` : `${songs} into the section`);
 }
 
 // "#" button on a song row: asks for a position N (song numbering, as shown by sl-num) and moves
@@ -6704,7 +6749,7 @@ function moveSlSong(idx, dir) {
   // different section's header immediately next -- then, a second press later, into whatever
   // comes after. Otherwise a single ↓ could exit one section AND enter the next in the same
   // step, skipping right past the "between the two sections" position one press implies.
-  if (nested && (!next || next.type === 'section')) return exitSectionInPlace(items, idx);
+  if (nested && (!next || next.type === 'section')) return moveSlSection(idx, -1);
   if (!next) return; // top-level, already at the very end -- nothing to do
   if (next.type === 'section') {
     // Not nested -- approaching a fresh section from outside. Entering it is the single step
@@ -8034,7 +8079,10 @@ const I18N_IT = /*I18N-DICT-START*/{
 "\"{}\" deleted for good": "\"{}\" eliminata per sempre",
 "Enter a valid root key": "Inserisci una tonalità valida",
 "Enter a valid playing key": "Inserisci una tonalità suonata valida",
-"Left the section": "Canzone tolta dalla sezione",
+"{#} song{s} out of the section": "{} {2:canzone tolta|canzoni tolte} dalla sezione",
+"{#} song{s} into the section": "{} {2:canzone messa|canzoni messe} nella sezione",
+"Take this song and the ones after it out of the section": "Togli dalla sezione questa canzone e quelle dopo",
+"Put this song and the ones after it into the section above": "Metti nella sezione sopra questa canzone e quelle dopo",
 "Move to position (1–{}, now #{}):": "Sposta alla posizione (1–{}, ora {}):",
 "Enter a number from 1 to {}": "Inserisci un numero da 1 a {}",
 "Moved to #{}": "Spostata alla posizione {}",
@@ -10108,7 +10156,7 @@ async function fbBackupPush(cfg, quiet) {
 // ─────────────────────────────────────────
 // App build stamp (Italian time), shown at the bottom of the header ⋯ menu so a reload can be
 // checked against the latest deploy. Bump it in every commit that changes the app.
-const APP_BUILD = '2026-12-26 15:22';
+const APP_BUILD = '2026-12-26 15:32';
 document.getElementById('app-build').textContent = 'Build ' + APP_BUILD;
 
 const UG_TYPES = ['ukulele-chords','bass-tabs','drum-tabs','power-tab','chords','tabs','tab','official','pro'];
@@ -13743,7 +13791,7 @@ boot();
 <script>
 // Old Safari (iOS 12/13) can't parse the script above (`?.`, `??`), so nothing in it ran:
 // load the converted copy instead. tools/build-legacy.mjs makes it and sets v (its hash).
-if (typeof boot !== 'function') document.write('<script src="legacy.js?v=c8e0fcc0d8"><\/script>');
+if (typeof boot !== 'function') document.write('<script src="legacy.js?v=c92eb4257b"><\/script>');
 </script>
 
 <div id="print-area"></div>

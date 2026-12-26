@@ -4851,7 +4851,7 @@ function renderSetDetail() {
     if (collapsed) return "";
     if (s && slCrdFilter !== "all" && slCrdFilter === "with" !== !!s.crd) return "";
     if (s) shownCount++;
-    return slRow(it, i, items.length, nested, num);
+    return slRow(it, i, items.length, nested, num, items);
   }).join("");
   const filteredEmpty = items.length > 0 && slCrdFilter !== "all" && shownCount === 0;
   const dateSuffix = sl.type === "live" ? ' <span style="color:var(--text-dim);font-size:0.75rem;font-weight:400">\xB7 <span class="set-kind">'.concat(liveKindLabel(sl), "</span>").concat(sl.date ? " \xB7 " + formatSetDate(sl.date) : "", "</span>") : "";
@@ -4918,7 +4918,7 @@ function altRow(item, i) {
   if (!inactive) return "";
   return '<div class="sl-alt">\n    <button class="sl-alt-swap" onclick="event.stopPropagation();toggleAltUse('.concat(i, ')" title="Swap to ').concat(esc(inactive.title), '">\u21C4</button>\n    <span>alt: ').concat(esc(inactive.title), '</span>\n    <button class="sl-alt-clear" onclick="event.stopPropagation();clearAlt(').concat(i, ')" title="Remove alternate">\u2715</button>\n  </div>');
 }
-function slRow(item, i, total, nested, num) {
+function slRow(item, i, total, nested, num, items) {
   const s = resolveItemSong(item);
   if (!s) return "";
   if (slEditSongId === s.id) return slEditRow(s, i, nested);
@@ -4926,7 +4926,8 @@ function slRow(item, i, total, nested, num) {
   const badges = kchBadges(s);
   const altHtml = item.altSongId ? altRow(item, i) : '<button class="sl-alt-add" onclick="event.stopPropagation();openAltModal('.concat(i, ')">+ alternate</button>');
   const selected = i === selectedItemIdx;
-  return '<div class="sl-row drag-item'.concat(nested ? " sl-nested" : "").concat(selected ? " selected" : "").concat(s.tryOut ? " sl-tryout" : "").concat(s.hidden ? " sl-hidden" : "", '" data-idx="').concat(i, '" onclick="selectItem(').concat(i, ')" title="Click to select \u2014 new songs and sections are inserted right after the selected item">\n    <span class="drag-handle">\u283F</span>\n    <span class="sl-num">').concat(num, '.</span>\n    <div class="sl-info">\n      <div style="display:flex;align-items:baseline;gap:8px;flex-wrap:wrap">\n        ').concat(titleEl, "\n        ").concat(badges ? '<div class="kch-wrap" style="margin-top:0">'.concat(badges, "</div>") : "", "\n        ").concat(altHtml, '\n      </div>\n      <div class="sl-meta">').concat(esc(songTagsText(s)), '</div>\n    </div>\n    <div class="sl-btns">\n      <button class="btn btn-secondary btn-sm btn-icon" onclick="event.stopPropagation();startSlEdit(').concat(jsq(s.id), ')" title="Edit song">\u270E</button>\n      <button class="btn btn-secondary btn-sm btn-icon" onclick="event.stopPropagation();moveSlSong(').concat(i, ',-1)" ').concat(i === 0 ? "disabled" : "", ' title="Up">\u2191</button>\n      <button class="btn btn-secondary btn-sm btn-icon" onclick="event.stopPropagation();moveSlSong(').concat(i, ',1)" ').concat(i === total - 1 && !nested ? "disabled" : "", ' title="').concat(i === total - 1 && nested ? "Leave section (already last)" : "Down", '">\u2193</button>\n      <button class="btn btn-secondary btn-sm btn-icon" onclick="event.stopPropagation();moveSlSongTo(').concat(i, ')" title="Go to position #">#</button>\n      <button class="btn btn-danger btn-sm btn-icon" onclick="event.stopPropagation();removeSlItem(').concat(i, ')" title="Remove from setlist">\u2715</button>\n    </div>\n  </div>');
+  const secBtn = nested ? '<button class="btn btn-secondary btn-sm btn-icon" onclick="event.stopPropagation();moveSlSection('.concat(i, ',-1)" title="Take this song and the ones after it out of the section">\u2190</button>') : sectionJustAbove(items, i) !== null ? '<button class="btn btn-secondary btn-sm btn-icon" onclick="event.stopPropagation();moveSlSection('.concat(i, ',1)" title="Put this song and the ones after it into the section above">\u2192</button>') : "";
+  return '<div class="sl-row drag-item'.concat(nested ? " sl-nested" : "").concat(selected ? " selected" : "").concat(s.tryOut ? " sl-tryout" : "").concat(s.hidden ? " sl-hidden" : "", '" data-idx="').concat(i, '" onclick="selectItem(').concat(i, ')" title="Click to select \u2014 new songs and sections are inserted right after the selected item">\n    <span class="drag-handle">\u283F</span>\n    <span class="sl-num">').concat(num, '.</span>\n    <div class="sl-info">\n      <div style="display:flex;align-items:baseline;gap:8px;flex-wrap:wrap">\n        ').concat(titleEl, "\n        ").concat(badges ? '<div class="kch-wrap" style="margin-top:0">'.concat(badges, "</div>") : "", "\n        ").concat(altHtml, '\n      </div>\n      <div class="sl-meta">').concat(esc(songTagsText(s)), '</div>\n    </div>\n    <div class="sl-btns">\n      ').concat(secBtn, '\n      <button class="btn btn-secondary btn-sm btn-icon" onclick="event.stopPropagation();startSlEdit(').concat(jsq(s.id), ')" title="Edit song">\u270E</button>\n      <button class="btn btn-secondary btn-sm btn-icon" onclick="event.stopPropagation();moveSlSong(').concat(i, ',-1)" ').concat(i === 0 ? "disabled" : "", ' title="Up">\u2191</button>\n      <button class="btn btn-secondary btn-sm btn-icon" onclick="event.stopPropagation();moveSlSong(').concat(i, ',1)" ').concat(i === total - 1 && !nested ? "disabled" : "", ' title="').concat(i === total - 1 && nested ? "Leave section (already last)" : "Down", '">\u2193</button>\n      <button class="btn btn-secondary btn-sm btn-icon" onclick="event.stopPropagation();moveSlSongTo(').concat(i, ')" title="Go to position #">#</button>\n      <button class="btn btn-danger btn-sm btn-icon" onclick="event.stopPropagation();removeSlItem(').concat(i, ')" title="Remove from setlist">\u2715</button>\n    </div>\n  </div>');
 }
 function slEditRow(s, i, nested) {
   const k = 'onkeydown="handleSlEditKey(event,'.concat(jsq(s.id), ')"');
@@ -4993,13 +4994,56 @@ function doMove(items, idx, len, toIdx) {
   save();
   renderSetDetail();
 }
-function exitSectionInPlace(items, idx) {
-  const selectedItem = selectedItemIdx !== null ? items[selectedItemIdx] : null;
-  items.splice(idx, 0, { type: "section-end" });
+function sectionOut(items, idx) {
+  let n = 0, end = null, open = true;
+  for (let j = idx; j < items.length && items[j].type !== "section"; j++) {
+    if (items[j].type === "section-end") {
+      end = end || items[j];
+      open = false;
+      items.splice(j--, 1);
+    } else if (open && resolveItemSong(items[j])) n++;
+  }
+  items.splice(idx, 0, end || { type: "section-end" });
+  return n;
+}
+function sectionJustAbove(items, idx) {
+  let closed = false, songs = false;
+  for (let j = idx - 1; j >= 0; j--) {
+    if (items[j].type === "section") return closed ? j : null;
+    if (items[j].type === "section-end") {
+      if (songs) return null;
+      closed = true;
+    } else if (resolveItemSong(items[j])) {
+      if (!closed) return null;
+      songs = true;
+    }
+  }
+  return null;
+}
+function sectionIn(items, idx) {
+  const at = sectionJustAbove(items, idx);
+  if (at === null) return 0;
+  items[at].collapsed = false;
+  let n = 0, out = false;
+  for (let j = at + 1; j < items.length && items[j].type !== "section"; j++) {
+    if (items[j].type === "section-end") {
+      out = true;
+      items.splice(j--, 1);
+    } else if (out && resolveItemSong(items[j])) n++;
+  }
+  return n;
+}
+function moveSlSection(idx, dir) {
+  const sl = db.setlists.find((s) => s.id === activeSetId);
+  if (!sl) return;
+  const items = sl.items, selectedItem = selectedItemIdx !== null ? items[selectedItemIdx] : null;
+  const n = dir < 0 ? sectionOut(items, idx) : sectionIn(items, idx);
+  if (!n) return;
   reindexSelection(items, selectedItem);
   save();
   renderSetDetail();
-  toast("Left the section");
+  const songs = "".concat(n, " song").concat(n !== 1 ? "s" : "");
+  toast(dir < 0 ? "".concat(songs, " out of the section") : "".concat(songs, " into the section"));
 }
 function moveSlSongTo(idx) {
   var _a2, _b2;
@@ -5060,7 +5104,7 @@ function moveSlSong(idx, dir) {
   }
   const next = items[idx + 1];
   const nested = nestedBefore(items, idx);
-  if (nested && (!next || next.type === "section")) return exitSectionInPlace(items, idx);
+  if (nested && (!next || next.type === "section")) return moveSlSection(idx, -1);
   if (!next) return;
   if (next.type === "section") {
     return doMove(items, idx, 1, next.collapsed ? sectionBlockEnd(items, idx + 1) : idx + 2);
@@ -6399,7 +6443,10 @@ const I18N_IT = (
     '"{}" deleted for good': '"{}" eliminata per sempre',
     "Enter a valid root key": "Inserisci una tonalit\xE0 valida",
     "Enter a valid playing key": "Inserisci una tonalit\xE0 suonata valida",
-    "Left the section": "Canzone tolta dalla sezione",
+    "{#} song{s} out of the section": "{} {2:canzone tolta|canzoni tolte} dalla sezione",
+    "{#} song{s} into the section": "{} {2:canzone messa|canzoni messe} nella sezione",
+    "Take this song and the ones after it out of the section": "Togli dalla sezione questa canzone e quelle dopo",
+    "Put this song and the ones after it into the section above": "Metti nella sezione sopra questa canzone e quelle dopo",
     "Move to position (1\u2013{}, now #{}):": "Sposta alla posizione (1\u2013{}, ora {}):",
     "Enter a number from 1 to {}": "Inserisci un numero da 1 a {}",
     "Moved to #{}": "Spostata alla posizione {}",
@@ -8719,7 +8766,7 @@ async function fbBackupPush(cfg, quiet) {
   document.addEventListener("mouseup", onEnd);
   document.addEventListener("touchend", onEnd);
 })();
-const APP_BUILD = "2026-12-26 15:22";
+const APP_BUILD = "2026-12-26 15:32";
 document.getElementById("app-build").textContent = "Build " + APP_BUILD;
 const UG_TYPES = ["ukulele-chords", "bass-tabs", "drum-tabs", "power-tab", "chords", "tabs", "tab", "official", "pro"];
 function parseUGUrl(url) {

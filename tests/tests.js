@@ -555,6 +555,22 @@ const TESTS = {
     app.setlistApply(b.setlists[0], ops[0]);
     eq(b.setlists[0].items[0].reqs, true, 'and applied');
   },
+  'Songs out of a section and back in (← / →)'(app, eq) {
+    const f = fixture();
+    app.db = app.composeDb(clone(f.cat), clone(f.band), clone(f.user), null);
+    const mk = str => str.split(' ').map(x => x === 'S' ? { type: 'section', name: 'S' } : x === 'C' ? { type: 'section', name: 'S', collapsed: true } : x === '|' ? { type: 'section-end', iid: 'e' } : { type: 'song', songId: x });
+    const str = l => l.map(it => it.type === 'section' ? (it.collapsed ? 'C' : 'S') : it.type === 'section-end' ? '|' : it.songId).join(' ');
+    const run = (fn, s, i) => { const l = mk(s), n = app[fn](l, i); return [str(l), n]; };
+    eq(run('sectionOut', 'S a1 b2 a1 S b2', 2), ['S a1 | b2 a1 S b2', 2], 'this one and the ones after, the next section stays');
+    eq(run('sectionOut', 'S a1 b2 | a1 S b2', 2), ['S a1 | b2 a1 S b2', 1], 'the old end moves up, no extra one');
+    eq(run('sectionOut', 'S a1 b2', 1), ['S | a1 b2', 2], 'from the first song: the section is left empty');
+    eq(run('sectionIn', 'S a1 | b2 a1 S b2', 3), ['S a1 b2 a1 S b2', 2], 'back in, up to the next section');
+    eq(run('sectionIn', 'C a1 | b2', 3), ['S a1 b2', 1], 'a collapsed section opens');
+    eq(run('sectionIn', 'S a1 | b2 a1', 4), ['S a1 | b2 a1', 0], 'only from the first song after the section');
+    eq([app.sectionJustAbove(mk('a1 S b2'), 0), app.sectionJustAbove(mk('S a1 b2'), 1), app.sectionJustAbove(mk('S | b2'), 2), app.sectionJustAbove(mk('S a1 | b2 | a1'), 5)], [null, null, 0, null], 'where → shows');
+    const l = mk('S a1 b2 | a1'); app.sectionOut(l, 1); eq(l[1].iid, 'e', 'the end keeps its id');
+    eq([app.trIt('1 song out of the section'), app.trIt('3 songs into the section')], ['1 canzone tolta dalla sezione', '3 canzoni messe nella sezione'], 'Italian');
+  },
   'Italian: patterns match whole messages, with singular and plural'(app, eq) {
     const it = app.trIt;
     eq([it('1 song'), it('12 songs'), it('⏱ 1 song · 3:30 · 2:00 left')], ['1 canzone', '12 canzoni', '⏱ 1 canzone · 3:30 · mancano 2:00'], 'counts');
