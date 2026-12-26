@@ -10162,7 +10162,7 @@ async function fbBackupPush(cfg, quiet) {
 // ─────────────────────────────────────────
 // App build stamp (Italian time), shown at the bottom of the header ⋯ menu so a reload can be
 // checked against the latest deploy. Bump it in every commit that changes the app.
-const APP_BUILD = '2026-12-26 15:36';
+const APP_BUILD = '2026-12-26 15:40';
 document.getElementById('app-build').textContent = 'Build ' + APP_BUILD;
 
 const UG_TYPES = ['ukulele-chords','bass-tabs','drum-tabs','power-tab','chords','tabs','tab','official','pro'];
@@ -11169,9 +11169,17 @@ function liveReqWaiting(list, inSet, isPlayed) {
   return liveReqGroup(list.filter(r => !r.status && (r.songId
     ? !inSet.has(r.songId) && !isPlayed(r.songId) && db.songs.some(s => s.id === r.songId) : !!r.text)), false);
 }
-// The same for the setlist's own songs: requested and still to play.
+// What the section also keeps, struck through (Andrea, 2026-12-26): the requests outside the setlist
+// already played. `waiting` = liveReqWaiting's groups. Dismissed ones go.
+function liveReqDone(list, inSet, waiting) {
+  const w = new Set(waiting.map(g => g.reqs[0].songId).filter(Boolean));
+  return liveReqGroup(list.filter(r => r.songId ? r.status !== 'dismissed' && !inSet.has(r.songId) && !w.has(r.songId) && db.songs.some(s => s.id === r.songId)
+    : !!r.text && r.status === 'played'), true);
+}
+// The setlist's own requested songs: still to play first, then the played ones.
 function liveReqPlanned(list, inSet, isPlayed) {
-  return liveReqGroup(list.filter(r => !r.status && r.songId && inSet.has(r.songId) && !isPlayed(r.songId)), false);
+  const g = liveReqGroup(list.filter(r => r.status !== 'dismissed' && r.songId && inSet.has(r.songId)), false), done = x => isPlayed(x.reqs[0].songId);
+  return [...g.filter(x => !done(x)), ...g.filter(done)];
 }
 let livePlannedOpen = false;   // folded at every start; kept while the list redraws, the same in every section
 function livePlannedToggle(el) {
@@ -13749,8 +13757,8 @@ function renderLiveLists() {
   };
   // Played rows are struck through (Andrea, 2026-12-06).
   const playedTest = livePlayedTest();
-  // A song outside the setlist also shows the messages sent with its waiting requests.
-  const msgsHtml = id => pending.filter(r => r.songId === id && r.msg).map(r => `<span class="live-song-msg">“${esc(r.msg)}”</span>`).join('');
+  // A song outside the setlist also shows the messages sent with its requests.
+  const msgsHtml = id => list.filter(r => r.songId === id && r.msg && r.status !== 'dismissed').map(r => `<span class="live-song-msg">“${esc(r.msg)}”</span>`).join('');
   const row = (s, num, msgs = num === '+') => {
     const isPlayed = playedTest(s.id);
     return `<div class="live-song${isPlayed ? ' played' : ''}">
@@ -13766,27 +13774,28 @@ function renderLiveLists() {
   // Free-text messages (Andrea, 2026-12-26): a row each, the same text once with ×N; ✓ / ✕ as in Requests.
   const textRow = g => {
     const gi = liveReqGroupsShown.push(g) - 1, chips = liveWhoChips(liveWhoBy(g.reqs.map(r => ({ ...r, songId: 'x' }))).x);
-    return `<div class="live-song">
+    return `<div class="live-song${g.done ? ' played' : ''}">
       <span class="live-song-num">+</span>
       <span class="live-song-title"><span class="live-free">💬 ${esc(g.reqs[0].text)}</span></span>
       ${g.reqs.length > 1 ? `<span class="live-count" title="Pending requests">×${g.reqs.length}</span>` : ''}
       ${chips ? `<span class="live-song-whos" title="Requested by">🙋 ${chips}</span>` : ''}
-      <button class="btn btn-secondary btn-sm btn-icon live-played-btn" onclick="liveMarkReqGroup(${gi}, 'played')" title="Mark played (a song you played) or done">✓</button>
-      <button class="btn btn-secondary btn-sm btn-icon" onclick="liveMarkReqGroup(${gi}, 'dismissed')" title="Dismiss">✕</button>
+      ${g.done ? `<button class="btn btn-secondary btn-sm btn-icon live-played-btn on" onclick="liveMarkReqGroup(${gi}, null)" title="Played — tap to undo">✓</button>`
+      : `<button class="btn btn-secondary btn-sm btn-icon live-played-btn" onclick="liveMarkReqGroup(${gi}, 'played')" title="Mark played (a song you played) or done">✓</button>
+      <button class="btn btn-secondary btn-sm btn-icon" onclick="liveMarkReqGroup(${gi}, 'dismissed')" title="Dismiss">✕</button>`}
     </div>`;
   };
   // 🙋 Requests sections (Andrea, 2026-12-26): while a live runs, what's waiting and not in the setlist
   // moves there (the whole list in each, if there are several); otherwise it stays in the rows underneath.
-  const waiting = liveReqWaiting(list, inSet, playedTest);
+  const waiting = liveReqWaiting(list, inSet, playedTest), served = liveReqDone(list, inSet, waiting);
   const groupHtml = g => g.reqs[0].songId ? row(db.songs.find(x => x.id === g.reqs[0].songId), '+') : textRow(g);
-  // Waiting requests for songs that are in the setlist (Andrea, 2026-12-26): folded by default, with their
+  // Requested songs that are in the setlist, played ones struck through (Andrea, 2026-12-26): folded by default, with their
   // place in the setlist; in each requests section, or under the setlist when there's none.
   const planned = liveReqPlanned(list, inSet, playedTest);
   const plannedHtml = () => planned.length ? `<details class="live-planned" ${livePlannedOpen ? 'open' : ''} ontoggle="livePlannedToggle(this)"><summary>Requested, already in the setlist (${planned.length})</summary>${
     planned.map(g => { const i = setSongs.findIndex(s => s.id === g.reqs[0].songId); return row(setSongs[i], i + 1, true); }).join('')}</details>` : '';
   const reqSec = r => `<div class="live-reqsec"><div class="live-sec-h">🙋 ${esc(r.section)}${liveRec && waiting.length ? `<span class="live-sec-dur">${waiting.length}</span>` : ''}</div>${
     !liveRec ? '<div class="live-reqsec-note">Requests not in the setlist show here while a live runs</div>'
-    : waiting.length ? waiting.map(groupHtml).join('') : '<div class="live-reqsec-note">No requests waiting</div>'}${liveRec ? plannedHtml() : ''}</div>`;
+    : waiting.length ? waiting.map(groupHtml).join('') : '<div class="live-reqsec-note">No requests waiting</div>'}${liveRec ? served.map(groupHtml).join('') + plannedHtml() : ''}</div>`;
   let num = 0;
   // ⏱ Durations (Andrea, 2026-12-20): the setlist's total (and what's left once songs are played)
   // on top, each section's own total in its header.
@@ -13799,8 +13808,8 @@ function renderLiveLists() {
   let si = 0;
   const setRows = lRows.map(r => r.reqs ? (si++, reqSec(r)) : r.section ? `<div class="live-sec-h">${esc(r.section)}${secTot[si] ? `<span class="live-sec-dur">${durFmt(secTot[si++])}</span>` : (si++, '')}</div>` : row(r.song, ++num)).join('');
   const moved = !!liveRec && lRows.some(r => r.reqs);
-  const inSec = new Set(moved ? waiting.map(g => g.reqs[0].songId).filter(Boolean) : []);
-  const under = extra.filter(s => !inSec.has(s.id)).map(s => row(s, '+')).join('') + (moved ? '' : waiting.filter(g => !g.reqs[0].songId).map(textRow).join(''));
+  const inSec = new Set(moved ? [...waiting, ...served].map(g => g.reqs[0].songId).filter(Boolean) : []);
+  const under = extra.filter(s => !inSec.has(s.id)).map(s => row(s, '+')).join('') + (moved ? '' : [...waiting, ...served].filter(g => !g.reqs[0].songId).map(textRow).join(''));
   songEl.innerHTML = totLine + (setSongs.length || setRows ? setRows : `<div class="empty" style="padding:24px 10px">${sl ? 'This setlist has no songs' : 'No setlist — the audience sees every ready song'}</div>`) +
     (moved ? '' : plannedHtml()) +
     (under ? `<div class="live-extra-h">Requested, liked or played${sl ? ', not in this setlist' : ''}</div>` + under : '');
@@ -13817,7 +13826,7 @@ boot();
 <script>
 // Old Safari (iOS 12/13) can't parse the script above (`?.`, `??`), so nothing in it ran:
 // load the converted copy instead. tools/build-legacy.mjs makes it and sets v (its hash).
-if (typeof boot !== 'function') document.write('<script src="legacy.js?v=2b60b0ee3b"><\/script>');
+if (typeof boot !== 'function') document.write('<script src="legacy.js?v=768746757a"><\/script>');
 </script>
 
 <div id="print-area"></div>

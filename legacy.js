@@ -8767,7 +8767,7 @@ async function fbBackupPush(cfg, quiet) {
   document.addEventListener("mouseup", onEnd);
   document.addEventListener("touchend", onEnd);
 })();
-const APP_BUILD = "2026-12-26 15:36";
+const APP_BUILD = "2026-12-26 15:40";
 document.getElementById("app-build").textContent = "Build " + APP_BUILD;
 const UG_TYPES = ["ukulele-chords", "bass-tabs", "drum-tabs", "power-tab", "chords", "tabs", "tab", "official", "pro"];
 function parseUGUrl(url) {
@@ -10026,8 +10026,13 @@ function livePlayedTest() {
 function liveReqWaiting(list, inSet, isPlayed) {
   return liveReqGroup(list.filter((r) => !r.status && (r.songId ? !inSet.has(r.songId) && !isPlayed(r.songId) && db.songs.some((s) => s.id === r.songId) : !!r.text)), false);
 }
+function liveReqDone(list, inSet, waiting) {
+  const w = new Set(waiting.map((g) => g.reqs[0].songId).filter(Boolean));
+  return liveReqGroup(list.filter((r) => r.songId ? r.status !== "dismissed" && !inSet.has(r.songId) && !w.has(r.songId) && db.songs.some((s) => s.id === r.songId) : !!r.text && r.status === "played"), true);
+}
 function liveReqPlanned(list, inSet, isPlayed) {
-  return liveReqGroup(list.filter((r) => !r.status && r.songId && inSet.has(r.songId) && !isPlayed(r.songId)), false);
+  const g = liveReqGroup(list.filter((r) => r.status !== "dismissed" && r.songId && inSet.has(r.songId)), false), done = (x) => isPlayed(x.reqs[0].songId);
+  return [...g.filter((x) => !done(x)), ...g.filter(done)];
 }
 let livePlannedOpen = false;
 function livePlannedToggle(el) {
@@ -13027,23 +13032,23 @@ function renderLiveLists() {
     return chips ? '<span class="live-song-whos" title="Requested by">\u{1F64B} '.concat(chips, "</span>") : "";
   };
   const playedTest = livePlayedTest();
-  const msgsHtml = (id) => pending.filter((r) => r.songId === id && r.msg).map((r) => '<span class="live-song-msg">\u201C'.concat(esc(r.msg), "\u201D</span>")).join("");
+  const msgsHtml = (id) => list.filter((r) => r.songId === id && r.msg && r.status !== "dismissed").map((r) => '<span class="live-song-msg">\u201C'.concat(esc(r.msg), "\u201D</span>")).join("");
   const row = (s, num2, msgs = num2 === "+") => {
     const isPlayed = playedTest(s.id);
     return '<div class="live-song'.concat(isPlayed ? " played" : "", '">\n      <span class="live-song-num">').concat(num2, '</span>\n      <span class="live-song-title">').concat(songTitleLink(s, { from: "live" }), '<span class="live-song-kch">').concat(kchBadges(s), "</span>").concat(msgs ? msgsHtml(s.id) : "", '</span>\n      <span class="live-song-dur">').concat(durCell(s), "</span>\n      ").concat(likes[s.id] ? '<span class="live-likes" title="Likes from the audience">\u2764 '.concat(likes[s.id], "</span>") : "", "\n      ").concat(counts[s.id] ? '<span class="live-count" title="Pending requests">\xD7'.concat(counts[s.id], "</span>") : "", "\n      ").concat(whoHtml(s.id), "\n      ").concat(pub ? '<button class="btn btn-secondary btn-sm btn-icon live-played-btn'.concat(isPlayed ? " on" : "", '" onclick="liveToggleSongPlayed(').concat(jsq(s.id), ')" title="').concat(isPlayed ? "Played \u2014 tap to undo" : "Mark played", '">\u2713</button>') : "", "\n    </div>");
   };
   const textRow = (g) => {
     const gi = liveReqGroupsShown.push(g) - 1, chips = liveWhoChips(liveWhoBy(g.reqs.map((r) => ({ ...r, songId: "x" }))).x);
-    return '<div class="live-song">\n      <span class="live-song-num">+</span>\n      <span class="live-song-title"><span class="live-free">\u{1F4AC} '.concat(esc(g.reqs[0].text), "</span></span>\n      ").concat(g.reqs.length > 1 ? '<span class="live-count" title="Pending requests">\xD7'.concat(g.reqs.length, "</span>") : "", "\n      ").concat(chips ? '<span class="live-song-whos" title="Requested by">\u{1F64B} '.concat(chips, "</span>") : "", '\n      <button class="btn btn-secondary btn-sm btn-icon live-played-btn" onclick="liveMarkReqGroup(').concat(gi, ', \'played\')" title="Mark played (a song you played) or done">\u2713</button>\n      <button class="btn btn-secondary btn-sm btn-icon" onclick="liveMarkReqGroup(').concat(gi, ', \'dismissed\')" title="Dismiss">\u2715</button>\n    </div>');
+    return '<div class="live-song'.concat(g.done ? " played" : "", '">\n      <span class="live-song-num">+</span>\n      <span class="live-song-title"><span class="live-free">\u{1F4AC} ').concat(esc(g.reqs[0].text), "</span></span>\n      ").concat(g.reqs.length > 1 ? '<span class="live-count" title="Pending requests">\xD7'.concat(g.reqs.length, "</span>") : "", "\n      ").concat(chips ? '<span class="live-song-whos" title="Requested by">\u{1F64B} '.concat(chips, "</span>") : "", "\n      ").concat(g.done ? '<button class="btn btn-secondary btn-sm btn-icon live-played-btn on" onclick="liveMarkReqGroup('.concat(gi, ', null)" title="Played \u2014 tap to undo">\u2713</button>') : '<button class="btn btn-secondary btn-sm btn-icon live-played-btn" onclick="liveMarkReqGroup('.concat(gi, ', \'played\')" title="Mark played (a song you played) or done">\u2713</button>\n      <button class="btn btn-secondary btn-sm btn-icon" onclick="liveMarkReqGroup(').concat(gi, ', \'dismissed\')" title="Dismiss">\u2715</button>'), "\n    </div>");
   };
-  const waiting = liveReqWaiting(list, inSet, playedTest);
+  const waiting = liveReqWaiting(list, inSet, playedTest), served = liveReqDone(list, inSet, waiting);
   const groupHtml = (g) => g.reqs[0].songId ? row(db.songs.find((x) => x.id === g.reqs[0].songId), "+") : textRow(g);
   const planned = liveReqPlanned(list, inSet, playedTest);
   const plannedHtml = () => planned.length ? '<details class="live-planned" '.concat(livePlannedOpen ? "open" : "", ' ontoggle="livePlannedToggle(this)"><summary>Requested, already in the setlist (').concat(planned.length, ")</summary>").concat(planned.map((g) => {
     const i = setSongs.findIndex((s) => s.id === g.reqs[0].songId);
     return row(setSongs[i], i + 1, true);
   }).join(""), "</details>") : "";
-  const reqSec = (r) => '<div class="live-reqsec"><div class="live-sec-h">\u{1F64B} '.concat(esc(r.section)).concat(liveRec && waiting.length ? '<span class="live-sec-dur">'.concat(waiting.length, "</span>") : "", "</div>").concat(!liveRec ? '<div class="live-reqsec-note">Requests not in the setlist show here while a live runs</div>' : waiting.length ? waiting.map(groupHtml).join("") : '<div class="live-reqsec-note">No requests waiting</div>').concat(liveRec ? plannedHtml() : "", "</div>");
+  const reqSec = (r) => '<div class="live-reqsec"><div class="live-sec-h">\u{1F64B} '.concat(esc(r.section)).concat(liveRec && waiting.length ? '<span class="live-sec-dur">'.concat(waiting.length, "</span>") : "", "</div>").concat(!liveRec ? '<div class="live-reqsec-note">Requests not in the setlist show here while a live runs</div>' : waiting.length ? waiting.map(groupHtml).join("") : '<div class="live-reqsec-note">No requests waiting</div>').concat(liveRec ? served.map(groupHtml).join("") + plannedHtml() : "", "</div>");
   let num = 0;
   const lRows = liveSetRows(sl), secTot = [];
   lRows.forEach((r) => {
@@ -13057,8 +13062,8 @@ function renderLiveLists() {
   let si = 0;
   const setRows = lRows.map((r) => r.reqs ? (si++, reqSec(r)) : r.section ? '<div class="live-sec-h">'.concat(esc(r.section)).concat(secTot[si] ? '<span class="live-sec-dur">'.concat(durFmt(secTot[si++]), "</span>") : (si++, ""), "</div>") : row(r.song, ++num)).join("");
   const moved = !!liveRec && lRows.some((r) => r.reqs);
-  const inSec = new Set(moved ? waiting.map((g) => g.reqs[0].songId).filter(Boolean) : []);
-  const under = extra.filter((s) => !inSec.has(s.id)).map((s) => row(s, "+")).join("") + (moved ? "" : waiting.filter((g) => !g.reqs[0].songId).map(textRow).join(""));
+  const inSec = new Set(moved ? [...waiting, ...served].map((g) => g.reqs[0].songId).filter(Boolean) : []);
+  const under = extra.filter((s) => !inSec.has(s.id)).map((s) => row(s, "+")).join("") + (moved ? "" : [...waiting, ...served].filter((g) => !g.reqs[0].songId).map(textRow).join(""));
   songEl.innerHTML = totLine + (setSongs.length || setRows ? setRows : '<div class="empty" style="padding:24px 10px">'.concat(sl ? "This setlist has no songs" : "No setlist \u2014 the audience sees every ready song", "</div>")) + (moved ? "" : plannedHtml()) + (under ? '<div class="live-extra-h">Requested, liked or played'.concat(sl ? ", not in this setlist" : "", "</div>") + under : "");
 }
 function liveInit() {

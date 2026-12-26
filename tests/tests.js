@@ -551,7 +551,9 @@ const TESTS = {
     const ids = (inSet, played) => app.liveReqWaiting(list, new Set(inSet), id => played.includes(id)).map(g => g.reqs.map(r => r.id));
     eq(ids(['a1'], []), [['2', '3'], ['1']], 'messages too, not the setlist\'s, dismissed or deleted songs');
     eq(ids([], ['b2']), [['2', '3'], ['5']], 'played ones left out');
-    eq(app.liveReqPlanned(list, new Set(['a1', 'b2']), id => id === 'a1').map(g => g.reqs.map(r => r.id)), [['1']], 'the setlist\'s own requested songs, still to play');
+    eq(app.liveReqPlanned(list, new Set(['a1', 'b2']), id => id === 'b2').map(g => g.reqs.map(r => r.id)), [['5'], ['1', '7']], 'the setlist\'s own requested songs, played ones last');
+    const done = (inSet, played) => app.liveReqDone([...list, { id: '8', text: 'Fatta', at: 1, status: 'played' }], new Set(inSet), app.liveReqWaiting(list, new Set(inSet), id => played.includes(id))).map(g => g.reqs.map(r => r.id));
+    eq([done(['a1'], ['b2']), done(['a1'], [])], [[['1', '7'], ['8']], [['8']]], 'played ones outside it, not while asked again, not dismissed');
     const b = clone(f.band); app.slIids(b.setlists[0]); app.db.setlists = [clone(b.setlists[0])];
     app.db.setlists[0].items[0].reqs = true;
     const ops = app.setlistOps({ band: b }, { band: b }, new Set());
