@@ -4394,7 +4394,8 @@ function crdAutoTable(el) {
   const key = [crdSongId, secs, el.scrollHeight, el.clientHeight, el.clientWidth, window.innerHeight, Math.round(top)].join();
   if (!crdAutoMap || crdAutoMap.key !== key) {
     const limit = Math.max(el.clientHeight * 0.2, window.innerHeight / 2 - top);
-    crdAutoMap = { key, secs, pos: crdTimetable(crdMeasureRows(s, el), secs, limit) };
+    const max = Math.max(0, el.scrollHeight - el.clientHeight);
+    crdAutoMap = { key, secs, pos: crdTimetable(crdMeasureRows(s, el), secs, limit).map((p) => Math.min(p, max)) };
   }
   return crdAutoMap;
 }
@@ -4440,7 +4441,6 @@ function crdAutoUpdateUI() {
 function crdApplyAutoMode() {
   const g = document.getElementById("crd-auto-group");
   if (g) g.style.display = pedalAutoMode ? "" : "none";
-  document.getElementById("crd-reader").classList.toggle("crd-autopad", pedalAutoMode);
   crdAutoUpdateUI();
 }
 function togglePedalAutoMode() {
@@ -8767,7 +8767,7 @@ async function fbBackupPush(cfg, quiet) {
   document.addEventListener("mouseup", onEnd);
   document.addEventListener("touchend", onEnd);
 })();
-const APP_BUILD = "2026-12-26 15:40";
+const APP_BUILD = "2026-12-26 15:44";
 document.getElementById("app-build").textContent = "Build " + APP_BUILD;
 const UG_TYPES = ["ukulele-chords", "bass-tabs", "drum-tabs", "power-tab", "chords", "tabs", "tab", "official", "pro"];
 function parseUGUrl(url) {
@@ -10707,7 +10707,7 @@ function followScrollSend() {
   }, { passive: true });
 })();
 function crdScrollRange(el) {
-  return Math.max(0, el.scrollHeight - el.clientHeight - (pedalAutoMode ? window.innerHeight * 0.32 : 0));
+  return Math.max(0, el.scrollHeight - el.clientHeight);
 }
 let crdLines = null;
 function crdLineMap(el) {

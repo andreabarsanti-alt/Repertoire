@@ -650,10 +650,9 @@ textarea.fi { resize: vertical; font-family: var(--fm); line-height: 1.5; }
 #crd-auto-badge.on { background: var(--accent); color: #e8f8f5; border-color: var(--accent); }
 .crd-body {
   font-family: var(--fm); white-space: pre-wrap; word-break: break-word;
-  color: var(--text); padding: 20px 20px 40vh;
+  color: var(--text); padding: 20px 20px 64px;   /* the scroll ends with the last line at the bottom (Andrea, 2026-12-26), clear of the status pill */
   line-height: 1.7; font-size: 24px; max-width: 900px; margin: 0 auto;
 }
-.crd-autopad #crd-body { padding-bottom: 72vh; }   /* room for the last line to reach the upper half (Pedal Auto-scroll) */
 .crd-chord { color: var(--accent); font-weight: 700; }
 .crd-chordtext { color: var(--accent); }
 .crd-pair { display: inline-block; white-space: pre; vertical-align: top; }
@@ -5883,7 +5882,9 @@ function crdAutoTable(el) {
   const key = [crdSongId, secs, el.scrollHeight, el.clientHeight, el.clientWidth, window.innerHeight, Math.round(top)].join();
   if (!crdAutoMap || crdAutoMap.key !== key) {
     const limit = Math.max(el.clientHeight * 0.2, window.innerHeight / 2 - top);
-    crdAutoMap = { key, secs, pos: crdTimetable(crdMeasureRows(s, el), secs, limit) };
+    // The page stops with its end at the bottom of the pane; the last lines are played from there.
+    const max = Math.max(0, el.scrollHeight - el.clientHeight);
+    crdAutoMap = { key, secs, pos: crdTimetable(crdMeasureRows(s, el), secs, limit).map(p => Math.min(p, max)) };
   }
   return crdAutoMap;
 }
@@ -5933,7 +5934,6 @@ function crdAutoUpdateUI() {
 function crdApplyAutoMode() {
   const g = document.getElementById('crd-auto-group');
   if (g) g.style.display = pedalAutoMode ? '' : 'none';
-  document.getElementById('crd-reader').classList.toggle('crd-autopad', pedalAutoMode);
   crdAutoUpdateUI();
 }
 function togglePedalAutoMode() {
@@ -10162,7 +10162,7 @@ async function fbBackupPush(cfg, quiet) {
 // ─────────────────────────────────────────
 // App build stamp (Italian time), shown at the bottom of the header ⋯ menu so a reload can be
 // checked against the latest deploy. Bump it in every commit that changes the app.
-const APP_BUILD = '2026-12-26 15:40';
+const APP_BUILD = '2026-12-26 15:44';
 document.getElementById('app-build').textContent = 'Build ' + APP_BUILD;
 
 const UG_TYPES = ['ukulele-chords','bass-tabs','drum-tabs','power-tab','chords','tabs','tab','official','pro'];
@@ -11645,9 +11645,7 @@ function followScrollSend() {
   const el = document.getElementById('crd-scroll');
   if (el) el.addEventListener('scroll', () => { if (!fscrollT && followScrollTargets().length) fscrollT = setTimeout(followScrollSend, FSCROLL_SEND_MS); }, { passive: true });
 })();
-// The scroll range without the extra room Pedal Auto-scroll adds under the sheet, so a lead and a
-// follower agree whichever has it on.
-function crdScrollRange(el) { return Math.max(0, el.scrollHeight - el.clientHeight - (pedalAutoMode ? window.innerHeight * 0.32 : 0)); }
+function crdScrollRange(el) { return Math.max(0, el.scrollHeight - el.clientHeight); }
 // The sheet as laid out here, as [line, pixel] steps: −1 = the very top, 0…n−1 = the top of each
 // played line, n = the bottom of the last one, n+1 = the end of the sheet. Hidden chord lines
 // (Lyrics only) all sit under the lyric before them. Kept until the layout changes.
@@ -13826,7 +13824,7 @@ boot();
 <script>
 // Old Safari (iOS 12/13) can't parse the script above (`?.`, `??`), so nothing in it ran:
 // load the converted copy instead. tools/build-legacy.mjs makes it and sets v (its hash).
-if (typeof boot !== 'function') document.write('<script src="legacy.js?v=768746757a"><\/script>');
+if (typeof boot !== 'function') document.write('<script src="legacy.js?v=6c23a137a9"><\/script>');
 </script>
 
 <div id="print-area"></div>
