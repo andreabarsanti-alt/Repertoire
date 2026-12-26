@@ -650,7 +650,7 @@ textarea.fi { resize: vertical; font-family: var(--fm); line-height: 1.5; }
 #crd-auto-badge.on { background: var(--accent); color: #e8f8f5; border-color: var(--accent); }
 .crd-body {
   font-family: var(--fm); white-space: pre-wrap; word-break: break-word;
-  color: var(--text); padding: 20px 20px 64px;   /* the scroll ends with the last line at the bottom (Andrea, 2026-12-26), clear of the status pill */
+  color: var(--text); padding: 20px 20px 25vh;   /* the scroll ends with the last line 3/4 of the way down the window (Andrea, 2026-12-26) */
   line-height: 1.7; font-size: 24px; max-width: 900px; margin: 0 auto;
 }
 .crd-chord { color: var(--accent); font-weight: 700; }
@@ -5882,7 +5882,7 @@ function crdAutoTable(el) {
   const key = [crdSongId, secs, el.scrollHeight, el.clientHeight, el.clientWidth, window.innerHeight, Math.round(top)].join();
   if (!crdAutoMap || crdAutoMap.key !== key) {
     const limit = Math.max(el.clientHeight * 0.2, window.innerHeight / 2 - top);
-    // The page stops with its end at the bottom of the pane; the last lines are played from there.
+    // The page stops with its last line 3/4 of the way down the window (.crd-body's padding); the last lines are played from there.
     const max = Math.max(0, el.scrollHeight - el.clientHeight);
     crdAutoMap = { key, secs, pos: crdTimetable(crdMeasureRows(s, el), secs, limit).map(p => Math.min(p, max)) };
   }
@@ -10162,7 +10162,7 @@ async function fbBackupPush(cfg, quiet) {
 // ─────────────────────────────────────────
 // App build stamp (Italian time), shown at the bottom of the header ⋯ menu so a reload can be
 // checked against the latest deploy. Bump it in every commit that changes the app.
-const APP_BUILD = '2026-12-26 15:44';
+const APP_BUILD = '2026-12-26 15:47';
 document.getElementById('app-build').textContent = 'Build ' + APP_BUILD;
 
 const UG_TYPES = ['ukulele-chords','bass-tabs','drum-tabs','power-tab','chords','tabs','tab','official','pro'];
@@ -13824,7 +13824,7 @@ boot();
 <script>
 // Old Safari (iOS 12/13) can't parse the script above (`?.`, `??`), so nothing in it ran:
 // load the converted copy instead. tools/build-legacy.mjs makes it and sets v (its hash).
-if (typeof boot !== 'function') document.write('<script src="legacy.js?v=6c23a137a9"><\/script>');
+if (typeof boot !== 'function') document.write('<script src="legacy.js?v=9850262073"><\/script>');
 </script>
 
 <div id="print-area"></div>
