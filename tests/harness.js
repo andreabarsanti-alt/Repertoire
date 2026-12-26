@@ -25,7 +25,7 @@ function loadApp(html) {
   const expose = ['composeDb', 'decomposeDb', 'crdInKey', 'transposeCrdText', 'playKeyFor', 'sheetTextFor', 'proposalOps', 'setlistOps', 'setlistApply',
     'slIids', 'diff3', 'followSig', 'mineEntry', 'withSpelling', 'parseKeyName', 'isChordLine', 'propEq', 'slSig', 'proposalMerge', 'songMineCopy', 'catSong', 'songSplit', 'livePubSong', 'mineSource', 'songMoveToMine', 'mineSig',
     'crdAutoFix', 'crdReviewFlags', 'crdFixFlag', 'crdFixAllFlags', 'crdFixSummary', 'crdPlayRows', 'crdTimetable', 'crdAutoSecs', 'crdListStep', 'crdPlayedDur', 'lrcPick', 'crdLineSteps', 'crdLineAt', 'crdLineY', 'crdLineAnchor', 'followTmp', 'followPayload', 'APP_BUILD_RE',
-    'syncDiff', 'syncMerge', 'syncOut', 'flipTune', 'trIt', 'I18N_IT', 'crdReqHtml', 'crdListStop', 'setReqStops', 'liveReqWaiting', 'sectionOut', 'sectionIn', 'sectionJustAbove'];
+    'syncDiff', 'syncMerge', 'syncOut', 'flipTune', 'trIt', 'I18N_IT', 'crdReqHtml', 'crdListStop', 'setReqStops', 'liveReqWaiting', 'liveReqPlanned', 'sectionOut', 'sectionIn', 'sectionJustAbove'];
   const body = code + `\nreturn { ${expose.join(', ')}, mineBandOf: typeof mineBandOf === 'function' ? mineBandOf : null, adminTotEntries: typeof adminTotEntries === 'function' ? adminTotEntries : null, ghApi: typeof ghOtherBandConfig === 'function' ? { getGithubConfig, localStorage } : null, hlApi: typeof hlModel === 'function' ? { hlModel, hlResolve, hlAdd, hlRemove, hlStore, hlLineMarks, renderCrdHTML } : null, APP_BUILD: typeof APP_BUILD === 'string' ? APP_BUILD : undefined, get db() { return db; }, set db(v) { db = v; } };`;
   return new Function(...names, body)(...names.map(n => env[n]));
 }

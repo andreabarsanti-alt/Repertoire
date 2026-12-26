@@ -1041,6 +1041,10 @@ select.fi { cursor: pointer; }
 .live-reqsec { border: 1px solid rgba(61,158,140,.35); border-radius: 10px; padding: 0 10px; margin: 14px 0 8px; background: rgba(61,158,140,.05); scroll-margin-top: calc(var(--hdr-h) + 12px); }
 .live-reqsec .live-sec-h { margin-top: 10px; }
 .live-reqsec .live-song:last-child { border-bottom: none; }
+.live-planned > summary { list-style: none; cursor: pointer; padding: 10px 0; font-size: 0.8rem; color: var(--text-dim); }
+.live-planned > summary::-webkit-details-marker { display: none; }
+.live-planned > summary::before { content: '▸'; display: inline-block; margin-right: 6px; transition: transform .15s; }
+.live-planned[open] > summary::before { transform: rotate(90deg); }
 .live-reqsec-note { font-size: 0.8rem; color: var(--text-dim); padding: 6px 0 12px; }
 .live-song .live-free { color: #e0c060; }
 .live-song-msg { display: block; font-size: 0.8rem; opacity: .8; margin-top: 2px; }
@@ -8515,6 +8519,7 @@ const I18N_IT = /*I18N-DICT-START*/{
 "Normal section": "Sezione normale",
 "While a live runs, the Live tab lists here the requests and messages still waiting that aren't in the setlist. Going to the next song opens it, if any are waiting.": "Mentre un live è in corso, la scheda Live elenca qui le richieste e i messaggi ancora in attesa che non sono in scaletta. Passando alla canzone successiva si apre, se ce ne sono.",
 "While a live runs, lists the requests waiting that aren't in the setlist": "Mentre un live è in corso, elenca le richieste in attesa che non sono in scaletta",
+"Requested, already in the setlist ({#})": "Richieste già in scaletta ({})",
 "Requests not in the setlist show here while a live runs": "Le richieste fuori scaletta compaiono qui mentre un live è in corso",
 "Section added": "Sezione aggiunta",
 "Change image": "Cambia immagine",
@@ -10157,7 +10162,7 @@ async function fbBackupPush(cfg, quiet) {
 // ─────────────────────────────────────────
 // App build stamp (Italian time), shown at the bottom of the header ⋯ menu so a reload can be
 // checked against the latest deploy. Bump it in every commit that changes the app.
-const APP_BUILD = '2026-12-26 15:33';
+const APP_BUILD = '2026-12-26 15:36';
 document.getElementById('app-build').textContent = 'Build ' + APP_BUILD;
 
 const UG_TYPES = ['ukulele-chords','bass-tabs','drum-tabs','power-tab','chords','tabs','tab','official','pro'];
@@ -11163,6 +11168,16 @@ function livePlayedTest() {
 function liveReqWaiting(list, inSet, isPlayed) {
   return liveReqGroup(list.filter(r => !r.status && (r.songId
     ? !inSet.has(r.songId) && !isPlayed(r.songId) && db.songs.some(s => s.id === r.songId) : !!r.text)), false);
+}
+// The same for the setlist's own songs: requested and still to play.
+function liveReqPlanned(list, inSet, isPlayed) {
+  return liveReqGroup(list.filter(r => !r.status && r.songId && inSet.has(r.songId) && !isPlayed(r.songId)), false);
+}
+let livePlannedOpen = false;   // folded at every start; kept while the list redraws, the same in every section
+function livePlannedToggle(el) {
+  if (el.open === livePlannedOpen) return;
+  livePlannedOpen = el.open;
+  document.querySelectorAll('.live-planned').forEach(d => { d.open = livePlannedOpen; });
 }
 function liveSetSongs(sl) {
   const seen = new Set(), out = [];
@@ -13736,11 +13751,11 @@ function renderLiveLists() {
   const playedTest = livePlayedTest();
   // A song outside the setlist also shows the messages sent with its waiting requests.
   const msgsHtml = id => pending.filter(r => r.songId === id && r.msg).map(r => `<span class="live-song-msg">“${esc(r.msg)}”</span>`).join('');
-  const row = (s, num) => {
+  const row = (s, num, msgs = num === '+') => {
     const isPlayed = playedTest(s.id);
     return `<div class="live-song${isPlayed ? ' played' : ''}">
       <span class="live-song-num">${num}</span>
-      <span class="live-song-title">${songTitleLink(s, { from: 'live' })}<span class="live-song-kch">${kchBadges(s)}</span>${num === '+' ? msgsHtml(s.id) : ''}</span>
+      <span class="live-song-title">${songTitleLink(s, { from: 'live' })}<span class="live-song-kch">${kchBadges(s)}</span>${msgs ? msgsHtml(s.id) : ''}</span>
       <span class="live-song-dur">${durCell(s)}</span>
       ${likes[s.id] ? `<span class="live-likes" title="Likes from the audience">❤ ${likes[s.id]}</span>` : ''}
       ${counts[s.id] ? `<span class="live-count" title="Pending requests">×${counts[s.id]}</span>` : ''}
@@ -13764,9 +13779,14 @@ function renderLiveLists() {
   // moves there (the whole list in each, if there are several); otherwise it stays in the rows underneath.
   const waiting = liveReqWaiting(list, inSet, playedTest);
   const groupHtml = g => g.reqs[0].songId ? row(db.songs.find(x => x.id === g.reqs[0].songId), '+') : textRow(g);
+  // Waiting requests for songs that are in the setlist (Andrea, 2026-12-26): folded by default, with their
+  // place in the setlist; in each requests section, or under the setlist when there's none.
+  const planned = liveReqPlanned(list, inSet, playedTest);
+  const plannedHtml = () => planned.length ? `<details class="live-planned" ${livePlannedOpen ? 'open' : ''} ontoggle="livePlannedToggle(this)"><summary>Requested, already in the setlist (${planned.length})</summary>${
+    planned.map(g => { const i = setSongs.findIndex(s => s.id === g.reqs[0].songId); return row(setSongs[i], i + 1, true); }).join('')}</details>` : '';
   const reqSec = r => `<div class="live-reqsec"><div class="live-sec-h">🙋 ${esc(r.section)}${liveRec && waiting.length ? `<span class="live-sec-dur">${waiting.length}</span>` : ''}</div>${
     !liveRec ? '<div class="live-reqsec-note">Requests not in the setlist show here while a live runs</div>'
-    : waiting.length ? waiting.map(groupHtml).join('') : '<div class="live-reqsec-note">No requests waiting</div>'}</div>`;
+    : waiting.length ? waiting.map(groupHtml).join('') : '<div class="live-reqsec-note">No requests waiting</div>'}${liveRec ? plannedHtml() : ''}</div>`;
   let num = 0;
   // ⏱ Durations (Andrea, 2026-12-20): the setlist's total (and what's left once songs are played)
   // on top, each section's own total in its header.
@@ -13782,6 +13802,7 @@ function renderLiveLists() {
   const inSec = new Set(moved ? waiting.map(g => g.reqs[0].songId).filter(Boolean) : []);
   const under = extra.filter(s => !inSec.has(s.id)).map(s => row(s, '+')).join('') + (moved ? '' : waiting.filter(g => !g.reqs[0].songId).map(textRow).join(''));
   songEl.innerHTML = totLine + (setSongs.length || setRows ? setRows : `<div class="empty" style="padding:24px 10px">${sl ? 'This setlist has no songs' : 'No setlist — the audience sees every ready song'}</div>`) +
+    (moved ? '' : plannedHtml()) +
     (under ? `<div class="live-extra-h">Requested, liked or played${sl ? ', not in this setlist' : ''}</div>` + under : '');
 }
 
@@ -13796,7 +13817,7 @@ boot();
 <script>
 // Old Safari (iOS 12/13) can't parse the script above (`?.`, `??`), so nothing in it ran:
 // load the converted copy instead. tools/build-legacy.mjs makes it and sets v (its hash).
-if (typeof boot !== 'function') document.write('<script src="legacy.js?v=935e01cce0"><\/script>');
+if (typeof boot !== 'function') document.write('<script src="legacy.js?v=2b60b0ee3b"><\/script>');
 </script>
 
 <div id="print-area"></div>

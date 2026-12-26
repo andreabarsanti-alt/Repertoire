@@ -551,6 +551,7 @@ const TESTS = {
     const ids = (inSet, played) => app.liveReqWaiting(list, new Set(inSet), id => played.includes(id)).map(g => g.reqs.map(r => r.id));
     eq(ids(['a1'], []), [['2', '3'], ['1']], 'messages too, not the setlist\'s, dismissed or deleted songs');
     eq(ids([], ['b2']), [['2', '3'], ['5']], 'played ones left out');
+    eq(app.liveReqPlanned(list, new Set(['a1', 'b2']), id => id === 'a1').map(g => g.reqs.map(r => r.id)), [['1']], 'the setlist\'s own requested songs, still to play');
     const b = clone(f.band); app.slIids(b.setlists[0]); app.db.setlists = [clone(b.setlists[0])];
     app.db.setlists[0].items[0].reqs = true;
     const ops = app.setlistOps({ band: b }, { band: b }, new Set());

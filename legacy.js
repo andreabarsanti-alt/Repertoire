@@ -6878,6 +6878,7 @@ const I18N_IT = (
     "Normal section": "Sezione normale",
     "While a live runs, the Live tab lists here the requests and messages still waiting that aren't in the setlist. Going to the next song opens it, if any are waiting.": "Mentre un live \xE8 in corso, la scheda Live elenca qui le richieste e i messaggi ancora in attesa che non sono in scaletta. Passando alla canzone successiva si apre, se ce ne sono.",
     "While a live runs, lists the requests waiting that aren't in the setlist": "Mentre un live \xE8 in corso, elenca le richieste in attesa che non sono in scaletta",
+    "Requested, already in the setlist ({#})": "Richieste gi\xE0 in scaletta ({})",
     "Requests not in the setlist show here while a live runs": "Le richieste fuori scaletta compaiono qui mentre un live \xE8 in corso",
     "Section added": "Sezione aggiunta",
     "Change image": "Cambia immagine",
@@ -8766,7 +8767,7 @@ async function fbBackupPush(cfg, quiet) {
   document.addEventListener("mouseup", onEnd);
   document.addEventListener("touchend", onEnd);
 })();
-const APP_BUILD = "2026-12-26 15:33";
+const APP_BUILD = "2026-12-26 15:36";
 document.getElementById("app-build").textContent = "Build " + APP_BUILD;
 const UG_TYPES = ["ukulele-chords", "bass-tabs", "drum-tabs", "power-tab", "chords", "tabs", "tab", "official", "pro"];
 function parseUGUrl(url) {
@@ -10024,6 +10025,17 @@ function livePlayedTest() {
 }
 function liveReqWaiting(list, inSet, isPlayed) {
   return liveReqGroup(list.filter((r) => !r.status && (r.songId ? !inSet.has(r.songId) && !isPlayed(r.songId) && db.songs.some((s) => s.id === r.songId) : !!r.text)), false);
+}
+function liveReqPlanned(list, inSet, isPlayed) {
+  return liveReqGroup(list.filter((r) => !r.status && r.songId && inSet.has(r.songId) && !isPlayed(r.songId)), false);
+}
+let livePlannedOpen = false;
+function livePlannedToggle(el) {
+  if (el.open === livePlannedOpen) return;
+  livePlannedOpen = el.open;
+  document.querySelectorAll(".live-planned").forEach((d) => {
+    d.open = livePlannedOpen;
+  });
 }
 function liveSetSongs(sl) {
   const seen = /* @__PURE__ */ new Set(), out = [];
@@ -13016,9 +13028,9 @@ function renderLiveLists() {
   };
   const playedTest = livePlayedTest();
   const msgsHtml = (id) => pending.filter((r) => r.songId === id && r.msg).map((r) => '<span class="live-song-msg">\u201C'.concat(esc(r.msg), "\u201D</span>")).join("");
-  const row = (s, num2) => {
+  const row = (s, num2, msgs = num2 === "+") => {
     const isPlayed = playedTest(s.id);
-    return '<div class="live-song'.concat(isPlayed ? " played" : "", '">\n      <span class="live-song-num">').concat(num2, '</span>\n      <span class="live-song-title">').concat(songTitleLink(s, { from: "live" }), '<span class="live-song-kch">').concat(kchBadges(s), "</span>").concat(num2 === "+" ? msgsHtml(s.id) : "", '</span>\n      <span class="live-song-dur">').concat(durCell(s), "</span>\n      ").concat(likes[s.id] ? '<span class="live-likes" title="Likes from the audience">\u2764 '.concat(likes[s.id], "</span>") : "", "\n      ").concat(counts[s.id] ? '<span class="live-count" title="Pending requests">\xD7'.concat(counts[s.id], "</span>") : "", "\n      ").concat(whoHtml(s.id), "\n      ").concat(pub ? '<button class="btn btn-secondary btn-sm btn-icon live-played-btn'.concat(isPlayed ? " on" : "", '" onclick="liveToggleSongPlayed(').concat(jsq(s.id), ')" title="').concat(isPlayed ? "Played \u2014 tap to undo" : "Mark played", '">\u2713</button>') : "", "\n    </div>");
+    return '<div class="live-song'.concat(isPlayed ? " played" : "", '">\n      <span class="live-song-num">').concat(num2, '</span>\n      <span class="live-song-title">').concat(songTitleLink(s, { from: "live" }), '<span class="live-song-kch">').concat(kchBadges(s), "</span>").concat(msgs ? msgsHtml(s.id) : "", '</span>\n      <span class="live-song-dur">').concat(durCell(s), "</span>\n      ").concat(likes[s.id] ? '<span class="live-likes" title="Likes from the audience">\u2764 '.concat(likes[s.id], "</span>") : "", "\n      ").concat(counts[s.id] ? '<span class="live-count" title="Pending requests">\xD7'.concat(counts[s.id], "</span>") : "", "\n      ").concat(whoHtml(s.id), "\n      ").concat(pub ? '<button class="btn btn-secondary btn-sm btn-icon live-played-btn'.concat(isPlayed ? " on" : "", '" onclick="liveToggleSongPlayed(').concat(jsq(s.id), ')" title="').concat(isPlayed ? "Played \u2014 tap to undo" : "Mark played", '">\u2713</button>') : "", "\n    </div>");
   };
   const textRow = (g) => {
     const gi = liveReqGroupsShown.push(g) - 1, chips = liveWhoChips(liveWhoBy(g.reqs.map((r) => ({ ...r, songId: "x" }))).x);
@@ -13026,7 +13038,12 @@ function renderLiveLists() {
   };
   const waiting = liveReqWaiting(list, inSet, playedTest);
   const groupHtml = (g) => g.reqs[0].songId ? row(db.songs.find((x) => x.id === g.reqs[0].songId), "+") : textRow(g);
-  const reqSec = (r) => '<div class="live-reqsec"><div class="live-sec-h">\u{1F64B} '.concat(esc(r.section)).concat(liveRec && waiting.length ? '<span class="live-sec-dur">'.concat(waiting.length, "</span>") : "", "</div>").concat(!liveRec ? '<div class="live-reqsec-note">Requests not in the setlist show here while a live runs</div>' : waiting.length ? waiting.map(groupHtml).join("") : '<div class="live-reqsec-note">No requests waiting</div>', "</div>");
+  const planned = liveReqPlanned(list, inSet, playedTest);
+  const plannedHtml = () => planned.length ? '<details class="live-planned" '.concat(livePlannedOpen ? "open" : "", ' ontoggle="livePlannedToggle(this)"><summary>Requested, already in the setlist (').concat(planned.length, ")</summary>").concat(planned.map((g) => {
+    const i = setSongs.findIndex((s) => s.id === g.reqs[0].songId);
+    return row(setSongs[i], i + 1, true);
+  }).join(""), "</details>") : "";
+  const reqSec = (r) => '<div class="live-reqsec"><div class="live-sec-h">\u{1F64B} '.concat(esc(r.section)).concat(liveRec && waiting.length ? '<span class="live-sec-dur">'.concat(waiting.length, "</span>") : "", "</div>").concat(!liveRec ? '<div class="live-reqsec-note">Requests not in the setlist show here while a live runs</div>' : waiting.length ? waiting.map(groupHtml).join("") : '<div class="live-reqsec-note">No requests waiting</div>').concat(liveRec ? plannedHtml() : "", "</div>");
   let num = 0;
   const lRows = liveSetRows(sl), secTot = [];
   lRows.forEach((r) => {
@@ -13042,7 +13059,7 @@ function renderLiveLists() {
   const moved = !!liveRec && lRows.some((r) => r.reqs);
   const inSec = new Set(moved ? waiting.map((g) => g.reqs[0].songId).filter(Boolean) : []);
   const under = extra.filter((s) => !inSec.has(s.id)).map((s) => row(s, "+")).join("") + (moved ? "" : waiting.filter((g) => !g.reqs[0].songId).map(textRow).join(""));
-  songEl.innerHTML = totLine + (setSongs.length || setRows ? setRows : '<div class="empty" style="padding:24px 10px">'.concat(sl ? "This setlist has no songs" : "No setlist \u2014 the audience sees every ready song", "</div>")) + (under ? '<div class="live-extra-h">Requested, liked or played'.concat(sl ? ", not in this setlist" : "", "</div>") + under : "");
+  songEl.innerHTML = totLine + (setSongs.length || setRows ? setRows : '<div class="empty" style="padding:24px 10px">'.concat(sl ? "This setlist has no songs" : "No setlist \u2014 the audience sees every ready song", "</div>")) + (moved ? "" : plannedHtml()) + (under ? '<div class="live-extra-h">Requested, liked or played'.concat(sl ? ", not in this setlist" : "", "</div>") + under : "");
 }
 function liveInit() {
   renderLive();
