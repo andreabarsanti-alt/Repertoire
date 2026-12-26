@@ -3646,7 +3646,7 @@ let crdList = null, crdLiveAt = null;
 function crdListFrom(from, id, at = -1) {
   const set = from === "live" ? liveSetId() : activeSetId, sl = db.setlists.find((x) => x.id === set);
   const ids = (from === "live" ? liveSetSongs(sl) : resolvePlayableSongs(sl)).map((s) => s.id);
-  if (!ids.length) return null;
+  if (!ids.length) return from === "live" && liveRec && liveNoSet() ? { from, set, ids, i: -0.5, stops: [] } : null;
   let i = at === -2 ? -1 : ids[at] === id ? at : ids.indexOf(id);
   if (i < 0) {
     const planned = livePlannedIds(sl), seen = liveRec ? getLiveNow().hist.find((x) => planned.has(x)) : null;
@@ -3686,12 +3686,13 @@ function crdStoreDur() {
   return "\u23F1 ".concat(s.title, ": ").concat(durFmt(d));
 }
 function crdGoSong(dir) {
+  var _a2, _b2;
   const L = crdList, old = crdSongId, song = (id) => db.songs.find((x) => x.id === id);
   const live = dir > 0 && !!liveRec && L.set === liveSetId(), stops = L.stops || [];
   const inEncore = (k) => live && stops.some((s) => s.kind === "encore" && k >= s.at && k < s.end);
   const j = crdListStep(L.ids, L.i, dir, (id, k) => {
-    var _a2;
-    return !!((_a2 = song(id)) == null ? void 0 : _a2.crd) && !inEncore(k);
+    var _a3;
+    return !!((_a3 = song(id)) == null ? void 0 : _a3.crd) && !inEncore(k);
   });
   if (j < 0 && dir < 0) return false;
   const note = dir > 0 ? crdStoreDur() : "";
@@ -3708,6 +3709,18 @@ function crdGoSong(dir) {
     if (stop) {
       crdGoStop(L, stop);
       say(titles(L.ids.slice(Math.floor(L.i) + 1, stop.at)));
+      return true;
+    }
+  }
+  if (j < 0 && live) {
+    const played = livePlayedTest(), sl = db.setlists.find((x) => x.id === L.set);
+    if (liveMoreSongs(sl, (id) => id === old || played(id)).length) {
+      closeCrdReader();
+      crdLiveAt = { set: L.set, i: liveSetSongs(sl).length - 1 };
+      (_a2 = document.querySelector('.tab-btn[data-tab="live"]')) == null ? void 0 : _a2.click();
+      if (!liveMoreOpen()) liveMoreToggle(true);
+      (_b2 = document.getElementById("live-more")) == null ? void 0 : _b2.scrollIntoView();
+      say(titles(L.ids.slice(Math.floor(L.i) + 1)));
       return true;
     }
   }
@@ -6893,6 +6906,8 @@ const I18N_IT = (
     "\u{1F64B} Requests section": "\u{1F64B} Sezione richieste",
     "\u2728 Encore section": "\u2728 Sezione bis",
     "\u2728 Encore": "\u2728 Bis",
+    "\u2728 More": "\u2728 Altre",
+    "Ready songs not in the setlist and not played yet": "Canzoni pronte fuori scaletta e non ancora suonate",
     "Encore": "Bis",
     "requests section": "sezione richieste",
     "not a requests section": "non pi\xF9 sezione richieste",
@@ -8792,7 +8807,7 @@ async function fbBackupPush(cfg, quiet) {
   document.addEventListener("mouseup", onEnd);
   document.addEventListener("touchend", onEnd);
 })();
-const APP_BUILD = "2026-12-26 15:56";
+const APP_BUILD = "2026-12-26 16:13";
 document.getElementById("app-build").textContent = "Build " + APP_BUILD;
 const UG_TYPES = ["ukulele-chords", "bass-tabs", "drum-tabs", "power-tab", "chords", "tabs", "tab", "official", "pro"];
 function parseUGUrl(url) {
@@ -10081,6 +10096,25 @@ function liveReqDone(list, inSet, waiting) {
 function liveReqPlanned(list, inSet, isPlayed) {
   const g = liveReqGroup(list.filter((r) => r.status !== "dismissed" && r.songId && inSet.has(r.songId)), false), done = (x) => isPlayed(x.reqs[0].songId);
   return [...g.filter((x) => !done(x)), ...g.filter(done)];
+}
+function liveMoreSongs(sl, isPlayed) {
+  const inSet = new Set(liveSetSongs(sl).map((s) => s.id));
+  return db.songs.filter((s) => !s.tryOut && !s.hidden && !s.mine && !s.tmp && !inSet.has(s.id) && !isPlayed(s.id)).sort((a, b) => (a.title || "").localeCompare(b.title || ""));
+}
+const LIVE_MORE_KEY = "rep_live_more_closed";
+function liveMoreOpen() {
+  try {
+    return localStorage.getItem(LIVE_MORE_KEY) !== "1";
+  } catch {
+    return true;
+  }
+}
+function liveMoreToggle(open) {
+  try {
+    localStorage.setItem(LIVE_MORE_KEY, open ? "0" : "1");
+  } catch {
+  }
+  renderLiveLists();
 }
 let livePlannedOpen = false;
 function livePlannedToggle(el) {
@@ -13127,7 +13161,9 @@ function renderLiveLists() {
   const moved = !!liveRec && lRows.some((r) => r.reqs);
   const inSec = new Set(moved ? [...waiting, ...served].map((g) => g.reqs[0].songId).filter(Boolean) : []);
   const under = extra.filter((s) => !inSec.has(s.id)).map((s) => row(s, "+")).join("") + (moved ? "" : [...waiting, ...served].filter((g) => !g.reqs[0].songId).map(textRow).join(""));
-  songEl.innerHTML = totLine + (setSongs.length || setRows ? setRows : '<div class="empty" style="padding:24px 10px">'.concat(sl ? "This setlist has no songs" : "No setlist \u2014 the audience sees every ready song", "</div>")) + (moved ? "" : plannedHtml()) + (under ? '<div class="live-extra-h">Requested, liked or played'.concat(sl ? ", not in this setlist" : "", "</div>") + under : "");
+  const more = liveMoreSongs(sl, playedTest), mOpen = liveMoreOpen();
+  const moreHtml = more.length ? '<div class="live-reqsec" id="live-more"><div class="live-sec-h live-more-h" onclick="liveMoreToggle('.concat(!mOpen, ')" title="Ready songs not in the setlist and not played yet">').concat(mOpen ? "\u25BE" : "\u25B8", ' <span>\u2728 More</span><span class="live-sec-dur">').concat(more.length, "</span></div>").concat(mOpen ? more.map((s) => row(s, "+")).join("") : "", "</div>") : "";
+  songEl.innerHTML = totLine + (setSongs.length || setRows ? setRows : '<div class="empty" style="padding:24px 10px">'.concat(sl ? "This setlist has no songs" : "No setlist \u2014 the audience sees every ready song", "</div>")) + (moved ? "" : plannedHtml()) + (under ? '<div class="live-extra-h">Requested, liked or played'.concat(sl ? ", not in this setlist" : "", "</div>") + under : "") + moreHtml;
 }
 function liveInit() {
   renderLive();

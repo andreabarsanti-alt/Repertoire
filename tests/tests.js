@@ -547,6 +547,10 @@ const TESTS = {
       [[], [2], [2], [], [4], [4], [4], [], []], 'between two songs, after a request, past it, at the end, inside an encore, after it, none');
     const enc = { items: [song('a1'), { type: 'section', name: 'E', encore: true }, song('b2'), song('a1'), { type: 'section-end' }] };
     eq([at(enc, false), at(enc, true), [...app.livePlannedIds(enc)]], [[['encore', 1, 3]], [['encore', 1, 2]], ['a1']], 'an encore\'s songs aren\'t planned, unless they\'re in the setlist too');
+    const keep = app.db.songs;
+    app.db.songs = [{ id: 'z', title: 'Zeta' }, { id: 'a1', title: 'Alpha' }, { id: 'm', title: 'Mid' }, { id: 't', title: 'T', tryOut: true }, { id: 'h', title: 'H', hidden: true }, { id: 'p', title: 'P' }, { id: 'u', title: 'U', mine: true }];
+    eq([app.liveMoreSongs({ items: [song('a1')] }, id => id === 'p').map(s => s.id), app.liveMoreSongs(undefined, () => false).map(s => s.id)], [['m', 'z'], ['a1', 'm', 'p', 'z']], 'More: Ready, not in the setlist, not played, by title');
+    app.db.songs = keep;
     const kinds = items => { app.sectionReqsClose(items); return items.map(x => x.songId || (x.type === 'section' ? (x.reqs ? 'R' : 'S') : '/')).join(' '); }, end = { type: 'section-end' };
     eq([kinds([sec(true), song('a1'), song('b2')]), kinds([sec(true), song('a1'), end, song('b2')]), kinds([sec(true), end, song('a1')]), kinds([sec(true), sec(), song('a1')]), kinds([sec(true)])],
       ['R / a1 b2', 'R / a1 b2', 'R / a1', 'R S a1', 'R'], 'a requests section holds no songs: they come after it');
