@@ -448,5 +448,53 @@ const TESTS = {
     const out = app.decomposeDb(d, clone(f.cat), clone(f.band), clone(f.user), 'me');
     eq([out.cat.songs.a1.artist, out.cat.songs.a1.tags], ['Artist A', 'folk'], 'a push never blanks an artist it doesn\'t know');
   },
+  'Sync: three-way merge, clashes held, untouched files written back byte for byte'(app, eq) {
+    const f = fixture(), make = () => app.composeDb(clone(f.cat), clone(f.band), clone(f.user), null);
+    const base = make(), song = (d, id) => d.songs.find(s => s.id === id), keys = x => app.syncDiff(...x).map(d => d.type + ' ' + d.key);
+    eq(keys([base, make()]), [], 'no changes');
+    const l = make(), r = make();
+    song(l, 'a1').title = 'Alpha 2'; song(l, 'a1').crd = song(l, 'a1').crd.replace('Hello', 'Hi'); song(l, 'b2').dur = 240;
+    song(r, 'a1').dur = 300; song(r, 'b2').dur = 270;
+    eq(keys([base, l]), ['edit s:a1', 'edit s:b2'], 'the Local tab\'s list');
+    const m = app.syncMerge(base, l, r);
+    eq([song(m.db, 'a1').title, song(m.db, 'a1').dur, /Hi there/.test(song(m.db, 'a1').crd)], ['Alpha 2', 300, true], 'edits of different fields combine');
+    eq([song(m.db, 'b2').dur, m.hold], [240, { 's:b2': true }], 'the same field on both sides: kept here and held');
+    eq(song(app.syncOut(m.db, r, m.hold), 'b2').dur, 270, 'a held song isn\'t sent');
+    eq(app.syncMerge(base, m.db, r, {}).hold, { 's:b2': true }, 'and the clash is found again');
+    const again = app.syncMerge(r, m.db, r, {});
+    eq([song(again.db, 'b2').dur, again.hold], [240, {}], 'Keep mine: goes out next time');
+    const out = app.decomposeDb(app.syncOut(app.syncMerge(base, make(), base).db, base, {}), clone(f.cat), clone(f.band), clone(f.user), 'me');
+    eq(JSON.stringify(out.cat.songs), JSON.stringify(f.cat.songs), 'nothing changed: songs.json untouched');
+  },
+  'Sync: added, removed, never synced'(app, eq) {
+    const f = fixture(), make = () => app.composeDb(clone(f.cat), clone(f.band), clone(f.user), null), ids = d => d.songs.map(s => s.id);
+    const base = make(), extra = { id: 'n1', title: 'New', key: 'C', capo: '', crd: 'C' };
+    let l = make(), r = make(); l.songs.push(clone(extra)); r.songs = r.songs.filter(s => s.id !== 'b2');
+    let m = app.syncMerge(base, l, r);
+    eq([ids(m.db), m.hold], [['a1', 'n1'], {}], 'new here kept, removed there gone');
+    l = make(); r = make(); l.songs = l.songs.filter(s => s.id !== 'b2');
+    eq(ids(app.syncMerge(base, l, r).db), ['a1'], 'deleted here stays deleted');
+    r.songs[1].dur = 300;
+    eq(ids(app.syncMerge(base, l, r).db), ['a1', 'b2'], 'unless edited there meanwhile');
+    l = make(); l.songs[1].title = 'Other'; l.songs.push(clone(extra)); r = make();
+    m = app.syncMerge(null, l, r);
+    eq(m.hold, { 's:b2': true, 's:n1': true }, 'no base: every difference is held');
+    eq(ids(app.syncOut(m.db, r, m.hold)), ['a1', 'b2'], 'and none is sent');
+  },
+  'Sync: tuning is one change, setlist edits on both sides combine'(app, eq) {
+    const f = fixture(), make = () => app.composeDb(clone(f.cat), clone(f.band), clone(f.user), null);
+    const base = make(), l = make(), r = make();
+    app.flipTune(l, false);
+    eq(app.syncDiff(base, l).map(d => d.key), ['set'], 'not one change per song');
+    r.songs[0].dur = 300;
+    const m = app.syncMerge(base, l, r);
+    eq([m.db.tuneUp, m.db.songs[0].dur, m.db.songs[0].capo, m.hold], [false, 300, l.songs[0].capo, {}], 'the flip and their edit');
+    const a = make(), b = make();
+    a.setlists[0].items.splice(1, 1); b.setlists[0].items.push({ iid: 'x9', type: 'section', name: 'Encore' }); b.setlists[0].name = 'Gig 2';
+    const s = app.syncMerge(base, a, b);
+    eq([s.db.setlists[0].name, s.db.setlists[0].items.map(it => it.songId || it.name), s.hold], ['Gig 2', ['Set 1', 'b2', 'Encore'], {}], 'removed here, added and renamed there');
+    const c = make(); c.setlists[0].items[0].collapsed = true;
+    eq(app.syncDiff(base, c), [], 'folding a section isn\'t a change');
+  },
 };
 if (typeof module !== 'undefined') module.exports = { TESTS };

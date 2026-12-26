@@ -109,7 +109,7 @@ header {
 #update-banner { background: rgba(61,158,140,.18); border-bottom: 1px solid rgba(61,158,140,.35); padding: 9px 18px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 0.8rem; color: var(--text); position: -webkit-sticky; position: sticky; top: var(--hdr-h); z-index: 191; }
 #update-banner .sync-actions { display: flex; gap: 6px; margin-left: auto; }
 /* Guest mode (no token, no songs): only 📡 Follow — no tabs, no data buttons */
-body.guest nav, body.guest .tab, body.guest #btn-paste-ug, body.guest #btn-pull, body.guest #btn-push,
+body.guest nav, body.guest .tab, body.guest #btn-paste-ug, 
 body.guest:not(.guest-bands) #profile-select, body.guest .guest-hide { display: none !important; }
 #guest-panel.hidden { display: none; }
 .crd-tmp .crd-no-tmp { display: none !important; }
@@ -863,7 +863,7 @@ select.fi { cursor: pointer; }
   font-size: 0.68rem; font-weight: 700; line-height: 1.4; text-align: center;
 }
 .tab-badge.hidden { display: none; }
-#tab-live, #tab-requests, #tab-pastgigs { padding: 18px; min-height: calc(100vh - var(--hdr-h)); min-height: calc(100dvh - var(--hdr-h)); }
+#tab-local, #tab-live, #tab-requests, #tab-pastgigs { padding: 18px; min-height: calc(100vh - var(--hdr-h)); min-height: calc(100dvh - var(--hdr-h)); }
 #requests-root { max-width: 760px; margin: 0 auto; }
 .live-card {
   max-width: 560px; margin: 10px auto; background: var(--surface);
@@ -1006,6 +1006,10 @@ select.fi { cursor: pointer; }
 .adm-song { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-top: 1px solid var(--border); flex-wrap: wrap; }
 .adm-song-t { flex: 1; min-width: 180px; display: flex; flex-direction: column; }
 .adm-song-t small { color: var(--text-dim); font-size: .72rem; }
+.local-row { align-items: flex-start; }
+.local-what { flex-basis: 100%; font-size: .8rem; color: var(--text-dim); }
+.local-what .adm-warn { margin-left: 0; }
+#btn-sync.spin { opacity: .5; }
 .adm-tot-list { flex-basis: 100%; margin-left: 34px; }
 .adm-tot-e { display: flex; align-items: center; gap: 8px; padding: 5px 0; border-top: 1px dashed var(--border); flex-wrap: wrap; font-size: .85rem; }
 .adm-tot-l { flex: 1; min-width: 200px; }
@@ -1123,6 +1127,7 @@ label.cb.cb, span.cb.cb { display: inline-grid; }   /* over .fg label, .f-checks
   <nav>
     <button class="tab-btn active" data-tab="songs">Songs</button>
     <button class="tab-btn" data-tab="sets">Setlists</button>
+    <button class="tab-btn" data-tab="local" title="Your changes on this device that haven't been sent yet: look, discard">Local<span class="tab-badge hidden" id="local-badge"></span></button>
     <button class="tab-btn" data-tab="live" title="Gig, audience page, now playing, likes">Live</button>
     <button class="tab-btn" data-tab="requests" title="Audience song requests (read-only for mates; leads have them in the Gigs tab)">Requests<span class="tab-badge hidden" id="live-badge"></span></button>
     <button class="tab-btn" data-tab="pastgigs" title="Requests, audience page, gig, likes and past gigs">Gigs<span class="tab-badge hidden" id="live-badge-gig"></span></button>
@@ -1170,9 +1175,7 @@ label.cb.cb, span.cb.cb { display: inline-grid; }   /* over .fg label, .f-checks
       </div>
     </div>
     <button type="button" class="btn btn-secondary btn-sm hdr-more-toggle" id="hdr-more-toggle" onclick="toggleHdrMore()" title="More options">⋯</button>
-    <button class="btn btn-secondary btn-sm" onclick="updateCheckNow()" id="btn-update" title="Update the app: looks for a newer build now and, if there is one, reloads only the app (songs, setlists and unpushed changes stay). It also checks by itself at every open">↻ Update</button>
-    <button class="btn btn-secondary btn-sm" onclick="pullFromGithub()" id="btn-pull" title="Pull this profile's data file (repertoire_&lt;profile&gt;.json) from GitHub">⬇ Pull</button>
-    <button class="btn btn-secondary btn-sm" onclick="pushToGithub()" id="btn-push" title="Push this profile's data file (repertoire_&lt;profile&gt;.json) to GitHub">⬆ Push</button>
+    <button class="btn btn-secondary btn-sm" onclick="syncNow()" id="btn-sync" title="Brings in the band's latest songs and setlists, sends your changes, and updates the app if there is a newer build. It also runs by itself when the app opens and closes">↻ Sync</button>
   </div>
 </header>
 
@@ -1236,6 +1239,9 @@ label.cb.cb, span.cb.cb { display: inline-grid; }   /* over .fg label, .f-checks
   </div>
 </div>
 
+<!-- ══ LOCAL (changes not sent yet) ══ -->
+<div id="tab-local" class="tab"><div id="local-root"></div></div>
+
 <!-- ══ LIVE (audience song requests) ══ -->
 <div id="tab-live" class="tab">
   <div id="live-root"></div>
@@ -1288,16 +1294,17 @@ label.cb.cb, span.cb.cb { display: inline-grid; }   /* over .fg label, .f-checks
     <div id="help-mate" class="help-sec">
       <h3>Getting started (once per device)</h3>
       <ol>
-        <li><b>GitHub token</b>: on github.com → Settings → Developer settings → Fine-grained tokens → Generate. Resource owner <code>repertoire-bands</code>, repositories <code>Repertoire-data</code> and <code>Repertoire-personal</code>, permission <b>Contents: Read and write</b>. Paste it under <b>⬆ Push</b>.</li>
+        <li><b>GitHub token</b>: on github.com → Settings → Developer settings → Fine-grained tokens → Generate. Resource owner <code>repertoire-bands</code>, repositories <code>Repertoire-data</code> and <code>Repertoire-personal</code>, permission <b>Contents: Read and write</b>. Paste it under <b>↻ Sync</b>.</li>
         <li><b>Live sign-in</b>: Live tab → sign in with the email and password your lead gave you.</li>
         <li>Pick your band in the dropdown next to the title. <b>⋯ → 👤 Account</b> shows who you are and your role.</li>
       </ol>
       <h3>Every day</h3>
       <ul>
-        <li><b>⬇ Pull</b> gets the band's latest songs and setlists. <b>⬆ Push</b> saves your own things: capos, speeds, settings, 👤 songs and setlists.</li>
+        <li><b>↻ Sync</b> brings in the band's latest songs and setlists and sends your changes. It also runs by itself when the app opens and closes.</li>
+        <li><b>Local</b> lists what you changed on this device and hasn't been sent: <b>✕ Discard</b> takes a change back. If someone else changed the same thing, you choose there which version stays.</li>
         <li><b>Your capo, tuning and speed are yours</b>: changing them never changes the band.</li>
         <li><b>👤 My songs</b>: tick <i>Only for me</i> when adding a song, tap <b>⋯</b> on a band song's row to <b>move</b> it to you (the same song, out of the band) or <b>copy</b> it (a separate song), or add one from <b>📚 Other songs</b>, which also lists everyone's 👤 songs. A 👤 song is yours until someone else uses one; then it moves to the shared song list and everyone who has it keeps a pointer to the same song. A change to a band or catalogue song reaches every band that plays it once a lead accepts it.</li>
-        <li><b>Changing the band's songs or setlists</b>: just edit them and ⬆ Push — as a mate your changes go to the leads as a <b>proposal</b>. <b>📤 Propose</b> on a 👤 song sends it too. The <b>Proposals</b> tab shows what the leads decided (its badge counts new answers; 🗑 Clear takes an answered one off the list).</li>
+        <li><b>Changing the band's songs or setlists</b>: just edit them and ↻ Sync — as a mate your changes go to the leads as a <b>proposal</b>. <b>📤 Propose</b> on a 👤 song sends it too. The <b>Proposals</b> tab shows what the leads decided (its badge counts new answers; 🗑 Clear takes an answered one off the list).</li>
         <li><b>📡 Follow</b>: the header's 📡 → Follow, and songs open on your device when the lead opens them (your band's lead, and the admin while ⋯ → Global lead is on). An app with no token and no songs is a guest: it can only Follow.</li>
         <li>Filters: <i>Band + mine / Band only / 👤 Mine only</i> in the Songs toolbar.</li>
       </ul>
@@ -1511,7 +1518,7 @@ label.cb.cb, span.cb.cb { display: inline-grid; }   /* over .fg label, .f-checks
         <input class="fi" id="f-new-profile-name" type="text" placeholder="e.g. Duo Name" onkeydown="if(event.key==='Enter'){event.preventDefault();addProfile();}">
         <button class="btn btn-primary btn-sm" onclick="addProfile()">+ Add</button>
       </div>
-      <div style="font-size:0.72rem;color:var(--text-dim);margin-top:6px">Starts empty on this device — switch to it, add songs, then ⬆ Push to publish its own repertoire file to the repo.</div>
+      <div style="font-size:0.72rem;color:var(--text-dim);margin-top:6px">Starts empty on this device — switch to it, add songs, then ↻ Sync to publish its own repertoire file to the repo.</div>
     </div>
     <div class="modal-footer">
       <button class="btn btn-secondary" onclick="closeModal('profiles-modal')">Close</button>
@@ -1578,7 +1585,7 @@ label.cb.cb, span.cb.cb { display: inline-grid; }   /* over .fg label, .f-checks
 <!-- ══ GITHUB CONFIG MODAL ══ -->
 <div class="overlay hidden" id="github-modal">
   <div class="modal">
-    <h2 id="github-modal-title">Push to GitHub</h2>
+    <h2 id="github-modal-title">GitHub token</h2>
     <div class="fg">
       <label>Personal Access Token</label>
       <input class="fi" id="gh-token" type="password" placeholder="ghp_…" autocomplete="off">
@@ -1590,7 +1597,7 @@ label.cb.cb, span.cb.cb { display: inline-grid; }   /* over .fg label, .f-checks
     <div class="modal-footer">
       <button class="btn btn-danger btn-sm" onclick="clearGithubConfig()" style="margin-right:auto">Clear settings</button>
       <button class="btn btn-secondary" onclick="closeModal('github-modal')">Cancel</button>
-      <button class="btn btn-primary"   onclick="saveGithubConfig()" id="gh-save-btn">Save &amp; Push</button>
+      <button class="btn btn-primary"   onclick="saveGithubConfig()" id="gh-save-btn">Save &amp; Sync</button>
     </div>
   </div>
 </div>
@@ -1817,7 +1824,7 @@ const BAND_FILE   = 'band_' + PROFILE + '.json';
 // The profile JSON files live on their own `data` branch, not on `main` (which only holds the
 // app and is what GitHub Pages serves), so data pushes never clutter the app's history. That
 // means SEED_FILE is no longer a same-origin file next to index.html — every read (first-load
-// seed, startup repo check, ⬇ Pull) and every write (⬆ Push) goes through the
+// seed, ↻ Sync) and every write (↻ Sync, the Admin tab) goes through the
 // GitHub Contents API on DATA_BRANCH instead (see fetchRepoData()). DATA_BRANCH is defined above.
 // Repo to read from when there's no saved GitHub config and the page isn't on <owner>.github.io
 // (e.g. testing from a local server) — the public repo this app lives in.
@@ -1936,7 +1943,7 @@ function migrateCrdPlayed(data = db) {
   data.chordsAsPlayed = true;
   return true;
 }
-// Runs every load-time migration on db (boot, first seed, Pull, Import, Load from repo).
+// Runs every load-time migration on db (boot, first seed, Import, each sync).
 function migrateAll() {
   const a = migrateSetlists();
   const b = migrateCrdPlayed();
@@ -2055,7 +2062,7 @@ async function durGuessAll() {
   durGuessing = null;
   if (btn()) btn().textContent = '🔍 Guess times';
   renderAll();
-  toast(`${stopped ? 'Stopped. ' : ''}Durations found: ${found} of ${done}${found ? ' (⬆ Push to save them)' : ''}`, 4000);
+  toast(`${stopped ? 'Stopped. ' : ''}Durations found: ${found} of ${done}${found ? ' (↻ Sync to save them)' : ''}`, 4000);
 }
 async function durGuessOne(inputId) {
   const el = document.getElementById(inputId), s = db.songs.find(x => x.id === inlineEditId);
@@ -2118,9 +2125,8 @@ async function boot() {
     } catch (e) {
       // Unreadable local data (review R#13): keep a copy instead of letting the next save overwrite it.
       try { localStorage.setItem(STORAGE_KEY + '_unreadable', saved); } catch {}
-      setTimeout(() => toast('This device\'s saved data couldn\'t be read (a copy was kept) — ⬇ Pull loads the band\'s data', 6000), 800);
+      setTimeout(() => toast('This device\'s saved data couldn\'t be read (a copy was kept) — ↻ Sync loads the band\'s data', 6000), 800);
     }
-    // No repo check at start any more (Andrea, 2026-12-05): ⬇ Pull shows what would change first.
   } else {
     try {
       const d = await fetchRepoData();
@@ -2140,6 +2146,8 @@ async function boot() {
   renderFollowBtn(); renderGleadToggle();
   followStart();                      // 📡 Follow of the global lead needs no sign-in (the band's node waits for liveWhoAmI)
   syncHeaderHeight();
+  syncBaseLoad().then(syncLocalRefresh);
+  setTimeout(() => syncAuto(false), 1200);     // every open syncs
   setTimeout(() => updateCheck(true), 3000);   // on every open, then once a day: is there a newer build?
   // Inter/DM Mono load async from Google Fonts (see <head>) and can nudge the header's
   // wrapped height slightly once they swap in — resync once that settles.
@@ -2250,10 +2258,11 @@ document.addEventListener('click', e => {
 function save() {
   if (IS_GUEST) return;
   localStorage.setItem(STORAGE_KEY, JSON.stringify(db.songs.some(s => s.tmp) ? { ...db, songs: db.songs.filter(s => !s.tmp) } : db));
+  syncLocalSoon();                    // the Local tab and its count
 }
 
 // ─────────────────────────────────────────
-// REPO SYNC CHECK
+// COMPARING DATA
 // ─────────────────────────────────────────
 // Canonical form of any value for comparing local data with the repo file: object keys sorted,
 // "empty" values ('' / null / undefined / false / {} / []) dropped so a field that's missing on
@@ -2268,53 +2277,6 @@ function canonVal(v) {
   if (v === '' || v === null || v === undefined || v === false) return undefined;
   return v;
 }
-function canonSong(s) { return JSON.stringify(canonVal(s) || {}); }
-function canonSetlist(sl) {
-  // A repo file saved before the items[] migration still lists songIds — compare it as items.
-  if (!sl.items && Array.isArray(sl.songIds)) {
-    const { songIds, ...rest } = sl;
-    sl = { ...rest, items: songIds.map(id => ({ type: 'song', songId: id })) };
-  }
-  return JSON.stringify(canonVal(sl) || {});
-}
-// Fingerprint of *everything* in db: every song with every field (chord sheet, Try out, Lyrics
-// only, per-song speed, …), every setlist with its items/sections/alternates, tag colours and
-// the half-step tuning flag. Songs/setlists are keyed by id, so array order doesn't matter.
-// (It used to compare only each song's id/title/tags/key/capo/harp/UG link, so edits to
-// anything else — chord sheets, setlists, the newer song fields — never showed the banner.)
-function dbFingerprint(data) {
-  const byId = (arr, f) => (arr || []).map(x => [x.id || '', f(x)]).sort((p, q) => p[0] < q[0] ? -1 : p[0] > q[0] ? 1 : 0);
-  return JSON.stringify({
-    songs: byId(data.songs, canonSong),
-    setlists: byId(data.setlists, canonSetlist),
-    tagMeta: canonVal(data.tagMeta) || null,
-    tuneUp: !!data.tuneUp,
-    songTally: canonVal(data.songTally) || null,
-  });
-}
-
-// What a Pull would change on this device (Andrea, 2026-12-05): songs and setlists new in the
-// repo, only on this device (they'd be dropped) and edited, by name; null when nothing differs.
-function pullDiffLines(loc, rep) {
-  if (dbFingerprint(loc) === dbFingerprint(rep)) return null;
-  const lines = [];
-  const names = arr => arr.length > 6 ? arr.slice(0, 6).join(', ') + ` and ${arr.length - 6} more` : arr.join(', ');
-  const diff = (l, r, canon, name, what) => {
-    const L = new Map((l || []).map(x => [x.id, x])), R = new Map((r || []).map(x => [x.id, x]));
-    const added = [], dropped = [], edited = [];
-    R.forEach((x, id) => { if (!L.has(id)) added.push(name(x)); else if (canon(L.get(id)) !== canon(x)) edited.push(name(x)); });
-    L.forEach((x, id) => { if (!R.has(id)) dropped.push(name(x)); });
-    const n = a => `${a.length} ${a.length > 1 ? what + 's' : what}`;
-    if (added.length)   lines.push(`+ ${n(added)} new: ${names(added)}`);
-    if (edited.length)  lines.push(`✎ ${n(edited)} changed: ${names(edited)}`);
-    if (dropped.length) lines.push(`− ${n(dropped)} only on this device, will be removed: ${names(dropped)}`);
-  };
-  diff(loc.songs, rep.songs, canonSong, s => s.title || '(untitled)', 'song');
-  diff(loc.setlists, rep.setlists, canonSetlist, sl => sl.name || '(unnamed)', 'setlist');
-  if (!lines.length) lines.push('Settings differ (tag colours, tuning or totals)');
-  return lines;
-}
-
 // Forces a real network fetch of index.html itself, bypassing the browser's HTTP cache — plain
 // location.reload() isn't reliable enough for this on iPad Safari, especially "Add to Home
 // Screen" standalone mode (no visible reload button, and caching there is more aggressive than
@@ -2398,6 +2360,7 @@ document.querySelectorAll('.tab-btn').forEach(btn => btn.addEventListener('click
   btn.classList.add('active');
   document.getElementById('tab-' + btn.dataset.tab).classList.add('active');
   if (btn.dataset.tab === 'live' || btn.dataset.tab === 'requests') renderLive();
+  if (btn.dataset.tab === 'local') { syncLocalRefresh(); renderLocalTab(); }
   if (btn.dataset.tab === 'pastgigs') renderPgTab();
   if (btn.dataset.tab === 'admin') { renderAdminTab(); if (isAdmin()) proposalsRefresh(true); }
   if (btn.dataset.tab === 'proposals') { renderMateProposalsTab(); proposalsRefresh(true); }
@@ -2442,7 +2405,7 @@ function kchBadges(s, { noLyrics = false, noMine = false } = {}) {
 function mineChips(s) {
   const parts = [];
   if (s.mine) parts.push(`<span class="kch mine" title="My songs: only you see it">👤 Mine</span>`);
-  if (s.propose) parts.push(`<span class="kch prop" title="Proposed to the band with your next ⬆ Push">📤 Proposed</span>`);
+  if (s.propose) parts.push(`<span class="kch prop" title="Proposed to the band with your next ↻ Sync">📤 Proposed</span>`);
   { const src = mineSource(s);
     if (src && s.fromSig && followSig(src) !== s.fromSig && followSig(src) !== followSig(s)) parts.push(`<span class="kch prop" title="The band's song changed since you copied it">🔄 Band changed</span>`); }
   return parts.join('');
@@ -2608,8 +2571,8 @@ function songDisplayRow(s) {
         <input type="checkbox" ${s.tryOut ? '' : 'checked'} onchange="toggleSongTryOut(${jsq(s.id)})"><span class="cb-on">✓ Ready</span><span class="cb-off">Not ready</span>
       </label>
       ${checks}
-      ${s.mine ? (iAmLead() ? `<button class="btn btn-secondary btn-sm" onclick="event.stopPropagation();mineToBand(${jsq(s.id)})" title="${mineSource(s) ? 'Put your version into the band\'s song (with your next ⬆ Push)' : 'Add this song of yours to the band (with your next ⬆ Push)'}">➜ Band</button>`
-                            : `<button class="btn btn-secondary btn-sm" onclick="event.stopPropagation();mineProposeToggle(${jsq(s.id)})" title="${s.propose ? 'Withdraw the proposal' : mineSource(s) ? 'Propose your changes to the band\'s song (sent with your next ⬆ Push)' : 'Propose this song to the band (sent with your next ⬆ Push)'}">${s.propose ? '↩ Withdraw' : '📤 Propose'}</button>`)
+      ${s.mine ? (iAmLead() ? `<button class="btn btn-secondary btn-sm" onclick="event.stopPropagation();mineToBand(${jsq(s.id)})" title="${mineSource(s) ? 'Put your version into the band\'s song (with your next ↻ Sync)' : 'Add this song of yours to the band (with your next ↻ Sync)'}">➜ Band</button>`
+                            : `<button class="btn btn-secondary btn-sm" onclick="event.stopPropagation();mineProposeToggle(${jsq(s.id)})" title="${s.propose ? 'Withdraw the proposal' : mineSource(s) ? 'Propose your changes to the band\'s song (sent with your next ↻ Sync)' : 'Propose this song to the band (sent with your next ↻ Sync)'}">${s.propose ? '↩ Withdraw' : '📤 Propose'}</button>`)
                : `<button class="btn btn-secondary btn-sm btn-icon" onclick="event.stopPropagation();songCopyToMine(${jsq(s.id)})" title="Move to 👤 My songs (the same song), or copy it">⋯</button>`}
       <button class="btn btn-secondary btn-sm btn-icon" onclick="startInlineEdit(${jsq(s.id)})" title="Edit">✎</button>
       <button class="btn btn-danger btn-sm btn-icon"    onclick="deleteSong(${jsq(s.id)})"      title="${s.mine ? 'Delete this song of yours' : 'Hide from this band (🙈 Hidden songs brings it back)'}">✕</button>
@@ -2721,7 +2684,7 @@ function openSongModal() {
 }
 // ── Add from the catalogue (Phase 7): Add Song searches songs.json as you type the title, so a song
 // another band (or nobody) plays is reused — same id — instead of typed in again. A lead's pick joins
-// the band, anyone's 👤 Only for me pick goes to My songs; a mate's band pick is proposed on ⬆ Push.
+// the band, anyone's 👤 Only for me pick goes to My songs; a mate's band pick is proposed on ↻ Sync.
 let catCache = null;   // {at, songs}
 async function catLoad() {
   const cfg = getGithubConfig();
@@ -2743,7 +2706,7 @@ function catPick(id, as) {
   const pp = !catCache?.songs?.[id] ? catPeople?.songs?.[id] : null;   // someone's 👤 song, not in songs.json yet
   const c = catCache?.songs?.[id] || pp?.e; if (!c) return;
   const hid = db.songs.find(x => x.id === id && x.hidden);
-  if (hid) { delete hid.hidden; save(); renderAll(); closeModal('song-modal'); renderCatModal(); toast(`"${hid.title}" is back${iAmLead() ? '' : ' — ⬆ Push proposes it'}`); return; }
+  if (hid) { delete hid.hidden; save(); renderAll(); closeModal('song-modal'); renderCatModal(); toast(`"${hid.title}" is back${iAmLead() ? '' : ' — ↻ Sync proposes it'}`); return; }
   if (db.songs.some(x => x.id === id)) return;
   const mine = as ? as === 'mine' : document.getElementById('f-mine').checked;
   const s = catSong(id, c, db.tuneUp, mine);
@@ -2752,7 +2715,7 @@ function catPick(id, as) {
     if (mine && !iAmLead()) { delete s.ref; s.share = true; }
   }
   db.songs.push(s); save(); renderAll(); closeModal('song-modal'); renderCatModal();
-  toast(mine ? `"${s.title}" is in 👤 My songs` : iAmLead() ? `"${s.title}" added to the band — ⬆ Push to share it` : `"${s.title}" added — ⬆ Push proposes it to the band`, 3500);
+  toast(mine ? `"${s.title}" is in 👤 My songs` : iAmLead() ? `"${s.title}" added to the band — ↻ Sync to share it` : `"${s.title}" added — ↻ Sync proposes it to the band`, 3500);
 }
 // 📚 Other songs: the catalogue songs this band doesn't show, with the other bands that play each.
 let catBands = null;   // {at, list: [{id, name, songs: Set}]}
@@ -2800,13 +2763,13 @@ function renderCatModal() {
     const inB = others.filter(b => b.songs.has(id)).map(b => b.name), hid = have.get(id)?.hidden;
     return `<div class="cat-row"><div class="cat-row-t"><b>${esc(c.title || '')}</b>${c.crd ? ' 🎸' : ''}<div class="adm-dim">${esc(songTagsText(c))}${songTagsText(c) ? ' · ' : ''}${by ? '👤 ' + esc(by) + '\'s' : hid ? '🙈 hidden in this band' : inB.length ? 'in ' + esc(inB.join(', ')) : 'no band'}</div></div>
       <div class="cat-row-b">${hid ? `<button class="btn btn-secondary btn-sm" onclick="catPick(${jsq(id)},'band')">${lead ? 'Bring back' : '📤 Propose bringing back'}</button>`
-        : `<button class="btn btn-secondary btn-sm" onclick="catPick(${jsq(id)},'band')" title="${lead ? 'Add it to this band (⬆ Push to share)' : 'Propose it to this band (sent with your next ⬆ Push)'}">${lead ? '+ Band' : '📤 Propose'}</button>
+        : `<button class="btn btn-secondary btn-sm" onclick="catPick(${jsq(id)},'band')" title="${lead ? 'Add it to this band (↻ Sync to share)' : 'Propose it to this band (sent with your next ↻ Sync)'}">${lead ? '+ Band' : '📤 Propose'}</button>
            <button class="btn btn-secondary btn-sm" onclick="catPick(${jsq(id)},'mine')" title="Add it to 👤 My songs: only you see it">👤 Mine</button>`}</div></div>`;
   }).join('') + (rows.length > 200 ? `<div class="adm-dim">…and ${rows.length - 200} more: search to narrow</div>` : '') : '<div class="adm-dim">No songs here</div>';
 }
 // Everyone's 👤 songs (mine_<login>.json on each user/ branch of the personal repo, read by anyone in
 // the org): {at, songs: {id: {e, by, shared}}}. An owner's own entry wins over a copy someone picked
-// (`share`); `shared` = someone picked it, so a lead's next ⬆ Push puts it in songs.json (sharePickUp).
+// (`share`); `shared` = someone picked it, so a lead's next ↻ Sync puts it in songs.json (sharePickUp).
 let catPeople = null;
 async function catPeopleRead(cfg, withMe) {
   const headers = { 'Authorization': `token ${cfg.token}`, 'Accept': 'application/vnd.github.v3+json' };
@@ -2824,7 +2787,7 @@ async function catPeopleRead(cfg, withMe) {
   }));
   return { at: Date.now(), songs };
 }
-// A lead's ⬆ Push: the 👤 songs someone picked from another person's list go into songs.json (same id),
+// A lead's ↻ Sync: the 👤 songs someone picked from another person's list go into songs.json (same id),
 // from the owner's own entry when there is one. Their personal copies turn into pointers on their next load.
 async function sharePickUp(cfg, catJson) {
   let people; try { people = await catPeopleRead(cfg, true); } catch { return 0; }
@@ -2906,8 +2869,8 @@ function deleteSong(id) {
     db.songs = db.songs.filter(x => x.id !== id);
     save(); renderAll(); toast('Removed from My songs'); return;
   }
-  if (s.mine) {   // a 👤 song is only yours: deleted for good (from My songs, with your next ⬆ Push)
-    if (!confirm(`Delete "${s.title}" from My songs? Only you have it, so it's gone for good after your next ⬆ Push.`)) return;
+  if (s.mine) {   // a 👤 song is only yours: deleted for good (from My songs, with your next ↻ Sync)
+    if (!confirm(`Delete "${s.title}" from My songs? Only you have it, so it's gone for good after your next ↻ Sync.`)) return;
     db.songs = db.songs.filter(x => x.id !== id);
     save(); renderAll(); toast('Song deleted'); return;
   }
@@ -2947,7 +2910,7 @@ function restoreHiddenSong(id) {
 // proposal per mate and band, rewritten on each push. A lead reviews them (📥 Proposals): a field
 // whose current value is still `from` applies cleanly; one the band changed meanwhile is a conflict
 // and the lead picks a side. Accepting writes songs.json and the band file (sha-checked) and the
-// status back to the proposal; the mate's next ⬇ Pull brings it in.
+// status back to the proposal; the mate's next ↻ Sync brings it in.
 // ─────────────────────────────────────────
 function iAmLead() {
   if (liveSignedIn() && fbIsAdmin === false && fbRole !== null && fbRole !== 'lead') return false;   // the lower role wins
@@ -2958,22 +2921,22 @@ function iAmLead() {
 function mineToBand(id) {
   const s = db.songs.find(x => x.id === id); if (!s?.mine) return;
   if (s.ref) {
-    if (!confirm(`Put "${s.title}" ${s.bandHidden ? 'back ' : ''}in the band? Everyone in the band sees it after your next ⬆ Push.`)) return;
+    if (!confirm(`Put "${s.title}" ${s.bandHidden ? 'back ' : ''}in the band? Everyone in the band sees it after your next ↻ Sync.`)) return;
     if (s.bandEntry) V2_BAND_SONG_FIELDS.forEach(f => { if (f === 'hidden') return; if (s.bandEntry[f] === undefined) delete s[f]; else s[f] = s.bandEntry[f]; });
     ['mine', 'ref', 'bandHidden', 'bandEntry', 'propose'].forEach(f => delete s[f]);
-    save(); renderAll(); toast('In the band now — ⬆ Push to share it'); return;
+    save(); renderAll(); toast('In the band now — ↻ Sync to share it'); return;
   }
   const src = mineSource(s);
   if (src) {
-    if (!confirm(`Replace the band's "${src.title}" with your version? Everyone gets it after your next ⬆ Push; your 👤 copy goes.`)) return;
-    mineCopyToBand(s, src); save(); renderAll(); toast('The band\'s song has your version now — ⬆ Push to share it', 3500); return;
+    if (!confirm(`Replace the band's "${src.title}" with your version? Everyone gets it after your next ↻ Sync; your 👤 copy goes.`)) return;
+    mineCopyToBand(s, src); save(); renderAll(); toast('The band\'s song has your version now — ↻ Sync to share it', 3500); return;
   }
-  if (!confirm(`Add "${s.title}" to the band? Everyone in the band sees it after your next ⬆ Push.`)) return;
+  if (!confirm(`Add "${s.title}" to the band? Everyone in the band sees it after your next ↻ Sync.`)) return;
   delete s.mine; delete s.propose;
-  save(); renderAll(); toast('In the band now — ⬆ Push to share it');
+  save(); renderAll(); toast('In the band now — ↻ Sync to share it');
 }
 // A band song copied into 👤 My songs (anyone, mates too): a new id, the same key, chords and
-// settings; the band's song is untouched. Saved with the next ⬆ Push (mine_<login>.json).
+// settings; the band's song is untouched. Saved with the next ↻ Sync (mine_<login>.json).
 // ⋯ on a band song: Copy (a new song; the band keeps its own) or Move (the same song becomes yours, the band's hidden — a
 // mate's hide is proposed). Copy is a new id linked to the band's song (`from`); Move keeps the id (`s.ref`).
 let toMeId = null;
@@ -2991,9 +2954,9 @@ function songToMineGo(move) {
   if (move) songMoveToMine(s); else songMineCopy(s);
   if (move) liveSongDeleted(s.id);
   save(); renderAll();
-  toast(move ? `Moved to 👤 My songs, out of the band${iAmLead() ? '' : ' (proposed)'} — ⬆ Push to keep it` : 'Copied into 👤 My songs — ⬆ Push to keep it', 4000);
+  toast(move ? `Moved to 👤 My songs, out of the band${iAmLead() ? '' : ' (proposed)'} — ↻ Sync to keep it` : 'Copied into 👤 My songs — ↻ Sync to keep it', 4000);
 }
-// Move: the same song (same id) becomes yours and leaves the band (Andrea, 2026-12-01): a lead's next ⬆ Push
+// Move: the same song (same id) becomes yours and leaves the band (Andrea, 2026-12-01): a lead's next ↻ Sync
 // drops the band entry (decomposeDb), a mate's proposes it (an editSong {hidden: true} op with `move`, which
 // proposalDecide turns into removing the band entry). The catalogue keeps it, so mates find it in 📚 Other songs.
 function songMoveToMine(s) {
@@ -3018,23 +2981,23 @@ function mineProposeToggle(id) {
   const s = db.songs.find(x => x.id === id); if (!s?.mine) return;
   if (s.propose) delete s.propose; else s.propose = true;
   save(); renderAll();
-  toast(s.propose ? 'Proposed: it goes to the band\'s leads with your next ⬆ Push' : 'Proposal withdrawn (with your next ⬆ Push)', 3500);
+  toast(s.propose ? 'Proposed: it goes to the band\'s leads with your next ↻ Sync' : 'Proposal withdrawn (with your next ↻ Sync)', 3500);
 }
 const propNorm = v => (v === undefined || v === null || v === false) ? '' : v;
 const propEq = (a, b) => JSON.stringify(propNorm(a)) === JSON.stringify(propNorm(b));
 // The song changes on this device against the base (the files at db.baseSha), minus anything the
 // band already has (cur) or a lead already refused (refused: Set of "id|field|to").
 // fromBase: {<data commit>: {cat, band}} — the files a 👤 copy was made from (proposalWrite reads them).
-function proposalOps(base, cur, refused, fromBase) {
+function proposalOps(base, cur, refused, fromBase, d = db) {
   const ops = [], bc = base.cat?.songs || {}, bb = base.band?.songs || {}, cc = cur.cat?.songs || {}, cb = cur.band?.songs || {};
-  for (const s of db.songs) {
+  for (const s of d.songs) {
     if (s.ref) {   // a 👤 catalogue song: catalogue edits (every band sees them), and the band's hide or bring back
       const c0 = bc[s.id] || cc[s.id];
-      if (c0 && cc[s.id]) { const op = songEditOp(s, s.id, c0, {}, cc, {}, refused, V2_BAND_SONG_FIELDS); if (op) ops.push({ ...op, cat: true }); }
+      if (c0 && cc[s.id]) { const op = songEditOp(s, s.id, c0, {}, cc, {}, refused, V2_BAND_SONG_FIELDS, d.tuneUp); if (op) ops.push({ ...op, cat: true }); }
       if (cb[s.id]) {
         const want = s.propose ? '' : s.bandHidden ? true : null, now = propNorm(cb[s.id].hidden), was = propNorm(bb[s.id]?.hidden);
         if (want !== null && !propEq(now, want) && !refused.has(`${s.id}|hidden|${JSON.stringify(want)}`)) ops.push({ type: 'editSong', id: s.id, title: s.title, changes: { hidden: { from: was, to: want } }, ...(want === true ? { move: true } : {}) });
-      } else if (s.propose) ops.push({ type: 'addSong', id: s.id, song: mineEntry(s, db.tuneUp) });
+      } else if (s.propose) ops.push({ type: 'addSong', id: s.id, song: mineEntry(s, d.tuneUp) });
       continue;
     }
     if (s.mine) {
@@ -3042,30 +3005,30 @@ function proposalOps(base, cur, refused, fromBase) {
       if (s.from && cb[s.from] && cc[s.from]) {   // a copy of a band song: its changes, as an edit of that song
         const fb = (s.fromSha && fromBase?.[s.fromSha]) || base;
         const c0 = fb.cat?.songs?.[s.from] || bc[s.from] || cc[s.from], b0 = fb.band?.songs?.[s.from] || bb[s.from] || cb[s.from];
-        const op = songEditOp(s, s.from, c0, b0, cc, cb, refused, ['hidden']);
+        const op = songEditOp(s, s.from, c0, b0, cc, cb, refused, ['hidden'], d.tuneUp);
         if (op) ops.push({ ...op, copy: s.id });
         continue;
       }
-      if (!cb[s.id]) ops.push({ type: 'addSong', id: s.id, song: mineEntry(s, db.tuneUp) });
+      if (!cb[s.id]) ops.push({ type: 'addSong', id: s.id, song: mineEntry(s, d.tuneUp) });
       continue;
     }
     const c0 = bc[s.id], b0 = bb[s.id];
-    if (!c0 || !b0) { if (!cb[s.id]) ops.push({ type: 'addSong', id: s.id, song: mineEntry(s, db.tuneUp) }); continue; }
-    const op = songEditOp(s, s.id, c0, b0, cc, cb, refused, []);
+    if (!c0 || !b0) { if (!cb[s.id]) ops.push({ type: 'addSong', id: s.id, song: mineEntry(s, d.tuneUp) }); continue; }
+    const op = songEditOp(s, s.id, c0, b0, cc, cb, refused, [], d.tuneUp);
     if (op) ops.push(op);
   }
-  return [...ops, ...setlistOps(base, cur, refused)];
+  return [...ops, ...setlistOps(base, cur, refused, d)];
 }
 // One song's changes on this device (s) against its base entries (c0 catalogue, b0 band), as the
 // band song id: an editSong op, or null.
-function songEditOp(s, id, c0, b0, cc, cb, refused, skip) {
+function songEditOp(s, id, c0, b0, cc, cb, refused, skip, tune = db.tuneUp) {
   const changes = {};
   const add = (f, from, to, now, extra) => {
     if (propEq(from, to) || propEq(now, to) || refused.has(`${id}|${f}|${JSON.stringify(propNorm(to))}`)) return;
     changes[f] = { from: propNorm(from), to: propNorm(to), ...extra };
   };
   [...V2_CAT_FIELDS, 'origKey'].filter(f => f !== 'artist' || s.artist !== undefined).forEach(f => add(f, c0[f] || '', s[f] || '', cc[id]?.[f] || ''));
-  const play = playKeyFor(s, db.tuneUp);
+  const play = playKeyFor(s, tune);
   if (c0.crdKey && play) {
     if (crdInKey(c0.crd || '', c0.crdKey, play) !== (s.crd || '')) {
       const to = crdInKey(s.crd || '', play, c0.crdKey), now = cc[id] ? crdInKey(cc[id].crd || '', cc[id].crdKey || c0.crdKey, c0.crdKey) : '';
@@ -3080,11 +3043,11 @@ const SL_FIELDS = ['name', 'type', 'date', 'liveType', 'img'];
 const SL_ITEM_FIELDS = ['type', 'songId', 'altSongId', 'useAlt', 'name'];   // collapsed is display only
 const slItem = it => { const o = {}; SL_ITEM_FIELDS.forEach(f => { const v = propNorm(it[f]); if (v !== '') o[f] = v; }); return o; };
 const slSig = sl => JSON.stringify([SL_FIELDS.map(f => propNorm(sl?.[f])), (sl?.items || []).map(it => [it.iid, slItem(it)])]);
-function setlistOps(base, cur, refused) {
+function setlistOps(base, cur, refused, d = db) {
   const ops = [], bs = new Map((base.band?.setlists || []).map(sl => [sl.id, slIids(JSON.parse(JSON.stringify(sl)))]));
   const cs = new Map((cur.band?.setlists || []).map(sl => [sl.id, slIids(JSON.parse(JSON.stringify(sl)))]));
   const keep = op => { const k = 'set|' + JSON.stringify(op); if (!refused.has(k)) ops.push(op); };
-  const band = db.setlists.filter(sl => !sl.mine);
+  const band = d.setlists.filter(sl => !sl.mine);
   band.forEach(sl => (sl.items || []).forEach(it => { if (!it.iid) it.iid = uid(); }));
   for (const sl of band) {
     const b = bs.get(sl.id), c = cs.get(sl.id);
@@ -3140,14 +3103,11 @@ async function propList(cfg, branch, headers, sub = '') {
   const files = (await r.json()).filter(f => /\.json$/.test(f.name));
   return Promise.all(files.map(async f => ({ branch, path: f.path, sha: f.sha, data: await repoGetFile(cfg, f.path, branch, PERSONAL_REPO).catch(() => null) })));
 }
-// Called by a mate's ⬆ Push: writes (or rewrites) their open proposal. Returns how many songs it covers.
-async function proposalWrite(cfg, ucfg, headers, curCat, curBand) {
-  // Without the version this copy came from, changes can't be told from other people's newer ones.
-  if (!db.baseSha) { toast('To propose changes, ⬇ Pull once first (edits not pushed yet are replaced)', 6000); return 0; }
-  const [bc, bb] = await Promise.all([repoGetFile(cfg, SONGS_FILE, db.baseSha).catch(() => null), repoGetFile(cfg, BAND_FILE, db.baseSha).catch(() => null)]);
-  if (!bc || !bb) { toast('Couldn\'t read the version this copy came from — ⬇ Pull, then push again', 6000); return 0; }
-  const base = { cat: bc, band: bb }, fromBase = { [db.baseSha]: base };
-  for (const sha of new Set(db.songs.filter(s => s.mine && s.propose && s.fromSha && !fromBase[s.fromSha]).map(s => s.fromSha))) {
+// Called by a mate's ↻ Sync: writes (or rewrites) their open proposal. Returns how many songs it covers.
+async function proposalWrite(cfg, ucfg, headers, curCat, curBand, d) {
+  // d is already merged with the current files, so they are the version its changes start from.
+  const base = { cat: curCat, band: curBand }, fromBase = { [d.baseSha]: base };
+  for (const sha of new Set(d.songs.filter(s => s.mine && s.propose && s.fromSha && !fromBase[s.fromSha]).map(s => s.fromSha))) {
     const [c, b] = await Promise.all([repoGetFile(cfg, SONGS_FILE, sha).catch(() => null), repoGetFile(cfg, BAND_FILE, sha).catch(() => null)]);
     if (c && b) fromBase[sha] = { cat: c, band: b };
   }
@@ -3159,20 +3119,23 @@ async function proposalWrite(cfg, ucfg, headers, curCat, curBand) {
     if (op.type === 'editSong') Object.entries(op.changes || {}).forEach(([f, ch]) => refused.add(`${op.id}|${f}|${JSON.stringify(ch.to)}`));
     else if (/Setlist$/.test(op.type)) refused.add('set|' + JSON.stringify(op));
   }));
-  // The open proposal's earlier changes stay unless this push changes the same thing again (a Pull
-  // meanwhile replaced them on this device), or a 👤 song's proposal was withdrawn here.
-  const ops = proposalMerge(proposalOps(base, { cat: curCat, band: curBand }, refused, fromBase), open?.data.ops || [], curBand);
+  // The open proposal's earlier changes stay (another device of yours may have made them) unless this
+  // sync changes the same thing again, or it was discarded (📝 Local) or withdrawn here.
+  const drop = syncDropped();
+  const sent = () => { if (drop.length) try { localStorage.setItem(SYNC_DROP_KEY, JSON.stringify(syncDropped().filter(x => !drop.includes(x)))); } catch {} };
+  const ops = proposalMerge(proposalOps(base, { cat: curCat, band: curBand }, refused, fromBase, d), (open?.data.ops || []).filter(o => !drop.includes(o.id) && !drop.includes(o.copy)), curBand);
   if (!ops.length) {
     if (open) {
       await repoPutFile(ucfg, open.path.replace(/\/([^/]+)$/, '/done/$1'), JSON.stringify({ ...open.data, status: 'withdrawn', at: new Date().toISOString() }, null, 1), null, headers);
       await fetch(`https://api.github.com/repos/${DATA_OWNER}/${PERSONAL_REPO}/contents/${open.path}`, { method: 'DELETE', headers, body: JSON.stringify({ message: 'Proposal withdrawn', sha: open.sha, branch: ucfg.branch }) }).catch(() => {});
     }
-    return 0;
+    sent(); return 0;
   }
-  if (open && JSON.stringify(open.data.ops) === JSON.stringify(ops)) return ops.length;
+  if (open && JSON.stringify(open.data.ops) === JSON.stringify(ops)) { sent(); return ops.length; }
   const id = open ? open.path.split('/').pop().replace(/\.json$/, '') : new Date().toISOString().replace(/[:.]/g, '-');
-  const data = { v: 1, by: dataLogin(cfg), at: new Date().toISOString(), band: PROFILE, baseSha: db.baseSha || null, status: 'open', ops };
+  const data = { v: 1, by: dataLogin(cfg), at: new Date().toISOString(), band: PROFILE, baseSha: d.baseSha || null, status: 'open', ops };
   await repoPutFile(ucfg, `${propDir()}/${id}.json`, JSON.stringify(data, null, 1), open?.sha, headers);
+  sent();
   setTimeout(() => proposalsRefresh(true), 0);
   return ops.length;
 }
@@ -3336,8 +3299,8 @@ function propMateHtml() {
       return `<div class="prop-card"><div class="prop-h">${esc(new Date(d.at).toLocaleString())} · ${st}</div>
         ${(d.ops || []).map((op, i) => `<div class="prop-op">${propOpLine(op)}${d.decided ? ((d.decided.ops || []).includes(i) ? ' <span class="prop-st ok">✓</span>' : ' <span class="prop-st cf">✕</span>') : ''}</div>`).join('')}
         ${d.reply ? `<div style="margin-top:6px">💬 ${esc(d.reply)}${d.decided?.by ? ' — ' + esc(d.decided.by) : ''}</div>` : ''}
-        ${d.status !== 'open' ? `<div class="adm-dim" style="margin-top:4px">⬇ Pull brings in what was accepted. <button class="btn btn-secondary btn-sm" onclick="proposalClear(${propItems.indexOf(p)})" title="Take it off this list">🗑 Clear</button></div>` : ''}</div>`;
-    }).join('') || '<div class="empty" style="padding:20px">No proposals yet — a ⬆ Push sends your song and setlist changes here</div>';
+        ${d.status !== 'open' ? `<div class="adm-dim" style="margin-top:4px">↻ Sync brings in what was accepted. <button class="btn btn-secondary btn-sm" onclick="proposalClear(${propItems.indexOf(p)})" title="Take it off this list">🗑 Clear</button></div>` : ''}</div>`;
+    }).join('') || '<div class="empty" style="padding:20px">No proposals yet — a ↻ Sync sends your song and setlist changes here</div>';
   }
 }
 function propLeadRender(el) {
@@ -3469,7 +3432,7 @@ async function proposalDecide(k, accept) {
     await repoPutFile(doneCfg, donePath, JSON.stringify(out, null, 1), null, headers);
     await fetch(`https://api.github.com/repos/${DATA_OWNER}/${PERSONAL_REPO}/contents/${p.path}`, { method: 'DELETE', headers,
       body: JSON.stringify({ message: `Proposal decided: ${status}`, sha: p.sha, branch: p.branch }) }).catch(() => {});
-    save(); renderAll();
+    save(); renderAll(); syncReceive();
     toast(status === 'rejected' ? 'Proposal rejected' : `Accepted ${done.length} song${done.length > 1 ? 's' : ''} — in the band now`, 3500);
   } catch (e) { toast('Couldn\'t decide: ' + e.message + ' — try again', 5000); }
   propBusy = false;
@@ -3519,7 +3482,7 @@ function propSetlistPicks(id, op) {
 // ── Copy / move a setlist (Phase 7 step 23): this band, 👤 My setlists, or another band where you're
 // a lead (its band file is written straight away; songs it doesn't play get a band entry with this
 // band's key and harp). Band ↔ My setlists happens on this device: a band setlist made or removed
-// here goes out with the next ⬆ Push (a mate's as a proposal). 👤 songs never go into a band's
+// here goes out with the next ↻ Sync (a mate's as a proposal). 👤 songs never go into a band's
 // setlist: they're left out with a note. ──
 let slMoveId = null;
 function openSlMove(id) {
@@ -3550,7 +3513,7 @@ async function slMoveGo(move) {
   const to = document.getElementById('slmove-to').value;
   const sameKind = (to === 'mine' && !!sl.mine) || (to === 'band' && !sl.mine);   // a duplicate in the same place
   if (move && sameKind) { toast('It\'s already there'); return; }
-  if (move && !confirm(`Move “${sl.name}”? It's removed from ${sl.mine ? 'My setlists' : 'this band'}${!sl.mine && !iAmLead() ? ' (your next ⬆ Push proposes that)' : ''}.`)) return;
+  if (move && !confirm(`Move “${sl.name}”? It's removed from ${sl.mine ? 'My setlists' : 'this band'}${!sl.mine && !iAmLead() ? ' (your next ↻ Sync proposes that)' : ''}.`)) return;
   const note = d => d ? ` (${d} 👤 song${d > 1 ? 's' : ''} left out: propose them to the band first)` : '';
   if (to === 'band' || to === 'mine') {
     const { c, dropped } = slCopyFor(sl, to === 'mine');
@@ -3558,7 +3521,7 @@ async function slMoveGo(move) {
     db.setlists.push(c);
     if (move) db.setlists = db.setlists.filter(x => x.id !== sl.id);
     activeSetId = c.id; save(); renderSets(); renderSetDetail(); closeModal('slmove-modal');
-    toast(`${move ? 'Moved' : 'Copied'} to ${to === 'mine' ? 'My setlists' : 'this band'}${note(dropped)}${to === 'band' ? ' — ⬆ Push to share it' : ''}`, 4500);
+    toast(`${move ? 'Moved' : 'Copied'} to ${to === 'mine' ? 'My setlists' : 'this band'}${note(dropped)}${to === 'band' ? ' — ↻ Sync to share it' : ''}`, 4500);
     return;
   }
   const target = to.slice(5), cfg = getGithubConfig();
@@ -3581,10 +3544,10 @@ async function slMoveGo(move) {
     if (move) { db.setlists = db.setlists.filter(x => x.id !== sl.id); if (activeSetId === sl.id) activeSetId = null; save(); renderSets(); renderSetDetail(); }
     closeModal('slmove-modal');
     const name = (myBandList() || []).find(b => b.id === target)?.name || target;
-    toast(`${move ? 'Moved' : 'Copied'} to ${name}${added ? `, ${added} song${added > 1 ? 's' : ''} added to its list` : ''}${note(dropped)}. Its devices get it on ⬇ Pull.`, 5000);
+    toast(`${move ? 'Moved' : 'Copied'} to ${name}${added ? `, ${added} song${added > 1 ? 's' : ''} added to its list` : ''}${note(dropped)}. Its devices get it on ↻ Sync.`, 5000);
   } catch (e) { toast('Couldn\'t copy: ' + e.message, 5000); }
 }
-// What a lead accepts also lands in their own copy, so their next ⬆ Push keeps it.
+// What a lead accepts also lands in their own copy, so their next ↻ Sync keeps it.
 function propApplyLocal(op, set) {
   if (op.type === 'addSong') {
     const m = songSplit(op.song || {});
@@ -3860,12 +3823,12 @@ function adminReviewHtml() {
 }
 async function adminReviewFixAll() {
   const fix = adminReview.rows.filter(x => x.fixed);
-  if (!fix.length || !confirm(`Tidy ${fix.length} chord sheet${fix.length === 1 ? '' : 's'} in songs.json? Every band that plays them sees the change (labels, UG header lines, spelling, spacing). Flagged lines aren't touched.\n\nOther devices should ⬇ Pull before their next ⬆ Push.`)) return;
+  if (!fix.length || !confirm(`Tidy ${fix.length} chord sheet${fix.length === 1 ? '' : 's'} in songs.json? Every band that plays them sees the change (labels, UG header lines, spelling, spacing). Flagged lines aren't touched.\n\nOther devices get it with their next ↻ Sync.`)) return;
   const old = adminData.cat.json, cat = JSON.parse(JSON.stringify(old));
   fix.forEach(x => { cat.songs[x.id].crd = x.fixed; });
   cat.rev = (cat.rev || 0) + 1;
   if (!await adminPut(SONGS_FILE, cat, adminData.cat.sha, 'Fix')) return;
-  // This device's copy of the open band too (unless edited here meanwhile), or its next ⬆ Push would
+  // This device's copy of the open band too (unless edited here meanwhile), or its next ↻ Sync would
   // put the old sheets back.
   let local = 0;
   fix.forEach(x => {
@@ -4158,14 +4121,14 @@ async function adminDeleteSong(id) {
   }
   const cat = JSON.parse(JSON.stringify(adminData.cat.json)); delete cat.songs[id]; cat.rev = (cat.rev || 0) + 1;
   if (!await adminPut(SONGS_FILE, cat, adminData.cat.sha, 'Delete')) return;
-  // This device's copy of the open band too, or its next ⬆ Push would put the song back.
+  // This device's copy of the open band too, or its next ↻ Sync would put the song back.
   if (db.songs.some(s => s.id === id)) {
     db.songs = db.songs.filter(s => s.id !== id);
     db.setlists.forEach(sl => {
       sl.items = (sl.items || []).filter(it => it.type !== 'song' || it.songId !== id);
       sl.items.forEach(it => { if (it.altSongId === id) { delete it.altSongId; delete it.useAlt; } });
     });
-    save(); renderAll(); liveSongDeleted(id);
+    save(); renderAll(); liveSongDeleted(id); syncReceive();
   }
   toast(`"${c.title}" deleted for good`); await adminLoad();
 }
@@ -5399,9 +5362,15 @@ function toggleGlobalTune() {
     cb.checked = !turningOn;
     return;
   }
+  flipTune(db, turningOn);
+  save(); renderAll();
+  if (crdSongId) { const s = db.songs.find(x => x.id === crdSongId); if (s) { crdEditKey = s.key || ''; crdEditTKey = deriveDefaultTKey(s); } renderCrdBody(); }
+}
+// The flip itself, on any copy of the data (a sync flips the repo's copy to compare it with this one).
+function flipTune(data, turningOn) {
   const d = turningOn ? 1 : -1;
-  const memo = db.tuneMemo || {}, next = {};
-  db.songs.forEach(s => {
+  const memo = data.tuneMemo || {}, next = {};
+  data.songs.forEach(s => {
     const capo = parseInt(s.capo, 10) || 0;
     const prev = memo[s.id];
     let nc, shift = 0;
@@ -5419,11 +5388,9 @@ function toggleGlobalTune() {
     }
     next[s.id] = { capo: before, shift, after: s.capo };
   });
-  db.tuneMemo = next;
-  delete db.tuneKeyMemo;
-  db.tuneUp = turningOn;
-  save(); renderAll();
-  if (crdSongId) { const s = db.songs.find(x => x.id === crdSongId); if (s) { crdEditKey = s.key || ''; crdEditTKey = deriveDefaultTKey(s); } renderCrdBody(); }
+  data.tuneMemo = next;
+  delete data.tuneKeyMemo;
+  data.tuneUp = turningOn;
 }
 
 // Rewrites the plain chord/lyric text (not HTML) at the given transpose — used by "Update root".
@@ -5525,7 +5492,7 @@ function crdEditSong() {
 
 // ── 🖍 Highlights editor (the reader's 🖍 Highlight) ──
 // Lyrics only; select words and tap Highlight, tap a highlight (or select over one) and tap Remove,
-// then ✓ Apply saves them on the song as s.hl (your user file, next ⬆ Push). Cancel drops changes.
+// then ✓ Apply saves them on the song as s.hl (your user file, next ↻ Sync). Cancel drops changes.
 let hlSongId = null, hlPlain = '', hlRanges = [], hlStart = '[]', hlSelR = null, hlExt = false;
 // Tap to select (Andrea, 2026-12-06: the iPad's own text selection didn't work here): tap a word to
 // start, tap another to stretch the selection to it; tapping a highlighted word selects the whole
@@ -5638,7 +5605,7 @@ function hlApply() {
     if (st.length) s.hl = st; else delete s.hl;
     save();
     if (crdSongId === s.id) renderCrdBody();
-    toast(st.length ? '🖍 Highlights saved (yours only; ⬆ Push to keep them)' : '🖍 Highlights removed');
+    toast(st.length ? '🖍 Highlights saved (yours only; ↻ Sync to keep them)' : '🖍 Highlights removed');
   }
   hlClose();
 }
@@ -7121,17 +7088,17 @@ async function stopLiveRec() {
     snap = liveSnapshotData(); const q = liveArchiveQueue(); q.push(snap); liveArchiveSave(q);
   }
   // Push only if asked (Andrea, 2026-12-06: stopping used to always push).
-  if (!confirm(`⬆ Push "${name}" now?\n\nCancel keeps it on this iPad; it goes up with the next ⬆ Push.`)) {
+  if (!confirm(`↻ Sync "${name}" now?\n\nCancel keeps it on this iPad; it goes up with the next ↻ Sync.`)) {
     if (liveSignedIn()) toast('Not pushed — make it a past gig any time from the Gigs tab', 4000);
     return;
   }
   const cfg = getGithubConfig();
   if (!(cfg && cfg.token && cfg.owner && cfg.repo)) {
-    openGithubConfigModal('push');
+    openGithubConfigModal('sync');
     if (liveSignedIn()) toast('Make it a past gig any time from the Past gigs tab', 4000);
     return;
   }
-  await doPush(cfg);
+  await syncNow(false);               // no app reload here: the past gig question comes next
   // Offer the past gig straight away: the editor on this setlist, with the snapshot's likes,
   // requests and comments ticked.
   if (liveSignedIn() && confirm(`Upload "${name}" to the audience page as a past gig now?`))
@@ -7591,9 +7558,9 @@ const I18N_IT = /*I18N-DICT-START*/{
 "Look up {} song durations on the web (about {} seconds)? Songs not found stay at {}.": "Cercare sul web {1} durate (circa {2} secondi)? Le canzoni non trovate restano a {3}.",
 "Look up {} song duration on the web (about {} seconds)? Songs not found stay at {}.": "Cercare sul web {1} durata (circa {2} secondi)? Le canzoni non trovate restano a {3}.",
 "Durations found: {} of {}": "Durate trovate: {} su {}",
-"Durations found: {} of {} (⬆ Push to save them)": "Durate trovate: {} su {} (⬆ Push per salvarle)",
+"Durations found: {} of {} (↻ Sync to save them)": "Durate trovate: {} su {} (↻ Sync per salvarle)",
 "Stopped. Durations found: {} of {}": "Fermato. Durate trovate: {} su {}",
-"Stopped. Durations found: {} of {} (⬆ Push to save them)": "Fermato. Durate trovate: {} su {} (⬆ Push per salvarle)",
+"Stopped. Durations found: {} of {} (↻ Sync to save them)": "Fermato. Durate trovate: {} su {} (↻ Sync per salvarle)",
 "Looking it up…": "Cerco…",
 "Found: {}": "Trovata: {}",
 "Not found": "Non trovata",
@@ -7639,7 +7606,7 @@ const I18N_IT = /*I18N-DICT-START*/{
 "No lyrics to highlight in this song": "Nessun testo da evidenziare in questa canzone",
 "Remove all highlights from this song? (Nothing is saved until ✓ Apply.)": "Togliere tutte le evidenziazioni da questa canzone? (Non si salva niente fino a ✓ Applica.)",
 "Discard your highlight changes?": "Annullare le modifiche alle evidenziazioni?",
-"🖍 Highlights saved (yours only; ⬆ Push to keep them)": "🖍 Evidenziazioni salvate (solo tue; ⬆ Push per tenerle)",
+"🖍 Highlights saved (yours only; ↻ Sync to keep them)": "🖍 Evidenziazioni salvate (solo tue; ↻ Sync per tenerle)",
 "🖍 Highlights removed": "🖍 Evidenziazioni tolte",
 "✎ Edit profiles…": "✎ Modifica profili…",
 "Songs": "Canzoni",
@@ -7737,7 +7704,7 @@ const I18N_IT = /*I18N-DICT-START*/{
 "it to you (the same song, out of the band) or": "a te (la stessa canzone, fuori dalla band) o",
 "it (a separate song), or add one from": "(una canzone separata), oppure aggiungine una da",
 "Changing the band's songs or setlists": "Cambiare canzoni o scalette della band",
-": just edit them and ⬆ Push — as a mate your changes go to the leads as a": ": modificale e fai ⬆ Push — da membro le tue modifiche vanno ai leader come",
+": just edit them and ↻ Sync — as a mate your changes go to the leads as a": ": modificale e fai ↻ Sync — da membro le tue modifiche vanno ai leader come",
 "📤 Propose": "📤 Proponi",
 "on a 👤 song sends it too. The": "su una canzone 👤 la invia anche. La",
 "📡 Follow": "📡 Segui",
@@ -7819,7 +7786,7 @@ const I18N_IT = /*I18N-DICT-START*/{
 "Past live snapshots": "Istantanee dei live passati",
 "Edit Profiles": "Modifica profili",
 "Add a profile": "Aggiungi un profilo",
-"Starts empty on this device — switch to it, add songs, then ⬆ Push to publish its own repertoire file to the repo.": "Parte vuoto su questo dispositivo — passa a quello, aggiungi canzoni, poi ⬆ Push per pubblicare il suo file nel repository.",
+"Starts empty on this device — switch to it, add songs, then ↻ Sync to publish its own repertoire file to the repo.": "Parte vuoto su questo dispositivo — passa a quello, aggiungi canzoni, poi ↻ Sync per pubblicare il suo file nel repository.",
 "Add Songs": "Aggiungi canzoni",
 "Hiding songs already in this setlist": "Nascondo le canzoni già in scaletta",
 "Showing songs already in this setlist": "Mostro le canzoni già in scaletta",
@@ -7831,14 +7798,13 @@ const I18N_IT = /*I18N-DICT-START*/{
 "Set Alternate": "Imposta alternativa",
 "Set": "Imposta",
 "Add Section": "Aggiungi sezione",
-"Push to GitHub": "Push su GitHub",
 "Data:": "Dati:",
 "(private).": "(privato).",
 "A fine-grained token for that repo with": "Un token fine-grained per quel repository con",
 "(or a classic token with": "(o un token classico con",
 "Stored only in this browser.": "Salvato solo in questo browser.",
 "Clear settings": "Cancella impostazioni",
-"Save & Push": "Salva e Push",
+"Save & Sync": "Salva e sincronizza",
 "← Back": "← Indietro",
 "⌄ More": "⌄ Altro",
 "Playing key": "Tonalità suonata",
@@ -7882,7 +7848,7 @@ const I18N_IT = /*I18N-DICT-START*/{
 "Include Harp": "Includi armonica",
 "No Harp": "Senza armonica",
 "Print": "Stampa",
-"Set your GitHub token first (⬆ Push settings): the data is in a private repo": "Imposta prima il tuo token GitHub (impostazioni ⬆ Push): i dati sono in un repository privato",
+"Set your GitHub token first (↻ Sync settings): the data is in a private repo": "Imposta prima il tuo token GitHub (impostazioni ↻ Sync): i dati sono in un repository privato",
 "Switch profile": "Cambia profilo",
 "Gig, audience page, now playing, likes": "Serata, pagina del pubblico, ora suoniamo, like",
 "Audience song requests": "Richieste di canzoni del pubblico",
@@ -7900,9 +7866,6 @@ const I18N_IT = /*I18N-DICT-START*/{
 "Pedal Auto-scroll: swaps the pedal's tap and double press. Off (default): tap = play/pause, double press = speed (Down faster, Up slower). On: tap = speed, double press = play/pause. A hold always scrolls": "Auto-scroll pedale: scambia tocco e doppio tocco. Spento (predefinito): tocco = play/pausa, doppio tocco = velocità (Giù più veloce, Su più lento). Acceso: tocco = velocità, doppio tocco = play/pausa. Tenere premuto scorre sempre",
 "Songs table colours. On (default): not ready rows dark grey. Off: every row the same background": "Colori della tabella Canzoni. Acceso (predefinito): righe non pronte grigio scuro. Spento: tutte le righe con lo stesso sfondo",
 "More options": "Altre opzioni",
-"Update the app: looks for a newer build now and, if there is one, reloads only the app (songs, setlists and unpushed changes stay). It also checks by itself at every open": "Aggiorna l'app: cerca ora una versione più nuova e, se c'è, ricarica solo l'app (canzoni, scalette e modifiche non inviate restano). Controlla anche da sola a ogni apertura",
-"Pull this profile's data file (repertoire_<profile>.json) from GitHub": "Scarica i dati della band da GitHub",
-"Push this profile's data file (repertoire_<profile>.json) to GitHub": "Invia i dati della band su GitHub",
 "Songs other bands play, no band plays, or someone keeps as 👤: add one here or to 👤 My songs": "Canzoni che suonano altre band, che nessuna band suona, o che qualcuno tiene come 👤: aggiungine una qui o a 👤 Le mie canzoni",
 "Print song list": "Stampa elenco canzoni",
 "Filter by chord sheet": "Filtra per spartito",
@@ -7956,7 +7919,7 @@ const I18N_IT = /*I18N-DICT-START*/{
 "Paste the chords/lyrics copied from UG — saved as this song's chord sheet": "Incolla accordi/testo copiati da UG — salvati come spartito della canzone",
 "Defaults to the setlist's name": "Predefinito: il nome della scaletta",
 "Only name, date and image — people can still comment": "Solo nome, data e immagine — le persone possono comunque commentare",
-"This device's saved data couldn't be read (a copy was kept) — ⬇ Pull loads the band's data": "I dati salvati su questo dispositivo non si leggono (ne è stata tenuta una copia) — ⬇ Pull carica i dati della band",
+"This device's saved data couldn't be read (a copy was kept) — ↻ Sync loads the band's data": "I dati salvati su questo dispositivo non si leggono (ne è stata tenuta una copia) — ↻ Sync carica i dati della band",
 "Name is required": "Il nome è obbligatorio",
 "Added \"{}\" — switch to it from the dropdown to start adding songs": "Aggiunto \"{}\" — sceglilo dal menu per iniziare ad aggiungere canzoni",
 "Can't delete the last profile": "Non puoi eliminare l'ultimo profilo",
@@ -7976,17 +7939,15 @@ const I18N_IT = /*I18N-DICT-START*/{
 "Song added": "Canzone aggiunta",
 "Remove \"{}\" from My songs? The song itself stays in the catalogue (📚 Other songs).": "Togliere \"{}\" da Le mie canzoni? La canzone resta nel catalogo (📚 Altre canzoni).",
 "Removed from My songs": "Tolta da Le mie canzoni",
-"Delete \"{}\" from My songs? Only you have it, so it's gone for good after your next ⬆ Push.": "Eliminare \"{}\" da Le mie canzoni? Ce l'hai solo tu, quindi sparisce per sempre dopo il tuo prossimo ⬆ Push.",
+"Delete \"{}\" from My songs? Only you have it, so it's gone for good after your next ↻ Sync.": "Eliminare \"{}\" da Le mie canzoni? Ce l'hai solo tu, quindi sparisce per sempre dopo il tuo prossimo ↻ Sync.",
 "Song deleted": "Canzone eliminata",
 "Hide \"{}\" from this band? It stays in the catalogue (and in other bands), setlists that use it show it greyed, and you can bring it back from 🙈 Hidden songs.": "Nascondere \"{}\" in questa band? Resta nel catalogo (e nelle altre band), le scalette che la usano la mostrano in grigio, e puoi riportarla da 🙈 Canzoni nascoste.",
 "Song hidden — 🙈 Hidden songs brings it back": "Canzone nascosta — 🙈 Canzoni nascoste la riporta",
 "\"{}\" is back": "\"{}\" è tornata",
-"Put \"{}\" {}in the band? Everyone in the band sees it after your next ⬆ Push.": "Mettere \"{}\" {}nella band? Tutti nella band la vedono dopo il tuo prossimo ⬆ Push.",
-"In the band now — ⬆ Push to share it": "Ora è nella band — ⬆ Push per condividerla",
-"The band's song has your version now — ⬆ Push to share it": "La canzone della band ora ha la tua versione — ⬆ Push per condividerla",
-"Add \"{}\" to the band? Everyone in the band sees it after your next ⬆ Push.": "Aggiungere \"{}\" alla band? Tutti nella band la vedono dopo il tuo prossimo ⬆ Push.",
-"To propose changes, ⬇ Pull once first (edits not pushed yet are replaced)": "Per proporre modifiche, fai prima un ⬇ Pull (le modifiche non ancora inviate vengono sostituite)",
-"Couldn't read the version this copy came from — ⬇ Pull, then push again": "Impossibile leggere la versione da cui viene questa copia — ⬇ Pull, poi invia di nuovo",
+"Put \"{}\" {}in the band? Everyone in the band sees it after your next ↻ Sync.": "Mettere \"{}\" {}nella band? Tutti nella band la vedono dopo il tuo prossimo ↻ Sync.",
+"In the band now — ↻ Sync to share it": "Ora è nella band — ↻ Sync per condividerla",
+"The band's song has your version now — ↻ Sync to share it": "La canzone della band ora ha la tua versione — ↻ Sync per condividerla",
+"Add \"{}\" to the band? Everyone in the band sees it after your next ↻ Sync.": "Aggiungere \"{}\" alla band? Tutti nella band la vedono dopo il tuo prossimo ↻ Sync.",
 "Couldn't read proposals:": "Impossibile leggere le proposte:",
 "Clear this proposal from your list? It can't be brought back here.": "Togliere questa proposta dalla tua lista? Non si può riportare qui.",
 "Proposal cleared": "Proposta tolta",
@@ -7999,7 +7960,7 @@ const I18N_IT = /*I18N-DICT-START*/{
 "Couldn't copy:": "Impossibile copiare:",
 "Couldn't read your bands:": "Impossibile leggere le tue band:",
 "Signed in to Firebase": "Accesso a Firebase fatto",
-"Tidy {} chord sheet{} in songs.json? Every band that plays them sees the change (labels, UG header lines, spelling, spacing). Flagged lines aren't touched.\n\nOther devices should ⬇ Pull before their next ⬆ Push.": "Sistemare {1} spartiti in songs.json? Ogni band che li suona vede la modifica (etichette, intestazioni UG, grafia, spazi). Le righe segnalate non vengono toccate.\n\nGli altri dispositivi dovrebbero fare ⬇ Pull prima del loro prossimo ⬆ Push.",
+"Tidy {} chord sheet{} in songs.json? Every band that plays them sees the change (labels, UG header lines, spelling, spacing). Flagged lines aren't touched.\n\nOther devices get it with their next ↻ Sync.": "Sistemare {1} spartiti in songs.json? Ogni band che li suona vede la modifica (etichette, intestazioni UG, grafia, spazi). Le righe segnalate non vengono toccate.\n\nGli altri dispositivi la ricevono con il prossimo ↻ Sync.",
 "{} sheet{} tidied in songs.json": "{1} spartiti sistemati in songs.json",
 "New band name:": "Nome della nuova band:",
 "Band \"{}\" created ({})": "Band \"{}\" creata ({})",
@@ -8048,11 +8009,8 @@ const I18N_IT = /*I18N-DICT-START*/{
 "Paste your GitHub token": "Incolla il tuo token GitHub",
 "Not saved:": "Non salvato:",
 "Token saved": "Token salvato",
-"Push failed:": "Push non riuscito:",
 "Live and past gigs backed up to GitHub": "Live e serate passate salvati su GitHub",
 "Firebase backup failed:": "Backup Firebase non riuscito:",
-"Pull {} from the repo? This device's copy will change:\n\n{}\n\nChanges not pushed yet are lost.": "Fare Pull di {} dal repository? La copia di questo dispositivo cambierà:\n\n{}\n\nLe modifiche non ancora inviate si perdono.",
-"Pull failed:": "Pull non riuscito:",
 "Can’t read the clipboard": "Impossibile leggere gli appunti",
 "No Ultimate Guitar link in the clipboard — in the UG app: Share → Copy link": "Nessun link Ultimate Guitar negli appunti — nell'app UG: Condividi → Copia link",
 "This link has no song name — type the title, then copy the chords and tap 📋 Paste chords": "Questo link non ha il nome della canzone — scrivi il titolo, poi copia gli accordi e tocca 📋 Incolla accordi",
@@ -8092,7 +8050,7 @@ const I18N_IT = /*I18N-DICT-START*/{
 "📡 Getting “{}” from {}…": "📡 Ricevo “{}” da {}…",
 "📡 Couldn't ask for the song:": "📡 Impossibile chiedere la canzone:",
 "📡 That song has no chord sheet here": "📡 Questa canzone qui non ha spartito",
-"📡 “{}” came from {} (not pushed yet: ⬇ Pull later replaces it)": "📡 “{}” arriva da {} (non ancora inviata: un ⬇ Pull più avanti la sostituisce)",
+"📡 “{}” came from {} (not pushed yet: ↻ Sync later replaces it)": "📡 “{}” arriva da {} (non ancora inviata: un ↻ Sync più avanti la sostituisce)",
 "📡 Couldn't send the song to the band:": "📡 Impossibile inviare la canzone alla band:",
 "📡 Couldn't send the song:": "📡 Impossibile inviare la canzone:",
 "Pick a setlist (or No setlist) first": "Scegli prima una scaletta (o Nessuna scaletta)",
@@ -8103,7 +8061,7 @@ const I18N_IT = /*I18N-DICT-START*/{
 "Unpublish failed:": "Ritiro non riuscito:",
 "Audience page cleared": "Pagina del pubblico svuotata",
 "Couldn't update the audience page:": "Impossibile aggiornare la pagina del pubblico:",
-"Set up ⬆ Push (GitHub token) to delete a pushed snapshot": "Imposta ⬆ Push (token GitHub) per eliminare un'istantanea inviata",
+"Set up ↻ Sync (GitHub token) to delete a pushed snapshot": "Imposta ↻ Sync (token GitHub) per eliminare un'istantanea inviata",
 "Delete the snapshot {}? Its likes, requests and comments record is removed for good (past gigs already uploaded keep theirs).": "Eliminare l'istantanea {}? Il suo registro di like, richieste e commenti viene tolto per sempre (le serate passate già caricate tengono i loro).",
 "Snapshot not deleted:": "Istantanea non eliminata:",
 "Snapshot deleted": "Istantanea eliminata",
@@ -8118,7 +8076,7 @@ const I18N_IT = /*I18N-DICT-START*/{
 "Nothing to load — the live likes are already at the snapshot's counts{}": "Niente da caricare — i like live sono già ai conteggi dell'istantanea{}",
 "Likes not loaded:": "Like non caricati:",
 "{} like{} loaded": "{1} like caricati",
-"Snapshot saved on this iPad — it goes to GitHub with the next ⬆ Push once that is set up": "Istantanea salvata su questo iPad — va su GitHub con il prossimo ⬆ Push quando è configurato",
+"Snapshot saved on this iPad — it goes to GitHub with the next ↻ Sync once that is set up": "Istantanea salvata su questo iPad — va su GitHub con il prossimo ↻ Sync quando è configurato",
 "Snapshot not pushed (kept on this iPad, retried later):": "Istantanea non inviata (tenuta su questo iPad, riprovo più tardi):",
 "Snapshot saved to GitHub{}": "Istantanea salvata su GitHub{}",
 "Clear all requests and the played list? Do this before each gig — the audience page's Played and Requested marks are emptied too. Likes stay (❤ Likes → Reset clears them).": "Cancellare tutte le richieste e la lista delle suonate? Fallo prima di ogni serata — anche i segni Suonata e Richiesta della pagina del pubblico si svuotano. I like restano (❤ Like → Azzera li cancella).",
@@ -8163,14 +8121,14 @@ const I18N_IT = /*I18N-DICT-START*/{
 "Friends link:": "Link amici:",
 "Audience link:": "Link del pubblico:",
 "Sign in to Firebase first": "Accedi prima a Firebase",
-"Bring back the likes and audience page visits saved in the Firebase backups (made by ⬆ Push) into the all-time totals? Nothing in Firebase is changed, and nothing already counted is counted twice.": "Riportare nei totali di sempre i like e le visite alla pagina del pubblico salvati nei backup Firebase (fatti da ⬆ Push)? Niente cambia in Firebase, e niente di già contato viene contato due volte.",
+"Bring back the likes and audience page visits saved in the Firebase backups (made by ↻ Sync) into the all-time totals? Nothing in Firebase is changed, and nothing already counted is counted twice.": "Riportare nei totali di sempre i like e le visite alla pagina del pubblico salvati nei backup Firebase (fatti da ↻ Sync)? Niente cambia in Firebase, e niente di già contato viene contato due volte.",
 "Couldn't read the backups:": "Impossibile leggere i backup:",
 "No backups found": "Nessun backup trovato",
 "Restore failed:": "Ripristino non riuscito:",
 "From the backups: {} like{}, +{} visits": "Dai backup: {1} like, +{3} visite",
 "Lyrics only": "Solo testo",
 "My songs: only you see it": "Le mie canzoni: solo tu la vedi",
-"Proposed to the band with your next ⬆ Push": "Proposta alla band con il tuo prossimo ⬆ Push",
+"Proposed to the band with your next ↻ Sync": "Proposta alla band con il tuo prossimo ↻ Sync",
 "📤 Proposed": "📤 Proposta",
 "The band's song changed since you copied it": "La canzone della band è cambiata da quando l'hai copiata",
 "🔄 Band changed": "🔄 Band cambiata",
@@ -8282,7 +8240,7 @@ const I18N_IT = /*I18N-DICT-START*/{
 "🎵 Choose a setlist in the Live tab": "🎵 Scegli una scaletta nella scheda Live",
 "Requested by": "Richiesta da",
 "Stop the live and save its {} song{} as a {} setlist?": "Fermare il live e salvare le sue {1} canzoni come scaletta {3}?",
-"⬆ Push \"{}\" now?\n\nCancel keeps it on this iPad; it goes up with the next ⬆ Push.": "⬆ Push di \"{}\" adesso?\n\nAnnulla la tiene su questo iPad; va su con il prossimo ⬆ Push.",
+"↻ Sync \"{}\" now?\n\nCancel keeps it on this iPad; it goes up with the next ↻ Sync.": "↻ Sync di \"{}\" adesso?\n\nAnnulla la tiene su questo iPad; va su con il prossimo ↻ Sync.",
 "Not pushed — make it a past gig any time from the Gigs tab": "Nessun push — puoi farne una serata passata quando vuoi dalla scheda Serate",
 "In the audience": "Tra il pubblico",
 "Opened a friends link": "Ha aperto un link amici",
@@ -8334,7 +8292,7 @@ const I18N_IT = /*I18N-DICT-START*/{
 "Requested, liked or played{}": "Richieste, piaciute o suonate{}",
 "Loading…": "Caricamento…",
 "No songs here": "Nessuna canzone qui",
-"No proposals yet — a ⬆ Push sends your song and setlist changes here": "Ancora nessuna proposta — un ⬆ Push manda qui le tue modifiche a canzoni e scalette",
+"No proposals yet — a ↻ Sync sends your song and setlist changes here": "Ancora nessuna proposta — un ↻ Sync manda qui le tue modifiche a canzoni e scalette",
 "Reading…": "Lettura…",
 "already in the band": "già nella band",
 "Shown: current → both combined": "Mostrato: attuale → entrambe combinate",
@@ -8389,11 +8347,11 @@ const I18N_IT = /*I18N-DICT-START*/{
 "No ✓ Ready songs yet": "Ancora nessuna canzone ✓ Pronta",
 "No songs with chords yet": "Ancora nessuna canzone con accordi",
 "No songs without chords": "Nessuna canzone senza accordi",
-"Put your version into the band's song (with your next ⬆ Push)": "Metti la tua versione nella canzone della band (con il prossimo ⬆ Push)",
-"Add this song of yours to the band (with your next ⬆ Push)": "Aggiungi questa tua canzone alla band (con il prossimo ⬆ Push)",
+"Put your version into the band's song (with your next ↻ Sync)": "Metti la tua versione nella canzone della band (con il prossimo ↻ Sync)",
+"Add this song of yours to the band (with your next ↻ Sync)": "Aggiungi questa tua canzone alla band (con il prossimo ↻ Sync)",
 "Withdraw the proposal": "Ritira la proposta",
-"Propose your changes to the band's song (sent with your next ⬆ Push)": "Proponi le tue modifiche alla canzone della band (inviate con il prossimo ⬆ Push)",
-"Propose this song to the band (sent with your next ⬆ Push)": "Proponi questa canzone alla band (inviata con il prossimo ⬆ Push)",
+"Propose your changes to the band's song (sent with your next ↻ Sync)": "Proponi le tue modifiche alla canzone della band (inviate con il prossimo ↻ Sync)",
+"Propose this song to the band (sent with your next ↻ Sync)": "Proponi questa canzone alla band (inviata con il prossimo ↻ Sync)",
 "↩ Withdraw": "↩ Ritira",
 "Delete this song of yours": "Elimina questa tua canzone",
 "Hide from this band (🙈 Hidden songs brings it back)": "Nascondi in questa band (🙈 Canzoni nascoste la riporta)",
@@ -8403,12 +8361,12 @@ const I18N_IT = /*I18N-DICT-START*/{
 "🙈 hidden in this band": "🙈 nascosta in questa band",
 "no band": "nessuna band",
 "📤 Propose bringing back": "📤 Proponi di riportarla",
-"Add it to this band (⬆ Push to share)": "Aggiungila a questa band (⬆ Push per condividerla)",
-"Propose it to this band (sent with your next ⬆ Push)": "Proponila a questa band (inviata con il prossimo ⬆ Push)",
+"Add it to this band (↻ Sync to share)": "Aggiungila a questa band (↻ Sync per condividerla)",
+"Propose it to this band (sent with your next ↻ Sync)": "Proponila a questa band (inviata con il prossimo ↻ Sync)",
 "+ Band": "+ Band",
 "You already have a 👤 song with this title.": "Hai già una canzone 👤 con questo titolo.",
-"Proposed: it goes to the band's leads with your next ⬆ Push": "Proposta: va ai leader della band con il tuo prossimo ⬆ Push",
-"Proposal withdrawn (with your next ⬆ Push)": "Proposta ritirata (con il tuo prossimo ⬆ Push)",
+"Proposed: it goes to the band's leads with your next ↻ Sync": "Proposta: va ai leader della band con il tuo prossimo ↻ Sync",
+"Proposal withdrawn (with your next ↻ Sync)": "Proposta ritirata (con il tuo prossimo ↻ Sync)",
 "Proposal withdrawn": "Proposta ritirata",
 "➕ Setlist": "➕ Scaletta",
 "🗑 Setlist": "🗑 Scaletta",
@@ -8452,13 +8410,6 @@ const I18N_IT = /*I18N-DICT-START*/{
 "Setlist created": "Scaletta creata",
 "all songs": "tutte le canzoni",
 "GitHub unreachable": "GitHub non raggiungibile",
-"Pull from GitHub": "Pull da GitHub",
-"Save & Pull": "Salva e Pull",
-"Pushed to GitHub!": "Inviato su GitHub!",
-"Your own data pushed.": "I tuoi dati sono stati inviati.",
-"Invalid data": "Dati non validi",
-"Pulled from GitHub!": "Ricevuto da GitHub!",
-"Already up to date": "Già aggiornato",
 "Location permission denied — allow it for this site in Settings": "Permesso posizione negato — consentilo per questo sito nelle Impostazioni",
 "Couldn't get your location": "Impossibile ottenere la posizione",
 "Wrong email or password": "Email o password sbagliate",
@@ -8631,6 +8582,51 @@ const I18N_IT = /*I18N-DICT-START*/{
 "Moved to \"{}\"": "Spostata su \"{}\"",
 "Removed": "Tolto",
 "Failed: {}": "Non riuscito: {}",
+"Local": "Locale",
+"Everything is up to date": "È tutto aggiornato",
+"Received:": "Ricevuto:",
+"Sent to GitHub.": "Inviato su GitHub.",
+"⚠ {} to decide in the Local tab.": "⚠ {} da decidere nella scheda Locale.",
+"Sync failed:": "Sincronizzazione non riuscita:",
+"Already syncing…": "Sincronizzazione già in corso…",
+"Finish or close what you're editing first, then ↻ Sync": "Prima finisci o chiudi quello che stai modificando, poi ↻ Sync",
+"📝 Changes on this device": "📝 Modifiche su questo dispositivo",
+"Last sync": "Ultima sincronizzazione",
+"Last sync failed:": "Ultima sincronizzazione non riuscita:",
+"Auto-sync: sends too": "Sync automatico: invia anche",
+"Auto-sync: only receives": "Sync automatico: riceve soltanto",
+"When the app opens, closes or is left, it syncs by itself. Choose whether that also sends these changes, or only brings in other people's (then ↻ Sync sends them)": "Quando l'app si apre, si chiude o viene lasciata, si sincronizza da sola. Scegli se invia anche queste modifiche o se riceve soltanto quelle degli altri (poi le invia ↻ Sync)",
+"✕ Discard": "✕ Scarta",
+"✕ Discard all": "✕ Scarta tutto",
+"Keep mine": "Tieni la mia",
+"Keep all mine": "Tieni tutte le mie",
+"Use the repo's": "Usa quella del repository",
+"⚠ To decide": "⚠ Da decidere",
+"Different in the repo too: not sent until you choose": "Diversa anche nel repository: non parte finché non scegli",
+"Only on this device": "Solo su questo dispositivo",
+"Deleted here": "Eliminata qui",
+"Goes out with the next sync": "Parte con la prossima sincronizzazione",
+"Goes out with the next sync (band songs and setlists as a proposal)": "Parte con la prossima sincronizzazione (canzoni e scalette della band come proposta)",
+"Nothing changed here since the last sync": "Niente di modificato qui dall'ultima sincronizzazione",
+"Tap ↻ Sync once: this list starts from there": "Tocca ↻ Sync una volta: questo elenco parte da lì",
+"Add your GitHub token in ⋯ → 👤 Account to sync": "Aggiungi il tuo token GitHub in ⋯ → 👤 Account per sincronizzare",
+"Band settings": "Impostazioni della band",
+"Tag colours": "Colori delle etichette",
+"Other settings": "Altre impostazioni",
+"Scroll time": "Tempo di scorrimento",
+"Highlights": "Evidenziazioni",
+"Change discarded": "Modifica scartata",
+"Changes discarded": "Modifiche scartate",
+"Discard \"{}\"? It's only on this device, so it's gone for good.": "Scartare \"{}\"? È solo su questo dispositivo, quindi sparisce per sempre.",
+"Bring \"{}\" back?": "Riportare indietro \"{}\"?",
+"Discard your changes to \"{}\"? It goes back to the version in the repo.": "Scartare le tue modifiche a \"{}\"? Torna alla versione del repository.",
+"Discard all {} changes on this device? Everything goes back to the version in the repo.": "Scartare tutte le {} modifiche su questo dispositivo? Tutto torna alla versione del repository.",
+"Discard all {} changes on this device? Everything goes back to the version in the repo.\n\nOnly on this device, gone for good: {}": "Scartare tutte le {} modifiche su questo dispositivo? Tutto torna alla versione del repository.\n\nSolo su questo dispositivo, spariscono per sempre: {}",
+"Keep this device's version of everything listed here? The next sync sends it over the repo's.": "Tenere la versione di questo dispositivo per tutto quello elencato qui? La prossima sincronizzazione la scrive sopra quella del repository.",
+"Your changes on this device that haven't been sent yet: look, discard": "Le tue modifiche su questo dispositivo non ancora inviate: guardale, scartale",
+"Go back to the version in the repo": "Torna alla versione del repository",
+"Send this device's version with the next sync": "Invia la versione di questo dispositivo con la prossima sincronizzazione",
+"Brings in the band's latest songs and setlists, sends your changes, and updates the app if there is a newer build. It also runs by itself when the app opens and closes": "Riceve le ultime canzoni e scalette della band, invia le tue modifiche e aggiorna l'app se c'è una versione più nuova. Parte anche da solo quando l'app si apre e si chiude",
 }/*I18N-DICT-END*/;
 const I18N_EXACT = new Map(), I18N_PAT = [];
 (function i18nInit() {
@@ -8791,12 +8787,12 @@ function getGithubConfig() {
 // colours, tallies, members) and user_<profile>_<login>.json (per-song capo/autoSecs/lyricsOnly,
 // settings, own setlists). The app itself keeps working on today's flat db (one song list, chord
 // sheets as played): composeDb joins the three files into it on every read, decomposeDb splits it
-// back on ⬆ Push. Nothing else in the app reads the files.
+// back on ↻ Sync. Nothing else in the app reads the files.
 const V2_BAND_SONG_FIELDS = ['key', 'harp', 'tryOut', 'attrs', 'hidden', 'dur'];   // dur = the song's length in seconds (Andrea, 2026-12-20)   // hidden: the band's 🗑 (Phase 3 step 14)
 const V2_USER_SONG_FIELDS = ['capo', 'autoSecs', 'lyricsOnly', 'hl'];   // autoSecs = your own scroll time, apart from the duration; hl = your lyric highlights
 const V2_CAT_FIELDS = ['title', 'artist', 'tags'];   // ugLink dropped (Andrea, 2026-12-01): decomposeDb removes it from the catalogue
 const MINE_LINK = ['from', 'fromSha', 'fromSig'];   // a 👤 copy of a band song: its id, the data commit and its signature then
-const V2_DB_SKIP = ['songs', 'setlists', 'tuneUp', 'chordsAsPlayed', 'userSettings', 'baseSha'];   // db keys not copied as-is
+const V2_DB_SKIP = ['songs', 'setlists', 'tuneUp', 'chordsAsPlayed', 'userSettings', 'baseSha', 'syncId'];   // db keys not copied as-is
 const V2_BAND_SKIP = ['songs', 'members', 'rev', 'setlists', 'tuneUp', 'name']; // band keys not copied as-is (name: set in the Admin tab)
 
 function dataRepoOf(cfg) { return { owner: DATA_OWNER, repo: DATA_REPO, branch: DATA_BRANCH }; }
@@ -8968,7 +8964,7 @@ function composeDb(cat, band, user, mine, bandId = PROFILE) {
 }
 // Your settings that follow you per band (Phase 5): Keyboard Mode, Scroll %, Pedal Auto-scroll and
 // Pedal tap = speed. Pushed in your user file; applied when the band's data is loaded from the repo
-// (first load, ⬇ Pull).
+// (first load, ↻ Sync).
 function collectUserSettings() { return { keyboardMode, scrollPct: crdScrollPct, pedalAuto: pedalAutoMode, pedalTapSpeed }; }
 function applyUserSettings(st) {
   if (!st || typeof st !== 'object') return;
@@ -9082,9 +9078,9 @@ async function repoGetFile(cfg, path, onBranch, inRepo) {
 }
 
 // Reads this band's data from the repo — the one read path for the first-load seed, the startup
-// repo check and ⬇ Pull. Returns the composed flat db, or null when the band file
+// repo check and ↻ Sync. Returns the composed flat db, or null when the band file
 // doesn't exist yet (a brand-new profile); throws on other errors.
-const NO_TOKEN = 'Set your GitHub token first (⬆ Push settings): the data is in a private repo';
+const NO_TOKEN = 'Set your GitHub token first (↻ Sync settings): the data is in a private repo';
 async function fetchRepoData(cfg) {
   cfg = cfg || getGithubConfig();
   if (!cfg?.token) throw new Error(NO_TOKEN);
@@ -9116,18 +9112,16 @@ function clearGithubConfig() {
 }
 
 
-// Which action to run after the config modal is saved — set by whichever
-// button (Push / Pull) opened it, so saving a first-time token doesn't
-// always fall through to a push.
-let ghConfigIntent = 'push';
+// What to do once the token is saved: 'sync', or 'none' when it was opened from 👤 Account.
+let ghConfigIntent = 'sync';
 
 function openGithubConfigModal(intent) {
-  ghConfigIntent = intent || 'push';
+  ghConfigIntent = intent || 'sync';
   const cfg = getGithubConfig() || {};
   document.getElementById('gh-token').value  = cfg.token  || '';
   document.getElementById('gh-repo-label').textContent = `${DATA_OWNER}/${DATA_REPO} · ${DATA_BRANCH}`;
-  document.getElementById('github-modal-title').textContent = ghConfigIntent === 'pull' ? 'Pull from GitHub' : ghConfigIntent === 'none' ? 'GitHub token' : 'Push to GitHub';
-  document.getElementById('gh-save-btn').textContent = ghConfigIntent === 'pull' ? 'Save & Pull' : ghConfigIntent === 'none' ? 'Save' : 'Save & Push';
+  document.getElementById('github-modal-title').textContent = 'GitHub token';
+  document.getElementById('gh-save-btn').textContent = ghConfigIntent === 'none' ? 'Save' : 'Save & Sync';
   openModal('github-modal');
   document.getElementById('gh-token').focus();
 }
@@ -9148,11 +9142,7 @@ async function saveGithubConfig() {
   closeModal('github-modal');
   myBandsRefresh(true); renderAdminTabBtn();
   if (IS_GUEST) { toast('Token saved: loading your band…'); setTimeout(hardReloadPage, 600); return; }   // out of guest mode
-  if (ghConfigIntent === 'pull') doPull(cfg); else if (ghConfigIntent === 'none') toast('Token saved'); else doPush(cfg);
-}
-
-async function pushToGithub() {
-  openGithubConfigModal('push');
+  if (ghConfigIntent === 'none') toast('Token saved'); else syncNow();
 }
 
 // GET a repo file with its sha (for the PUT) — {json, sha}, or {json: null} for a 404.
@@ -9184,71 +9174,457 @@ async function repoPutFile(cfg, path, text, sha, headers) {
   if (!r.ok) { const e = await r.json().catch(() => ({})); throw new Error(`${path}: ${e.message || 'PUT ' + r.status}`); }
 }
 
-// ⬆ Push: splits db into songs.json, band_<profile>.json and this user's file (decomposeDb, merged
-// with the latest copies so other bands' catalogue songs are kept) and PUTs each file that changed.
-async function doPush(cfg) {
-  const btn = document.getElementById('btn-push');
-  btn.disabled = true; btn.textContent = '↑…';
-  try {
-    const headers = {
-      'Authorization': `token ${cfg.token}`,
-      'Content-Type':  'application/json',
-      'Accept':        'application/vnd.github.v3+json',
+// ─────────────────────────────────────────
+// SYNC (Andrea, 2026-12-26): one ↻ Sync instead of Push and Pull. It reads the band's files,
+// merges them with this device's copy and writes back what changed here. The merge is three-way:
+// `syncBase` is the repo as it was at the last sync, so what differs from it here was changed here
+// (the 📝 Local tab lists it), and what differs from it in the repo was changed by someone else.
+// The same thing changed on both sides is never guessed: this device keeps its own version, `hold`
+// marks it, and it isn't sent until you pick a side in the Local tab. A device that has never synced
+// with this build has no base, so everything that differs from the repo is held the first time.
+// Runs from the button, when the app opens or comes back, and when it's closed or left (syncAuto).
+// ─────────────────────────────────────────
+// {id, login, at, data: flat db as composed from the repo, hold: {key: true}, hasUser, hasMine}. Kept
+// in IndexedDB (a second copy of the data would crowd localStorage's 5 MB). db.syncId = syncBase.id:
+// when they don't match (the app was killed between the two writes, another tab, an old import), the
+// base isn't this db's and counts as none.
+let syncBase = null, syncBaseLoaded = null, syncBusy = 0, syncRunNo = 0, syncErr = '', syncPend = [];
+const SYNC_DROP_KEY = 'rep_sync_drop_' + PROFILE + DATA_NS;   // ids a mate discarded: they leave the open proposal too
+const SYNC_SEND_KEY = 'rep_sync_autosend';                    // device-local; '0' = automatic syncs only receive
+function syncIdb(mode, fn) {
+  return new Promise((ok, no) => {
+    const t = setTimeout(() => no(new Error('this device\'s storage doesn\'t answer')), 4000);   // old iPadOS can hang here
+    const end = (f, v) => { clearTimeout(t); f(v); };
+    const o = indexedDB.open('rep_sync', 1);
+    o.onupgradeneeded = () => o.result.createObjectStore('kv');
+    o.onerror = () => end(no, o.error);
+    o.onsuccess = () => {
+      const tx = o.result.transaction('kv', mode), q = fn(tx.objectStore('kv'));
+      tx.oncomplete = () => { o.result.close(); end(ok, q.result); };
+      tx.onerror = tx.onabort = () => { o.result.close(); end(no, tx.error); };
     };
-    await ghLoginEnsure(cfg);          // the user file is named after the token's GitHub login
-    const userPath = userFileName(cfg), ucfg = personalCfg(cfg);
-    await ensureBranch(cfg, ucfg.branch, headers, PERSONAL_REPO);
-    const minePath = mineFileName(cfg);
-    const [cat, band, user, mine] = await Promise.all([
-      repoGetWithSha(cfg, SONGS_FILE, headers), repoGetWithSha(cfg, BAND_FILE, headers), repoGetWithSha(ucfg, userPath, headers),
-      repoGetWithSha(ucfg, minePath, headers),
-    ]);
-    // Not in the personal repo yet: start from where the file was before (written across below).
-    if (!user.json) user.from = await personalGet(cfg, userPath);
-    if (!mine.json) mine.from = await personalGet(cfg, minePath);
-    // Only the band's leads (and the admin) write songs.json and the band file (Phase 3 step 16);
-    // everyone writes their own file, on their own branch. A mate's song and setlist edits stay on
-    // the device (proposals come later).
-    // A Firebase sign-in that's a mate (or not in the band) caps it too: the lower role wins.
-    const fbCaps = liveSignedIn() && fbIsAdmin === false && fbRole !== null && fbRole !== 'lead';
-    const lead = (band.json?.members?.[dataLogin(cfg)] === 'lead' || isAdmin()) && !fbCaps;
-    let catIn = cat.json;
-    if (lead) { catIn = JSON.parse(JSON.stringify(cat.json || { songs: {} })); await sharePickUp(cfg, catIn); }
-    const out = decomposeDb(db, catIn, band.json, user.json || user.from, dataLogin(cfg), mine.json || mine.from);
-    // rev only moves when something else in the file changed.
-    const files = [[SONGS_FILE, out.cat, cat, cfg, true], [BAND_FILE, out.band, band, cfg, true], [userPath, out.user, user, ucfg, false]];
-    if (mine.json || mine.from || Object.keys(out.mine.songs).length) files.push([minePath, out.mine, mine, ucfg, false]);
-    let wrote = 0, held = 0;
-    for (const [path, obj, prev, c, shared] of files) {
-      if (prev.json) {
-        const same = { ...obj }; if ('rev' in same) same.rev = prev.json.rev;
-        if (JSON.stringify(same) === JSON.stringify(prev.json)) continue;
-      }
-      if (shared && !lead) { held++; continue; }
-      await repoPutFile(c, path, JSON.stringify(obj, null, 1), prev.sha, headers);
-      wrote++;
-    }
-    // A mate's song changes (and 👤 songs marked Propose to band) go to the leads as a proposal
-    // (Phase 6); band setlist changes still stay on the device.
-    let proposed = 0;
-    if (!lead) proposed = await proposalWrite(cfg, ucfg, headers, cat.json, band.json);
-    save();                            // setlist items may have got their ids
-    const msg = [];
-    if (wrote) msg.push(lead ? 'Pushed to GitHub!' : 'Your own data pushed.');
-    if (proposed) msg.push(`${proposed} change${proposed > 1 ? 's' : ''} (songs or setlists) sent to the band's leads as a proposal.`);
-    toast(msg.join(' ') || 'Nothing to push: the repo already matches', msg.length > 1 ? 5500 : 2600);
-    if (lead && liveCanRun() === true) {
-      await liveArchiveFlush();        // any live snapshot still waiting on this iPad (dev copy: on data-next)
-      fbBackupPush(cfg);               // Firebase backup (signed in only; silent otherwise)
-    }
-  } catch (err) {
-    toast('Push failed: ' + err.message, 4000);
-  } finally {
-    btn.disabled = false; btn.textContent = '⬆ Push';
-  }
+  });
+}
+function syncBaseLoad() {
+  return syncBaseLoaded || (syncBaseLoaded = syncIdb('readonly', st => st.get(STORAGE_KEY)).then(v => { syncBase = v || null; }, () => {}));
+}
+// Written after db (save()), never before: a base newer than the db would make other people's changes look undone here.
+function syncBaseSave() { return syncIdb('readwrite', st => st.put(syncBase, STORAGE_KEY)).catch(() => {}); }
+function syncBaseOk() { return !!syncBase && syncBase.id === db.syncId && syncBase.login === dataLogin(getGithubConfig()); }
+function syncAutoSend() { return localStorage.getItem(SYNC_SEND_KEY) !== '0'; }
+
+// ── Comparing ──
+const SYNC_META = ['bandHidden', 'bandEntry', 'fromSha', 'fromSig', 'share', 'land', 'tmp'];   // bookkeeping, not a change of yours
+const SYNC_KIND = ['mine', 'ref', 'propose', 'from'];   // whose song it is: changes as one with the whole song
+const SYNC_KEYS_SKIP = [...V2_DB_SKIP, 'tuneMemo', 'tuneKeyMemo', 'songTally'];
+const syncSame = (a, b) => JSON.stringify(canonVal(a)) === JSON.stringify(canonVal(b));
+function syncSongRest(s) { const o = {}; Object.keys(s).forEach(k => { if (k !== 'crd' && !SYNC_META.includes(k)) o[k] = s[k]; }); if (String(o.capo) === '0') o.capo = ''; return o; }
+// The sheet as it comes back from the repo, where it's stored in the original key (the trip can move spaces).
+function syncSheetTrip(s, tune) {
+  const play = playKeyFor(s, tune), orig = (s.origKey || '').trim();
+  return s.crd && play && parseKeyName(orig) ? crdInKey(crdInKey(s.crd, play, orig), orig, play) : (s.crd || '');
+}
+function syncSongEq(a, b, tune) {
+  if (!syncSame(syncSongRest(a), syncSongRest(b))) return false;
+  return (a.crd || '') === (b.crd || '') || syncSheetTrip(a, tune) === (b.crd || '') || syncSheetTrip(b, tune) === (a.crd || '');
+}
+// Folding a section and the item ids aren't changes.
+function syncSetEq(a, b) {
+  const c = sl => ({ ...sl, items: (sl.items || []).map(({ iid, collapsed, ...it }) => it) });
+  return syncSame(c(a), c(b));
+}
+function syncFlip(d, tune) { if (!d || !!d.tuneUp === !!tune) return d; const c = deepCopy(d); flipTune(c, !!tune); return c; }
+const syncById = arr => new Map((arr || []).filter(x => !x.tmp).map(x => [x.id, x]));
+// What this device changed since `base`: [{key, type: add|edit|del|set, song?|setlist?, title, was, now}].
+function syncDiff(base, cur) {
+  const B = syncFlip(base, cur.tuneUp), out = [];
+  const list = (b, c, pre, eq, name) => {
+    const bm = syncById(b), cm = syncById(c);
+    cm.forEach((x, id) => {
+      const was = bm.get(id);
+      if (!was) out.push({ key: pre + id, type: 'add', title: name(x), now: x });
+      else if (!eq(was, x)) out.push({ key: pre + id, type: 'edit', title: name(x), was, now: x });
+    });
+    bm.forEach((x, id) => { if (!cm.has(id)) out.push({ key: pre + id, type: 'del', title: name(x), was: x }); });
+  };
+  list(B.songs, cur.songs, 's:', (a, b) => syncSongEq(a, b, cur.tuneUp), s => s.title || '(untitled)');
+  list(B.setlists, cur.setlists, 'l:', syncSetEq, sl => sl.name || '(unnamed)');
+  const tune = !!base.tuneUp !== !!cur.tuneUp;
+  const keys = [...new Set([...Object.keys(B), ...Object.keys(cur)])].filter(k => !SYNC_KEYS_SKIP.includes(k) && !syncSame(B[k], cur[k]));
+  if (tune || keys.length) out.push({ key: 'set', type: 'set', title: 'Band settings', tune, keys });
+  return out;
 }
 
-// ── Firebase backup on ⬆ Push (Andrea, 2026-11-28): the free plan has no backups, so every
+// ── Merging ──
+function syncMergeSong(b, l, r, tune) {
+  if (syncSongEq(l, b, tune) || syncSongEq(l, r, tune)) return { x: r };
+  if (syncSongEq(r, b, tune)) return { x: l };
+  const kind = s => SYNC_KIND.map(k => s[k]);
+  if (!syncSame(kind(l), kind(b)) || !syncSame(kind(r), kind(b))) return { x: l, clash: true };
+  const m = deepCopy(r); let clash = false;
+  const L = syncSongRest(l), R = syncSongRest(r), B = syncSongRest(b);
+  for (const k of new Set([...Object.keys(L), ...Object.keys(R), ...Object.keys(B)])) {
+    if (syncSame(L[k], B[k]) || syncSame(L[k], R[k])) continue;
+    if (!syncSame(R[k], B[k])) clash = true;
+    if (l[k] === undefined) delete m[k]; else m[k] = l[k];
+  }
+  // Sheets are kept in each copy's playing key: compared in the merged song's.
+  const pm = playKeyFor(m, tune), at = s => { const p = playKeyFor(s, tune); return p && pm ? crdInKey(s.crd, p, pm) : (s.crd || ''); };
+  const cb = at(b), cl = at(l), cr = at(r);
+  if (cl === cb || cl === cr) m.crd = cr;
+  else if (cr === cb) m.crd = cl;
+  else { const d = diff3(cb, cl, cr); m.crd = d.ok ? d.text : cl; if (!d.ok) clash = true; }
+  return { x: m, clash };
+}
+function syncMergeSet(b, l, r) {
+  if (syncSetEq(l, b) || syncSetEq(l, r)) {
+    // The repo's version, with the sections as they're folded here.
+    const f = new Map((l.items || []).map(it => [it.iid, it.collapsed]));
+    return { x: { ...r, items: (r.items || []).map(it => it.type === 'section' && f.has(it.iid) ? { ...it, collapsed: !!f.get(it.iid) } : it) } };
+  }
+  if (syncSetEq(r, b)) return { x: l };
+  const m = deepCopy(r); let clash = false;
+  for (const k of new Set([...Object.keys(l), ...Object.keys(r), ...Object.keys(b)])) {
+    if (k === 'items' || syncSame(l[k], b[k]) || syncSame(l[k], r[k])) continue;
+    if (!syncSame(r[k], b[k])) clash = true;
+    if (l[k] === undefined) delete m[k]; else m[k] = l[k];
+  }
+  const ops = x => {
+    const plain = ({ mine, ...sl }) => deepCopy(sl), base = { band: { setlists: [plain(b)] } };
+    return setlistOps(base, base, new Set(), { setlists: [{ ...plain(x), items: deepCopy(x.items || []) }] })[0]?.items || [];
+  };
+  const lo = ops(l), ro = ops(r), hit = o => o.op === 'set' || o.op === 'remove';
+  if (lo.some(o => hit(o) && ro.some(q => hit(q) && q.iid === o.iid && JSON.stringify([q.op, q.changes]) !== JSON.stringify([o.op, o.changes])))) clash = true;
+  setlistApply(m, { items: lo });
+  return { x: m, clash };
+}
+// base (null = never synced), this device's copy, the repo's → {db, hold}. fresh: the band isn't in the repo yet.
+function syncMerge(base, loc, rem, hold = {}, fresh = false) {
+  const H = {}, tune = !base || !!loc.tuneUp !== !!base.tuneUp ? !!loc.tuneUp : !!rem.tuneUp;
+  const B = syncFlip(base, tune), L = syncFlip(loc, tune), R = syncFlip(rem, tune);
+  const list = (what, pre, eq, merge) => {
+    const bm = syncById(B?.[what]), lm = syncById(L[what]), rm = syncById(R[what]), out = [];
+    const mark = id => { if (!fresh) H[pre + id] = true; };
+    rm.forEach((r, id) => {
+      const l = lm.get(id), b = bm.get(id);
+      if (!l) { if (!b || !eq(b, r)) out.push(r); return; }              // new there; deleted here, unless edited there meanwhile
+      if (!b) { if (eq(l, r)) out.push(r); else { out.push(l); mark(id); } return; }
+      const m = merge(b, l, r); out.push(m.x);
+      if (m.clash || (hold[pre + id] && !eq(m.x, r))) mark(id);
+    });
+    lm.forEach((l, id) => {
+      if (rm.has(id)) return;
+      const b = bm.get(id);
+      if (b && eq(b, l)) return;                                         // removed there, untouched here
+      out.push(l);
+      if (b || !base || hold[pre + id]) mark(id);
+    });
+    return out;
+  };
+  const d = { ...R, tuneUp: tune, chordsAsPlayed: true };
+  d.songs = list('songs', 's:', (a, b) => syncSongEq(a, b, tune), (b, l, r) => syncMergeSong(b, l, r, tune));
+  d.setlists = list('setlists', 'l:', syncSetEq, syncMergeSet);
+  let set = !base && !!loc.tuneUp !== !!rem.tuneUp;
+  const three = (l, b, r, put) => {
+    if (syncSame(l, r) || (base && syncSame(l, b))) return;
+    if (!base || !syncSame(r, b)) set = true;
+    put(l);
+  };
+  for (const k of new Set([...Object.keys(L), ...Object.keys(R), ...Object.keys(B || {})])) {
+    if (SYNC_KEYS_SKIP.includes(k)) continue;
+    if (k === 'tagMeta') {
+      const l = L.tagMeta || {}, r = R.tagMeta || {}, b = B?.tagMeta || {};
+      d.tagMeta = { ...r };
+      for (const t of new Set([...Object.keys(l), ...Object.keys(r), ...Object.keys(b)])) three(l[t], b[t], r[t], v => { if (v === undefined) delete d.tagMeta[t]; else d.tagMeta[t] = v; });
+    } else three(L[k], B?.[k], R[k], v => { if (v === undefined) delete d[k]; else d[k] = v; });
+  }
+  if ((set && !fresh) || (hold.set && syncDiff(rem, d).some(x => x.key === 'set'))) H.set = true;
+  return { db: d, hold: H };
+}
+// The db to write: the merged one, with the repo's own version of everything held or unchanged (so an
+// untouched song or setlist is written back byte for byte).
+function syncOut(m, rem, hold) {
+  const tune = hold.set ? !!rem.tuneUp : !!m.tuneUp, X = syncFlip(m, tune), R = syncFlip(rem, tune);
+  const pick = (what, pre, eq) => {
+    const xm = syncById(X[what]), rm = syncById(R[what]), out = [];
+    rm.forEach((r, id) => { const x = xm.get(id); if (hold[pre + id]) out.push(r); else if (x) out.push(eq(x, r) ? r : x); });
+    xm.forEach((x, id) => { if (!rm.has(id) && !hold[pre + id]) out.push(x); });
+    return out;
+  };
+  return { ...(hold.set ? R : X), songs: pick('songs', 's:', (a, b) => syncSongEq(a, b, tune)), setlists: pick('setlists', 'l:', syncSetEq) };
+}
+
+// ── Running ──
+function syncCompose(cat, band, user, mine, head) {
+  const d = composeDb(...[cat || { songs: {} }, band, user, mine].map(x => x ? deepCopy(x) : null));
+  if (!d.tagMeta) d.tagMeta = {};
+  const keep = db; db = d; try { migrateAll(); } finally { db = keep; }   // as at every load, so an old file isn't a difference
+  if (head) d.baseSha = head;
+  return d;
+}
+// Something typed but not saved: other people's changes wait rather than redraw it.
+function syncUiBusy() { return !!inlineEditId || !!slEditSongId || [...document.querySelectorAll('.overlay:not(.hidden)')].some(o => o.id !== 'crd-reader'); }
+// Keyboard Mode, Scroll %, pedal modes: this device's if changed here since the last sync, else the repo's.
+function syncSettings(b, r) {
+  const l = collectUserSettings(), o = {};
+  Object.keys(l).forEach(k => { o[k] = b && k in b && b[k] !== l[k] ? l[k] : (r && k in r ? r[k] : l[k]); });
+  return o;
+}
+const SYNC_RACE = /does not match|409|but expected/i;   // someone wrote a file between our read and our write
+async function syncRun(o = {}) {
+  if (syncBusy && Date.now() - syncBusy < 45000) return { busy: true };
+  syncBusy = Date.now();
+  const run = ++syncRunNo, btn = document.getElementById('btn-sync');
+  btn.disabled = true; btn.classList.add('spin');
+  try {
+    await syncBaseLoad();
+    for (let i = 0; ; i++) {
+      try { const r = await syncOnce(run, o); syncErr = ''; return r; }
+      catch (e) { if (i >= 2 || !SYNC_RACE.test(e.message)) throw e; }
+    }
+  } catch (e) { if (run === syncRunNo) syncErr = e.message; throw e; }
+  finally {
+    if (run === syncRunNo) { syncBusy = 0; btn.disabled = false; btn.classList.remove('spin'); }
+    syncLocalRefresh();
+  }
+}
+async function syncOnce(run, { send = true, manual = false, close = false }) {
+  const alive = () => { if (run !== syncRunNo) throw new Error('a newer sync took over'); };   // iPadOS froze this one in the background
+  const cfg = getGithubConfig();
+  if (!cfg?.token) throw new Error(NO_TOKEN);
+  const headers = { 'Authorization': `token ${cfg.token}`, 'Content-Type': 'application/json', 'Accept': 'application/vnd.github.v3+json' };
+  await ghLoginEnsure(cfg);                          // your files are named after the token's GitHub login
+  const login = dataLogin(cfg), ucfg = personalCfg(cfg), userPath = userFileName(cfg), minePath = mineFileName(cfg);
+  const base = syncBaseOk() ? syncBase : null;
+  const head = await dataHead(cfg);
+  const [cat, band, user, mine] = await Promise.all([
+    repoGetWithSha(cfg, SONGS_FILE, headers), repoGetWithSha(cfg, BAND_FILE, headers), repoGetWithSha(ucfg, userPath, headers),
+    repoGetWithSha(ucfg, minePath, headers), send ? ensureBranch(cfg, ucfg.branch, headers, PERSONAL_REPO) : null,
+  ]);
+  // A file that was there at the last sync and now isn't means it couldn't be reached (GitHub answers
+  // 404 for that too): stop, instead of taking it as everything deleted.
+  const fresh = !band.json;                          // a band made on this device: only the button creates it
+  if (fresh && (base || !manual || !send)) throw new Error(`${BAND_FILE} not found`);
+  if (!cat.json && !fresh) throw new Error(`${SONGS_FILE} not found`);
+  if ((base?.hasUser && !user.json) || (base?.hasMine && !mine.json)) throw new Error('your own files can\'t be reached');
+  if (!user.json) user.from = await personalGet(cfg, userPath);
+  if (!mine.json) mine.from = await personalGet(cfg, minePath);
+  alive();
+  const rem = syncCompose(cat.json, band.json || { songs: {}, setlists: [] }, user.json || user.from, mine.json || mine.from, head);
+  if (base?.data.songs.length && !rem.songs.length) throw new Error('the repo came back empty');
+
+  // From here to save() nothing waits, so nothing edited meanwhile is lost.
+  db.setlists.forEach(sl => (sl.items || []).forEach(it => { if (!it.iid) it.iid = uid(); }));
+  const before = { ...db, songs: db.songs.filter(s => !s.tmp) }, tmp = db.songs.filter(s => s.tmp);
+  const m = syncMerge(base?.data, before, rem, base?.hold, fresh);
+  const incoming = syncDiff(before, m.db);
+  if (incoming.length && (syncUiBusy() || (liveRec && !manual))) return { later: true };
+  const settings = syncSettings(base?.data.userSettings, rem.userSettings);
+  const wasOpen = crdSongId && JSON.stringify(db.songs.find(s => s.id === crdSongId));
+  const setBase = (data, hold) => {
+    syncBase = { id: uid(), login, at: Date.now(), data, hold, hasUser: !!user.json, hasMine: !!mine.json };
+    db.syncId = syncBase.id; save();
+    return syncBaseSave();
+  };
+  db = deepCopy(m.db); db.songs.push(...tmp);
+  applyUserSettings(settings);
+  await setBase(rem, m.hold);
+  if (incoming.length || !syncSame(settings, base?.data.userSettings)) {
+    renderAll();
+    const s = crdSongId && db.songs.find(x => x.id === crdSongId);
+    if (s && JSON.stringify(s) !== wasOpen) { crdEditKey = s.key || ''; crdEditTKey = deriveDefaultTKey(s); renderCrdBody(); }
+  }
+  const res = { incoming, sent: 0, proposed: 0, held: Object.keys(m.hold).length };
+  if (!send) return res;
+
+  // Only the band's leads (and the admin) write songs.json and the band file; a mate's changes to them
+  // go to the leads as a proposal. A Firebase sign-in that's a mate (or not in the band) caps it too.
+  const fbCaps = liveSignedIn() && fbIsAdmin === false && fbRole !== null && fbRole !== 'lead';
+  const lead = (fresh || band.json?.members?.[login] === 'lead' || isAdmin()) && !fbCaps;
+  const d = syncOut(m.db, rem, m.hold), as = new Map(m.db.songs.map(s => [s.id, JSON.stringify(s)]));
+  let catIn = cat.json;
+  if (lead) { catIn = deepCopy(cat.json || { songs: {} }); await sharePickUp(cfg, catIn); alive(); }
+  const out = decomposeDb(d, catIn, band.json, user.json || user.from, login, mine.json || mine.from);
+  const files = [[userPath, out.user, user, ucfg, false]];
+  if (mine.json || mine.from || Object.keys(out.mine.songs).length) files.push([minePath, out.mine, mine, ucfg, false]);
+  files.push([SONGS_FILE, out.cat, cat, cfg, true], [BAND_FILE, out.band, band, cfg, true]);
+  for (const [path, obj, prev, c, shared] of files) {
+    if (shared && !lead) continue;
+    if (prev.json) {                                 // rev only moves when something else in the file changed
+      const same = { ...obj }; if ('rev' in same) same.rev = prev.json.rev;
+      if (JSON.stringify(same) === JSON.stringify(prev.json)) continue;
+    }
+    alive();
+    await repoPutFile(c, path, JSON.stringify(obj, null, 1), prev.sha, headers);
+    prev.json = obj; res.sent++;
+  }
+  if (!lead) res.proposed = await proposalWrite(cfg, ucfg, headers, cat.json, band.json, d);
+  alive();
+  // The new base is the repo as just written; songs not edited since take their form from it.
+  const now = syncCompose(lead ? out.cat : cat.json, lead ? out.band : band.json, out.user, out.mine, res.sent && lead ? await dataHead(cfg).catch(() => head) : head);
+  alive();
+  if (!!now.tuneUp === !!db.tuneUp) {
+    const nm = syncById(now.songs);
+    db.songs = db.songs.map(s => {
+      const n = nm.get(s.id);
+      return n && !s.tmp && !m.hold['s:' + s.id] && as.get(s.id) === JSON.stringify(s) && (lead || syncSongEq(s, n, db.tuneUp)) ? deepCopy(n) : s;
+    });
+  }
+  db.baseSha = now.baseSha;
+  // A side picked in the Local tab while this ran stays picked.
+  const hold = {}; Object.keys(m.hold).forEach(k => { if (syncBase.hold[k]) hold[k] = true; });
+  await setBase(now, hold);
+  if (lead && !close && liveCanRun() === true) {
+    await liveArchiveFlush();                        // any live snapshot still waiting on this iPad
+    fbBackupPush(cfg, !manual);                      // Firebase backup (signed in only)
+  }
+  return res;
+}
+function syncNames(list) { const n = list.map(x => x.title); return n.length > 4 ? n.slice(0, 4).join(', ') + ' +' + (n.length - 4) : n.join(', '); }
+// Header ↻ Sync: the data, then the app itself (a newer build reloads it).
+async function syncNow(appToo = true) {
+  if (IS_GUEST) return updateCheckNow();
+  if (!getGithubConfig()?.token) { openGithubConfigModal('sync'); return; }
+  let msg = [], ok = false;
+  try {
+    const r = await syncRun({ manual: true });
+    if (r.busy) { toast('Already syncing…'); return; }
+    if (r.later) { toast('Finish or close what you\'re editing first, then ↻ Sync', 4500); return; }
+    ok = true;
+    if (r.incoming.length) msg.push(tr('Received:') + ' ' + syncNames(r.incoming.map(x => ({ title: tr(x.title) }))) + '.');
+    if (r.sent) msg.push(tr('Sent to GitHub.'));
+    if (r.proposed) msg.push(tr(`${r.proposed} change${r.proposed > 1 ? 's' : ''} (songs or setlists) sent to the band's leads as a proposal.`));
+    if (r.held) msg.push(tr(`⚠ ${r.held} to decide in the Local tab.`));
+    proposalsRefresh(true);
+  } catch (e) { msg = [tr('Sync failed: ' + e.message)]; }
+  const u = appToo && await updateCheck(true);
+  if (u === 'new' && ok) { toast('Updating…'); hardReloadPage(); return; }
+  toast(msg.join(' ') || 'Everything is up to date', msg.length > 1 || !ok ? 5500 : 3000);
+}
+// By itself: when the app opens or comes back (at most once a minute), and when it's closed or left —
+// then only if something here is waiting. iPadOS may freeze the app before that one finishes: nothing
+// is lost, the next open sends it. Never while a live is running.
+async function syncAuto(close) {
+  if (IS_GUEST || liveRec || !getGithubConfig()?.token) return;
+  await syncBaseLoad();
+  if (close && !(syncBaseOk() && syncAutoSend() && syncDiff(syncBase.data, db).some(x => !syncBase.hold[x.key]))) return;
+  if (!close && syncBaseOk() && !syncErr && Date.now() - syncBase.at < 60000) return;
+  try {
+    const r = await syncRun({ send: syncAutoSend(), close });
+    if (r.incoming?.length) toast(tr('Received:') + ' ' + syncNames(r.incoming.map(x => ({ title: tr(x.title) }))), 4000);
+  } catch (e) {
+    if (close && document.visibilityState === 'visible') setTimeout(() => syncAuto(false), 1500);   // it was frozen: again, now that the app is back
+  }
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') syncAuto(true); else setTimeout(() => syncAuto(false), 800);
+});
+// After writing the shared files directly (a proposal accepted, the Admin tab): read them back, send nothing.
+function syncReceive() { syncRun({ send: false }).catch(() => {}); }
+// A song that came over 📡 Follow is the lead's, not a change made here.
+function syncBaseTake(s) {
+  if (!syncBaseOk() || !!syncBase.data.tuneUp !== !!db.tuneUp) return;
+  const l = syncBase.data.songs, k = l.findIndex(x => x.id === s.id);
+  if (k < 0) l.push(deepCopy(s)); else l[k] = deepCopy(s);
+  delete syncBase.hold['s:' + s.id];
+  syncBaseSave();
+}
+
+// ── 📝 Local tab: what this device changed and hasn't sent ──
+let _syncLT;
+function syncLocalSoon() { clearTimeout(_syncLT); _syncLT = setTimeout(syncLocalRefresh, 300); }
+function syncLocalRefresh() {
+  syncPend = !IS_GUEST && syncBaseOk() ? syncDiff(syncBase.data, db) : [];
+  if (syncBaseOk()) Object.keys(syncBase.hold).forEach(k => { if (!syncPend.some(x => x.key === k)) delete syncBase.hold[k]; });
+  const g = document.getElementById('local-badge');
+  if (g) { g.textContent = syncPend.length; g.classList.toggle('hidden', !syncPend.length); }
+  if (document.getElementById('tab-local')?.classList.contains('active')) renderLocalTab();
+}
+function setSyncAutoSend(on) { localStorage.setItem(SYNC_SEND_KEY, on ? '1' : '0'); }
+const SYNC_FIELD = { ...PROP_FIELD, capo: 'Capo', autoSecs: 'Scroll time', lyricsOnly: 'Lyrics only', hl: 'Highlights', mine: 'Only for me', ref: 'Only for me', propose: 'Proposed', name: 'Name', type: 'Type', date: 'Date', liveType: 'Kind', img: 'Image' };
+function syncVal(k, v) {
+  if (k === 'img' || k === 'hl') return v && v.length ? '✓' : '—';
+  if (k === 'dur' || k === 'autoSecs') return v ? durFmt(v) : '—';
+  return propShow(propNorm(v));
+}
+function syncRowDetail(x) {
+  if (x.type === 'set') return [x.tune && 'Half-step down tuning', x.keys.includes('tagMeta') && 'Tag colours', x.keys.some(k => k !== 'tagMeta') && 'Other settings'].filter(Boolean).map(t => `<div>${t}</div>`).join('');
+  if (x.type !== 'edit') return '';
+  const fields = [...new Set([...Object.keys(x.was), ...Object.keys(x.now)])].filter(k => k !== 'crd' && k !== 'items' && k !== 'from' && !SYNC_META.includes(k) && !syncSame(x.was[k], x.now[k]));
+  let h = fields.map(k => `<div><span>${esc(SYNC_FIELD[k] || k)}</span>: <span class="no-tr">${syncVal(k, x.was[k])} → ${syncVal(k, x.now[k])}</span></div>`).join('');
+  if (x.key[0] === 's') {
+    const p0 = playKeyFor(x.was, db.tuneUp), p1 = playKeyFor(x.now, db.tuneUp), was = p0 && p1 ? crdInKey(x.was.crd, p0, p1) : (x.was.crd || '');
+    if (was !== (x.now.crd || '')) h += `<details><summary>Chords</summary><div class="prop-diff">${propLineDiff(was, x.now.crd || '')}</div></details>`;
+  } else {
+    const plain = ({ mine, ...sl }) => deepCopy(sl), b = { band: { setlists: [plain(x.was)] } };
+    const nm = it => it.type === 'song' ? db.songs.find(s => s.id === it.songId)?.title || '?' : it.name || '—';
+    const ops = setlistOps(b, b, new Set(), { setlists: [plain(x.now)] })[0]?.items || [];
+    h += ops.map(op => `<div class="no-tr">${{ remove: '−', insert: '+', move: '↕', set: '✎' }[op.op]} ${esc(nm(op.item || {}))}</div>`).join('');
+  }
+  return h;
+}
+function renderLocalTab() {
+  const root = document.getElementById('local-root'); if (!root) return;
+  const token = !!getGithubConfig()?.token, ready = syncBaseOk(), hold = ready ? syncBase.hold : {};
+  const icon = { add: '+', edit: '✎', del: '−', set: '⚙' };
+  const row = x => `<div class="adm-song local-row"><div class="adm-song-t"><b>${icon[x.type]} ${x.key[0] === 'l' ? '≡ ' : ''}${esc(x.type === 'set' ? tr(x.title) : x.title)}</b></div>
+      <div class="adm-btns">${hold[x.key] ? `<button class="btn btn-secondary btn-sm" onclick="localKeep(${jsq(x.key)})" title="Send this device's version with the next sync">Keep mine</button>` : ''}
+      <button class="btn btn-secondary btn-sm" onclick="localDiscard(${jsq(x.key)})" title="Go back to the version in the repo">${hold[x.key] ? 'Use the repo\'s' : '✕ Discard'}</button></div>
+      <div class="local-what">${hold[x.key] ? '<div class="adm-warn">Different in the repo too: not sent until you choose</div>' : ''}${x.type === 'add' ? '<div>Only on this device</div>' : x.type === 'del' ? '<div>Deleted here</div>' : syncRowDetail(x)}</div></div>`;
+  const held = syncPend.filter(x => hold[x.key]), free = syncPend.filter(x => !hold[x.key]);
+  root.innerHTML = `<div class="live-bar"><h3 class="live-req-h">📝 Changes on this device</h3>
+      <span class="live-status">${ready ? `<span>Last sync</span> ${esc(new Date(syncBase.at).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))}` : ''}</span>
+      <span class="live-bar-right">
+        <label class="tune-toggle cb" title="When the app opens, closes or is left, it syncs by itself. Choose whether that also sends these changes, or only brings in other people's (then ↻ Sync sends them)"><input type="checkbox" ${syncAutoSend() ? 'checked' : ''} onchange="setSyncAutoSend(this.checked); this.blur()"><span class="cb-on">Auto-sync: sends too</span><span class="cb-off">Auto-sync: only receives</span></label>
+        ${syncPend.length > 1 ? '<button class="btn btn-secondary btn-sm" onclick="localDiscardAll()">✕ Discard all</button>' : ''}</span></div>
+    ${syncErr ? `<div class="live-err"><span>Last sync failed:</span> <span>${esc(syncErr)}</span></div>` : ''}
+    ${!token ? '<div class="empty" style="padding:30px 10px">Add your GitHub token in ⋯ → 👤 Account to sync</div>'
+      : !ready ? '<div class="empty" style="padding:30px 10px">Tap ↻ Sync once: this list starts from there</div>'
+      : !syncPend.length ? '<div class="empty" style="padding:30px 10px">Nothing changed here since the last sync</div>' : ''}
+    ${held.length ? `<div class="adm-sec"><div class="adm-sec-h"><span>⚠ To decide</span> ${held.length > 1 ? '<button class="btn btn-secondary btn-sm" onclick="localKeepAll()">Keep all mine</button>' : ''}</div>${held.map(row).join('')}</div>` : ''}
+    ${free.length ? `<div class="adm-sec"><div class="adm-sec-h"><span>${iAmLead() ? 'Goes out with the next sync' : 'Goes out with the next sync (band songs and setlists as a proposal)'}</span></div>${free.map(row).join('')}</div>` : ''}`;
+}
+function localKeep(key) { if (!syncBaseOk()) return; delete syncBase.hold[key]; syncBaseSave(); syncLocalRefresh(); }
+function localKeepAll() {
+  if (!syncBaseOk() || !confirm('Keep this device\'s version of everything listed here? The next sync sends it over the repo\'s.')) return;
+  syncBase.hold = {}; syncBaseSave(); syncLocalRefresh();
+}
+// Puts one change back to the repo's version, as of the last sync.
+function localUndo(x) {
+  if (x.key === 'set') {
+    if (x.tune) flipTune(db, !!syncBase.data.tuneUp);
+    x.keys.forEach(k => { if (syncBase.data[k] === undefined) delete db[k]; else db[k] = deepCopy(syncBase.data[k]); });
+  } else {
+    const what = x.key[0] === 's' ? 'songs' : 'setlists', id = x.key.slice(2);
+    const was = syncFlip(syncBase.data, db.tuneUp)[what].find(y => y.id === id), k = db[what].findIndex(y => y.id === id);
+    if (!was) { if (k >= 0) db[what].splice(k, 1); }
+    else if (k >= 0) db[what][k] = deepCopy(was); else db[what].push(deepCopy(was));
+    if (activeSetId === id && !was) activeSetId = null;
+    try { localStorage.setItem(SYNC_DROP_KEY, JSON.stringify([...new Set([...syncDropped(), id])])); } catch {}
+  }
+  delete syncBase.hold[x.key];
+}
+function syncDropped() { try { return JSON.parse(localStorage.getItem(SYNC_DROP_KEY) || '[]'); } catch { return []; } }
+function localUndoDone(n) { save(); syncBaseSave(); renderAll(); renderSetDetail(); syncLocalRefresh(); toast(n > 1 ? 'Changes discarded' : 'Change discarded'); }
+function localDiscard(key) {
+  if (syncBusy) { toast('Already syncing…'); return; }
+  syncLocalRefresh();
+  const x = syncPend.find(y => y.key === key); if (!x) return;
+  if (!confirm(x.type === 'add' ? `Discard "${x.title}"? It's only on this device, so it's gone for good.` : x.type === 'del' ? `Bring "${x.title}" back?` : `Discard your changes to "${x.title}"? It goes back to the version in the repo.`)) return;
+  localUndo(x); localUndoDone(1);
+}
+function localDiscardAll() {
+  if (syncBusy) { toast('Already syncing…'); return; }
+  syncLocalRefresh();
+  const n = syncPend.length, only = syncPend.filter(x => x.type === 'add');
+  if (!n || !confirm(`Discard all ${n} changes on this device? Everything goes back to the version in the repo.${only.length ? `\n\nOnly on this device, gone for good: ${syncNames(only)}` : ''}`)) return;
+  // Tuning first: the songs are then compared with the same tuning as the repo's.
+  const set = syncPend.find(x => x.key === 'set'); if (set) localUndo(set);
+  syncDiff(syncBase.data, db).forEach(localUndo);
+  localUndoDone(n);
+}
+
+// ── Firebase backup on ↻ Sync (Andrea, 2026-11-28): the free plan has no backups, so every
 // successful Push, when signed in to Firebase, also copies this profile's whole gigs/<profile>
 // node — the live state (info, songs, poster, requests, likes, visits) and the past gigs
 // (past, pastPoster, pastLikes, pastNotes, notes) — to firebase_backup/<profile>.json on the
@@ -9275,7 +9651,7 @@ async function gitBlobSha(bytes) {
   const h = new Uint8Array(await crypto.subtle.digest('SHA-1', all));
   return [...h].map(b => b.toString(16).padStart(2, '0')).join('');
 }
-async function fbBackupPush(cfg) {
+async function fbBackupPush(cfg, quiet) {
   if (!liveSignedIn() || !cfg?.token) return;
   try {
     const data = await fbBackupData();
@@ -9295,38 +9671,9 @@ async function fbBackupPush(cfg) {
     if (sha) body.sha = sha;
     const r = await fetch(url, { method: 'PUT', headers, body: JSON.stringify(body) });
     if (!r.ok) { const e = await r.json().catch(() => ({})); throw new Error(e.message || `PUT ${r.status}`); }
-    toast('Live and past gigs backed up to GitHub');
+    if (!quiet) toast('Live and past gigs backed up to GitHub');
   } catch (e) {
-    toast('Firebase backup failed: ' + e.message, 4500);
-  }
-}
-
-async function pullFromGithub() {
-  const cfg = getGithubConfig();
-  if (!cfg) { openGithubConfigModal('pull'); return; }
-  doPull(cfg);
-}
-
-async function doPull(cfg) {
-  const btn = document.getElementById('btn-pull');
-  btn.disabled = true; btn.textContent = '⬇…';
-  try {
-    const d = await fetchRepoData(cfg);
-    if (!d) throw new Error(`${BAND_FILE} not found on branch ${cfg.branch}`);
-    if (!Array.isArray(d.songs)) throw new Error('Invalid data');
-    if (!d.tagMeta) d.tagMeta = db.tagMeta || {};
-    migrateCrdPlayed(d);
-    // Say what would change before loading it (Andrea, 2026-12-05).
-    const lines = pullDiffLines(db, d);
-    if (lines && !confirm(`Pull ${PROFILE} from the repo? This device's copy will change:\n\n${lines.join('\n')}\n\nChanges not pushed yet are lost.`)) return;
-    db = d; migrateAll();
-    save(); applyUserSettings(d.userSettings); renderAll(); if (crdSongId) renderCrdBody();
-    toast(lines ? 'Pulled from GitHub!' : 'Already up to date');
-    proposalsRefresh(true);
-  } catch (err) {
-    toast('Pull failed: ' + err.message, 4000);
-  } finally {
-    btn.disabled = false; btn.textContent = '⬇ Pull';
+    if (!quiet) toast('Firebase backup failed: ' + e.message, 4500);
   }
 }
 
@@ -9369,7 +9716,7 @@ async function doPull(cfg) {
 // ─────────────────────────────────────────
 // App build stamp (Italian time), shown at the bottom of the header ⋯ menu so a reload can be
 // checked against the latest deploy. Bump it in every commit that changes the app.
-const APP_BUILD = '2026-12-26 14:00';
+const APP_BUILD = '2026-12-26 14:03';
 document.getElementById('app-build').textContent = 'Build ' + APP_BUILD;
 
 const UG_TYPES = ['ukulele-chords','bass-tabs','drum-tabs','power-tab','chords','tabs','tab','official','pro'];
@@ -10402,7 +10749,7 @@ function liveSignOut() {
 // Scroll %. Only opening is sent; closing, scrolling, auto-scroll and pedal stay local.
 // Missing or different song (step 18): the follower writes `want/<uid>` = {id, at}; the lead's app,
 // listening too, answers at `songs/<key>` with the catalogue + band entry (sheet in its original
-// key, `crdKey`); the follower stores it under the same id (so the next ⬇ Pull replaces it in
+// key, `crdKey`); the follower stores it under the same id (so the next ↻ Sync replaces it in
 // place) and opens it. The lead's next song clears `songs` and `want`. `sig` = a hash of the sheet
 // in its original key, the band key and the title, so a follower can tell its copy differs.
 // Mode per device and band: localStorage FOLLOW_KEY = 'lead' | 'follow' | ''.
@@ -10535,7 +10882,7 @@ function followOpen(id, fresh, by) {
   openCrdReader(id);
   setTimeout(() => { followScrollApply(followData.cur, true); followScrollApply(gfCur, true); }, 400);   // catch up with the lead's scroll
   if (fresh === 'tmp') toast(`📡 “${s.title}” from ${by || 'the lead'}`, 3000);
-  else if (fresh) toast(`📡 “${s.title}” came from ${followData.cur?.by || 'the lead'} (not pushed yet: ⬇ Pull later replaces it)`, 3500);
+  else if (fresh) toast(`📡 “${s.title}” came from ${followData.cur?.by || 'the lead'} (not pushed yet: ↻ Sync later replaces it)`, 3500);
 }
 // The lead's song (catalogue + band entry, sheet in crdKey) into this device's db, under its id.
 // An existing song keeps this device's own capo, speed and Lyrics only.
@@ -10551,6 +10898,7 @@ function followStore(p) {
   if (isNew) s.capo = p.capo ?? '';
   const play = playKeyFor(s, db.tuneUp);
   s.crd = (p.crdKey && play) ? crdInKey(p.crd || '', p.crdKey, play) : (p.crd || '');
+  syncBaseTake(s);
   save(); renderAll();
 }
 // ── Lead side ──
@@ -11024,12 +11372,12 @@ function renderLivePast() {
 }
 
 // 🗑 Delete a snapshot (confirm first): drops it from this iPad's queue if not pushed yet,
-// and DELETEs live_snapshots/<profile>/<file> from the data branch (needs the ⬆ Push token).
+// and DELETEs live_snapshots/<profile>/<file> from the data branch (needs the ↻ Sync token).
 async function livePastDelete(path) {
   const local = liveArchiveQueue().some(x => x.file === path);
   const remote = (livePastFiles || []).includes(path);
   const cfg = getGithubConfig();
-  if (remote && (!cfg?.token || !cfg?.owner || !cfg?.repo)) { toast('Set up ⬆ Push (GitHub token) to delete a pushed snapshot', 4000); return; }
+  if (remote && (!cfg?.token || !cfg?.owner || !cfg?.repo)) { toast('Set up ↻ Sync (GitHub token) to delete a pushed snapshot', 4000); return; }
   if (!confirm(`Delete the snapshot ${path.split('/').pop().replace(/\.json$/, '')}? Its likes, requests and comments record is removed for good (past gigs already uploaded keep theirs).`)) return;
   if (remote) {
     const headers = { 'Authorization': `token ${cfg.token}`, 'Content-Type': 'application/json', 'Accept': 'application/vnd.github.v3+json' };
@@ -11257,10 +11605,10 @@ function buildSnapshotPdf(d, title, place) {
 
 // ── 📸 Snapshot live (Andrea): one button in the Live bar saves the audience page state (setlist,
 // gig, view, open, Now playing, visit stats), every request and the like counts to the repo's data
-// branch as live_snapshots/<profile>/<YYYY-MM-DD_HH-MM>.json, through the ⬆ Push GitHub config.
+// branch as live_snapshots/<profile>/<YYYY-MM-DD_HH-MM>.json, through the ↻ Sync GitHub config.
 // Nothing else saves one. The repo is public, so exact phone positions and phone ids are left out
 // (only the location verdict and visit totals). Without a saved token (or if the push fails) the
-// snapshot waits in rep_req_archive_<profile> and goes up with the next snapshot or ⬆ Push.
+// snapshot waits in rep_req_archive_<profile> and goes up with the next snapshot or ↻ Sync.
 const LIVE_ARCHIVE_KEY = 'rep_req_archive_' + PROFILE + DATA_NS;
 function liveArchiveQueue() { try { return JSON.parse(localStorage.getItem(LIVE_ARCHIVE_KEY) || '[]') || []; } catch { return []; } }
 function liveArchiveSave(q) { try { if (q.length) localStorage.setItem(LIVE_ARCHIVE_KEY, JSON.stringify(q)); else localStorage.removeItem(LIVE_ARCHIVE_KEY); } catch {} }
@@ -11319,7 +11667,7 @@ async function liveArchiveFlush(verbose) {
   if (!q.length) return;
   const cfg = getGithubConfig();
   if (!cfg?.token || !cfg?.owner || !cfg?.repo) {
-    if (verbose) toast('Snapshot saved on this iPad — it goes to GitHub with the next ⬆ Push once that is set up', 4500);
+    if (verbose) toast('Snapshot saved on this iPad — it goes to GitHub with the next ↻ Sync once that is set up', 4500);
     return;
   }
   const headers = { 'Authorization': `token ${cfg.token}`, 'Content-Type': 'application/json', 'Accept': 'application/vnd.github.v3+json' };
@@ -12541,7 +12889,7 @@ function liveVisitsKeep(visits, mode) {
   return { upd, added };
 }
 // ↺ Backup (Andrea, 2026-11-29): brings back what a Reset made before totals were kept wiped,
-// from the Firebase backups ⬆ Push writes to the data branch (git history keeps every version).
+// from the Firebase backups ↻ Sync writes to the data branch (git history keeps every version).
 // Visits: every version fetched, merged with 'max' per phone. Likes: the newest backup version that
 // still had likes goes in as the kept round 'backup', minus hearts (same phone, same song) that are
 // in Firebase right now — so it replaces an earlier restore and never counts a heart twice.
@@ -12559,7 +12907,7 @@ async function liveBackupAt(path, sha) {
 }
 async function liveVisitsFromBackup() {
   if (!liveSignedIn()) { toast('Sign in to Firebase first', 3000); return; }
-  if (!confirm('Bring back the likes and audience page visits saved in the Firebase backups (made by ⬆ Push) into the all-time totals? Nothing in Firebase is changed, and nothing already counted is counted twice.')) return;
+  if (!confirm('Bring back the likes and audience page visits saved in the Firebase backups (made by ↻ Sync) into the all-time totals? Nothing in Firebase is changed, and nothing already counted is counted twice.')) return;
   const path = `firebase_backup/${PROFILE}.json`;
   let shas;
   try { shas = await liveBackupVersions(path, 15); } catch (e) { toast('Couldn\'t read the backups: ' + e.message, 4500); return; }
@@ -12866,7 +13214,7 @@ boot();
 <script>
 // Old Safari (iOS 12/13) can't parse the script above (`?.`, `??`), so nothing in it ran:
 // load the converted copy instead. tools/build-legacy.mjs makes it and sets v (its hash).
-if (typeof boot !== 'function') document.write('<script src="legacy.js?v=8950a37476"><\/script>');
+if (typeof boot !== 'function') document.write('<script src="legacy.js?v=42f1e85e5b"><\/script>');
 </script>
 
 <div id="print-area"></div>

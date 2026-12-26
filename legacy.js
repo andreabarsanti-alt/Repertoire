@@ -236,7 +236,7 @@ async function durGuessAll() {
   durGuessing = null;
   if (btn()) btn().textContent = "\u{1F50D} Guess times";
   renderAll();
-  toast("".concat(stopped ? "Stopped. " : "", "Durations found: ").concat(found, " of ").concat(done).concat(found ? " (\u2B06 Push to save them)" : ""), 4e3);
+  toast("".concat(stopped ? "Stopped. " : "", "Durations found: ").concat(found, " of ").concat(done).concat(found ? " (\u21BB Sync to save them)" : ""), 4e3);
 }
 async function durGuessOne(inputId) {
   var _a2, _b2;
@@ -300,7 +300,7 @@ async function boot() {
         localStorage.setItem(STORAGE_KEY + "_unreadable", saved);
       } catch {
       }
-      setTimeout(() => toast("This device's saved data couldn't be read (a copy was kept) \u2014 \u2B07 Pull loads the band's data", 6e3), 800);
+      setTimeout(() => toast("This device's saved data couldn't be read (a copy was kept) \u2014 \u21BB Sync loads the band's data", 6e3), 800);
     }
   } else {
     try {
@@ -330,6 +330,8 @@ async function boot() {
   renderGleadToggle();
   followStart();
   syncHeaderHeight();
+  syncBaseLoad().then(syncLocalRefresh);
+  setTimeout(() => syncAuto(false), 1200);
   setTimeout(() => updateCheck(true), 3e3);
   (_c2 = (_b2 = document.fonts) == null ? void 0 : _b2.ready) == null ? void 0 : _c2.then(syncHeaderHeight);
 }
@@ -413,6 +415,7 @@ document.addEventListener("click", (e) => {
 function save() {
   if (IS_GUEST) return;
   localStorage.setItem(STORAGE_KEY, JSON.stringify(db.songs.some((s) => s.tmp) ? { ...db, songs: db.songs.filter((s) => !s.tmp) } : db));
+  syncLocalSoon();
 }
 function canonVal(v) {
   if (Array.isArray(v)) {
@@ -429,50 +432,6 @@ function canonVal(v) {
   }
   if (v === "" || v === null || v === void 0 || v === false) return void 0;
   return v;
-}
-function canonSong(s) {
-  return JSON.stringify(canonVal(s) || {});
-}
-function canonSetlist(sl) {
-  if (!sl.items && Array.isArray(sl.songIds)) {
-    const { songIds, ...rest } = sl;
-    sl = { ...rest, items: songIds.map((id) => ({ type: "song", songId: id })) };
-  }
-  return JSON.stringify(canonVal(sl) || {});
-}
-function dbFingerprint(data) {
-  const byId = (arr, f) => (arr || []).map((x) => [x.id || "", f(x)]).sort((p, q) => p[0] < q[0] ? -1 : p[0] > q[0] ? 1 : 0);
-  return JSON.stringify({
-    songs: byId(data.songs, canonSong),
-    setlists: byId(data.setlists, canonSetlist),
-    tagMeta: canonVal(data.tagMeta) || null,
-    tuneUp: !!data.tuneUp,
-    songTally: canonVal(data.songTally) || null
-  });
-}
-function pullDiffLines(loc, rep) {
-  if (dbFingerprint(loc) === dbFingerprint(rep)) return null;
-  const lines = [];
-  const names = (arr) => arr.length > 6 ? arr.slice(0, 6).join(", ") + " and ".concat(arr.length - 6, " more") : arr.join(", ");
-  const diff = (l, r, canon, name, what) => {
-    const L = new Map((l || []).map((x) => [x.id, x])), R = new Map((r || []).map((x) => [x.id, x]));
-    const added = [], dropped = [], edited = [];
-    R.forEach((x, id) => {
-      if (!L.has(id)) added.push(name(x));
-      else if (canon(L.get(id)) !== canon(x)) edited.push(name(x));
-    });
-    L.forEach((x, id) => {
-      if (!R.has(id)) dropped.push(name(x));
-    });
-    const n = (a) => "".concat(a.length, " ").concat(a.length > 1 ? what + "s" : what);
-    if (added.length) lines.push("+ ".concat(n(added), " new: ").concat(names(added)));
-    if (edited.length) lines.push("\u270E ".concat(n(edited), " changed: ").concat(names(edited)));
-    if (dropped.length) lines.push("\u2212 ".concat(n(dropped), " only on this device, will be removed: ").concat(names(dropped)));
-  };
-  diff(loc.songs, rep.songs, canonSong, (s) => s.title || "(untitled)", "song");
-  diff(loc.setlists, rep.setlists, canonSetlist, (sl) => sl.name || "(unnamed)", "setlist");
-  if (!lines.length) lines.push("Settings differ (tag colours, tuning or totals)");
-  return lines;
 }
 function hardReloadPage() {
   const url = new URL(location.href);
@@ -563,6 +522,10 @@ document.querySelectorAll(".tab-btn").forEach((btn) => btn.addEventListener("cli
   btn.classList.add("active");
   document.getElementById("tab-" + btn.dataset.tab).classList.add("active");
   if (btn.dataset.tab === "live" || btn.dataset.tab === "requests") renderLive();
+  if (btn.dataset.tab === "local") {
+    syncLocalRefresh();
+    renderLocalTab();
+  }
   if (btn.dataset.tab === "pastgigs") renderPgTab();
   if (btn.dataset.tab === "admin") {
     renderAdminTab();
@@ -616,7 +579,7 @@ function kchBadges(s, { noLyrics = false, noMine = false } = {}) {
 function mineChips(s) {
   const parts = [];
   if (s.mine) parts.push('<span class="kch mine" title="My songs: only you see it">\u{1F464} Mine</span>');
-  if (s.propose) parts.push('<span class="kch prop" title="Proposed to the band with your next \u2B06 Push">\u{1F4E4} Proposed</span>');
+  if (s.propose) parts.push('<span class="kch prop" title="Proposed to the band with your next \u21BB Sync">\u{1F4E4} Proposed</span>');
   {
     const src = mineSource(s);
     if (src && s.fromSig && followSig(src) !== s.fromSig && followSig(src) !== followSig(s)) parts.push('<span class="kch prop" title="The band\'s song changed since you copied it">\u{1F504} Band changed</span>');
@@ -716,7 +679,7 @@ function songDisplayRow(s) {
   const titleEl = songTitleLink(s, { cls: "tbl-title", wrap: "strong" });
   const checks = songsShowChecks ? '<label class="row-tryout cb" title="Harp (key from the band key)" onclick="event.stopPropagation()">\n        <input type="checkbox" '.concat(s.harp ? "checked" : "", ' onchange="toggleSongHarp(').concat(jsq(s.id), ')"><span class="cb-on">Harp</span><span class="cb-off">No harp</span></label>\n      <label class="row-tryout cb" title="\u{1F3A4} Lyrics only: the chord reader shows the words without chords" onclick="event.stopPropagation()">\n        <input type="checkbox" ').concat(s.lyricsOnly ? "checked" : "", ' onchange="toggleSongLyricsOnly(').concat(jsq(s.id), ')"><span class="cb-on">\u{1F3A4} Lyrics</span><span class="cb-off">\u{1F3B8} Chords</span></label>') : "";
   const rowCls = readySwap && s.tryOut ? "song-notready-row" : "";
-  return '<tr class="'.concat(rowCls, '" style="cursor:pointer" onclick="handleRowClick(event,').concat(jsq(s.id), ')">\n    <td>\n      ').concat(titleEl, "\n      ").concat(badges ? '<div class="kch-wrap">'.concat(badges, "</div>") : "", "\n    </td>\n    <td>").concat(tagChips, "</td>\n    ").concat(songsShowDur ? '<td class="dur-col">'.concat(durCell(s), "</td>") : "", '\n    <td class="mine-col">').concat(mineCol ? '<div class="kch-wrap">'.concat(mineCol, "</div>") : "", '</td>\n    <td><div class="row-actions">\n      <label class="row-tryout cb" title="\u2713 Ready (the audience can request it in Live)" onclick="event.stopPropagation()">\n        <input type="checkbox" ').concat(s.tryOut ? "" : "checked", ' onchange="toggleSongTryOut(').concat(jsq(s.id), ')"><span class="cb-on">\u2713 Ready</span><span class="cb-off">Not ready</span>\n      </label>\n      ').concat(checks, "\n      ").concat(s.mine ? iAmLead() ? '<button class="btn btn-secondary btn-sm" onclick="event.stopPropagation();mineToBand('.concat(jsq(s.id), ')" title="').concat(mineSource(s) ? "Put your version into the band's song (with your next \u2B06 Push)" : "Add this song of yours to the band (with your next \u2B06 Push)", '">\u279C Band</button>') : '<button class="btn btn-secondary btn-sm" onclick="event.stopPropagation();mineProposeToggle('.concat(jsq(s.id), ')" title="').concat(s.propose ? "Withdraw the proposal" : mineSource(s) ? "Propose your changes to the band's song (sent with your next \u2B06 Push)" : "Propose this song to the band (sent with your next \u2B06 Push)", '">').concat(s.propose ? "\u21A9 Withdraw" : "\u{1F4E4} Propose", "</button>") : '<button class="btn btn-secondary btn-sm btn-icon" onclick="event.stopPropagation();songCopyToMine('.concat(jsq(s.id), ')" title="Move to \u{1F464} My songs (the same song), or copy it">\u22EF</button>'), '\n      <button class="btn btn-secondary btn-sm btn-icon" onclick="startInlineEdit(').concat(jsq(s.id), ')" title="Edit">\u270E</button>\n      <button class="btn btn-danger btn-sm btn-icon"    onclick="deleteSong(').concat(jsq(s.id), ')"      title="').concat(s.mine ? "Delete this song of yours" : "Hide from this band (\u{1F648} Hidden songs brings it back)", '">\u2715</button>\n    </div></td>\n  </tr>');
+  return '<tr class="'.concat(rowCls, '" style="cursor:pointer" onclick="handleRowClick(event,').concat(jsq(s.id), ')">\n    <td>\n      ').concat(titleEl, "\n      ").concat(badges ? '<div class="kch-wrap">'.concat(badges, "</div>") : "", "\n    </td>\n    <td>").concat(tagChips, "</td>\n    ").concat(songsShowDur ? '<td class="dur-col">'.concat(durCell(s), "</td>") : "", '\n    <td class="mine-col">').concat(mineCol ? '<div class="kch-wrap">'.concat(mineCol, "</div>") : "", '</td>\n    <td><div class="row-actions">\n      <label class="row-tryout cb" title="\u2713 Ready (the audience can request it in Live)" onclick="event.stopPropagation()">\n        <input type="checkbox" ').concat(s.tryOut ? "" : "checked", ' onchange="toggleSongTryOut(').concat(jsq(s.id), ')"><span class="cb-on">\u2713 Ready</span><span class="cb-off">Not ready</span>\n      </label>\n      ').concat(checks, "\n      ").concat(s.mine ? iAmLead() ? '<button class="btn btn-secondary btn-sm" onclick="event.stopPropagation();mineToBand('.concat(jsq(s.id), ')" title="').concat(mineSource(s) ? "Put your version into the band's song (with your next \u21BB Sync)" : "Add this song of yours to the band (with your next \u21BB Sync)", '">\u279C Band</button>') : '<button class="btn btn-secondary btn-sm" onclick="event.stopPropagation();mineProposeToggle('.concat(jsq(s.id), ')" title="').concat(s.propose ? "Withdraw the proposal" : mineSource(s) ? "Propose your changes to the band's song (sent with your next \u21BB Sync)" : "Propose this song to the band (sent with your next \u21BB Sync)", '">').concat(s.propose ? "\u21A9 Withdraw" : "\u{1F4E4} Propose", "</button>") : '<button class="btn btn-secondary btn-sm btn-icon" onclick="event.stopPropagation();songCopyToMine('.concat(jsq(s.id), ')" title="Move to \u{1F464} My songs (the same song), or copy it">\u22EF</button>'), '\n      <button class="btn btn-secondary btn-sm btn-icon" onclick="startInlineEdit(').concat(jsq(s.id), ')" title="Edit">\u270E</button>\n      <button class="btn btn-danger btn-sm btn-icon"    onclick="deleteSong(').concat(jsq(s.id), ')"      title="').concat(s.mine ? "Delete this song of yours" : "Hide from this band (\u{1F648} Hidden songs brings it back)", '">\u2715</button>\n    </div></td>\n  </tr>');
 }
 function songEditRow(s) {
   const k = 'onkeydown="handleInlineKey(event,'.concat(jsq(s.id), ')"');
@@ -840,7 +803,7 @@ function catPick(id, as) {
     renderAll();
     closeModal("song-modal");
     renderCatModal();
-    toast('"'.concat(hid.title, '" is back').concat(iAmLead() ? "" : " \u2014 \u2B06 Push proposes it"));
+    toast('"'.concat(hid.title, '" is back').concat(iAmLead() ? "" : " \u2014 \u21BB Sync proposes it"));
     return;
   }
   if (db.songs.some((x) => x.id === id)) return;
@@ -858,7 +821,7 @@ function catPick(id, as) {
   renderAll();
   closeModal("song-modal");
   renderCatModal();
-  toast(mine ? '"'.concat(s.title, '" is in \u{1F464} My songs') : iAmLead() ? '"'.concat(s.title, '" added to the band \u2014 \u2B06 Push to share it') : '"'.concat(s.title, '" added \u2014 \u2B06 Push proposes it to the band'), 3500);
+  toast(mine ? '"'.concat(s.title, '" is in \u{1F464} My songs') : iAmLead() ? '"'.concat(s.title, '" added to the band \u2014 \u21BB Sync to share it') : '"'.concat(s.title, '" added \u2014 \u21BB Sync proposes it to the band'), 3500);
 }
 let catBands = null;
 async function openCatModal() {
@@ -914,7 +877,7 @@ function renderCatModal() {
   box.innerHTML = rows.length ? rows.slice(0, 200).map(([id, c, by]) => {
     var _a2;
     const inB = others.filter((b) => b.songs.has(id)).map((b) => b.name), hid = (_a2 = have.get(id)) == null ? void 0 : _a2.hidden;
-    return '<div class="cat-row"><div class="cat-row-t"><b>'.concat(esc(c.title || ""), "</b>").concat(c.crd ? " \u{1F3B8}" : "", '<div class="adm-dim">').concat(esc(songTagsText(c))).concat(songTagsText(c) ? " \xB7 " : "").concat(by ? "\u{1F464} " + esc(by) + "'s" : hid ? "\u{1F648} hidden in this band" : inB.length ? "in " + esc(inB.join(", ")) : "no band", '</div></div>\n      <div class="cat-row-b">').concat(hid ? '<button class="btn btn-secondary btn-sm" onclick="catPick('.concat(jsq(id), ",'band')\">").concat(lead ? "Bring back" : "\u{1F4E4} Propose bringing back", "</button>") : '<button class="btn btn-secondary btn-sm" onclick="catPick('.concat(jsq(id), ",'band')\" title=\"").concat(lead ? "Add it to this band (\u2B06 Push to share)" : "Propose it to this band (sent with your next \u2B06 Push)", '">').concat(lead ? "+ Band" : "\u{1F4E4} Propose", '</button>\n           <button class="btn btn-secondary btn-sm" onclick="catPick(').concat(jsq(id), ',\'mine\')" title="Add it to \u{1F464} My songs: only you see it">\u{1F464} Mine</button>'), "</div></div>");
+    return '<div class="cat-row"><div class="cat-row-t"><b>'.concat(esc(c.title || ""), "</b>").concat(c.crd ? " \u{1F3B8}" : "", '<div class="adm-dim">').concat(esc(songTagsText(c))).concat(songTagsText(c) ? " \xB7 " : "").concat(by ? "\u{1F464} " + esc(by) + "'s" : hid ? "\u{1F648} hidden in this band" : inB.length ? "in " + esc(inB.join(", ")) : "no band", '</div></div>\n      <div class="cat-row-b">').concat(hid ? '<button class="btn btn-secondary btn-sm" onclick="catPick('.concat(jsq(id), ",'band')\">").concat(lead ? "Bring back" : "\u{1F4E4} Propose bringing back", "</button>") : '<button class="btn btn-secondary btn-sm" onclick="catPick('.concat(jsq(id), ",'band')\" title=\"").concat(lead ? "Add it to this band (\u21BB Sync to share)" : "Propose it to this band (sent with your next \u21BB Sync)", '">').concat(lead ? "+ Band" : "\u{1F4E4} Propose", '</button>\n           <button class="btn btn-secondary btn-sm" onclick="catPick(').concat(jsq(id), ',\'mine\')" title="Add it to \u{1F464} My songs: only you see it">\u{1F464} Mine</button>'), "</div></div>");
   }).join("") + (rows.length > 200 ? '<div class="adm-dim">\u2026and '.concat(rows.length - 200, " more: search to narrow</div>") : "") : '<div class="adm-dim">No songs here</div>';
 }
 let catPeople = null;
@@ -1030,7 +993,7 @@ function deleteSong(id) {
     return;
   }
   if (s.mine) {
-    if (!confirm('Delete "'.concat(s.title, "\" from My songs? Only you have it, so it's gone for good after your next \u2B06 Push."))) return;
+    if (!confirm('Delete "'.concat(s.title, "\" from My songs? Only you have it, so it's gone for good after your next \u21BB Sync."))) return;
     db.songs = db.songs.filter((x) => x.id !== id);
     save();
     renderAll();
@@ -1079,7 +1042,7 @@ function mineToBand(id) {
   const s = db.songs.find((x) => x.id === id);
   if (!(s == null ? void 0 : s.mine)) return;
   if (s.ref) {
-    if (!confirm('Put "'.concat(s.title, '" ').concat(s.bandHidden ? "back " : "", "in the band? Everyone in the band sees it after your next \u2B06 Push."))) return;
+    if (!confirm('Put "'.concat(s.title, '" ').concat(s.bandHidden ? "back " : "", "in the band? Everyone in the band sees it after your next \u21BB Sync."))) return;
     if (s.bandEntry) V2_BAND_SONG_FIELDS.forEach((f) => {
       if (f === "hidden") return;
       if (s.bandEntry[f] === void 0) delete s[f];
@@ -1088,24 +1051,24 @@ function mineToBand(id) {
     ["mine", "ref", "bandHidden", "bandEntry", "propose"].forEach((f) => delete s[f]);
     save();
     renderAll();
-    toast("In the band now \u2014 \u2B06 Push to share it");
+    toast("In the band now \u2014 \u21BB Sync to share it");
     return;
   }
   const src = mineSource(s);
   if (src) {
-    if (!confirm("Replace the band's \"".concat(src.title, '" with your version? Everyone gets it after your next \u2B06 Push; your \u{1F464} copy goes.'))) return;
+    if (!confirm("Replace the band's \"".concat(src.title, '" with your version? Everyone gets it after your next \u21BB Sync; your \u{1F464} copy goes.'))) return;
     mineCopyToBand(s, src);
     save();
     renderAll();
-    toast("The band's song has your version now \u2014 \u2B06 Push to share it", 3500);
+    toast("The band's song has your version now \u2014 \u21BB Sync to share it", 3500);
     return;
   }
-  if (!confirm('Add "'.concat(s.title, '" to the band? Everyone in the band sees it after your next \u2B06 Push.'))) return;
+  if (!confirm('Add "'.concat(s.title, '" to the band? Everyone in the band sees it after your next \u21BB Sync.'))) return;
   delete s.mine;
   delete s.propose;
   save();
   renderAll();
-  toast("In the band now \u2014 \u2B06 Push to share it");
+  toast("In the band now \u2014 \u21BB Sync to share it");
 }
 let toMeId = null;
 function songCopyToMine(id) {
@@ -1126,7 +1089,7 @@ function songToMineGo(move) {
   if (move) liveSongDeleted(s.id);
   save();
   renderAll();
-  toast(move ? "Moved to \u{1F464} My songs, out of the band".concat(iAmLead() ? "" : " (proposed)", " \u2014 \u2B06 Push to keep it") : "Copied into \u{1F464} My songs \u2014 \u2B06 Push to keep it", 4e3);
+  toast(move ? "Moved to \u{1F464} My songs, out of the band".concat(iAmLead() ? "" : " (proposed)", " \u2014 \u21BB Sync to keep it") : "Copied into \u{1F464} My songs \u2014 \u21BB Sync to keep it", 4e3);
 }
 function songMoveToMine(s) {
   s.bandEntry = {};
@@ -1161,24 +1124,24 @@ function mineProposeToggle(id) {
   else s.propose = true;
   save();
   renderAll();
-  toast(s.propose ? "Proposed: it goes to the band's leads with your next \u2B06 Push" : "Proposal withdrawn (with your next \u2B06 Push)", 3500);
+  toast(s.propose ? "Proposed: it goes to the band's leads with your next \u21BB Sync" : "Proposal withdrawn (with your next \u21BB Sync)", 3500);
 }
 const propNorm = (v) => v === void 0 || v === null || v === false ? "" : v;
 const propEq = (a, b) => JSON.stringify(propNorm(a)) === JSON.stringify(propNorm(b));
-function proposalOps(base, cur, refused, fromBase) {
+function proposalOps(base, cur, refused, fromBase, d = db) {
   var _a2, _b2, _c2, _d, _e, _f, _g, _h, _i;
   const ops = [], bc = ((_a2 = base.cat) == null ? void 0 : _a2.songs) || {}, bb = ((_b2 = base.band) == null ? void 0 : _b2.songs) || {}, cc = ((_c2 = cur.cat) == null ? void 0 : _c2.songs) || {}, cb = ((_d = cur.band) == null ? void 0 : _d.songs) || {};
-  for (const s of db.songs) {
+  for (const s of d.songs) {
     if (s.ref) {
       const c02 = bc[s.id] || cc[s.id];
       if (c02 && cc[s.id]) {
-        const op2 = songEditOp(s, s.id, c02, {}, cc, {}, refused, V2_BAND_SONG_FIELDS);
+        const op2 = songEditOp(s, s.id, c02, {}, cc, {}, refused, V2_BAND_SONG_FIELDS, d.tuneUp);
         if (op2) ops.push({ ...op2, cat: true });
       }
       if (cb[s.id]) {
         const want = s.propose ? "" : s.bandHidden ? true : null, now = propNorm(cb[s.id].hidden), was = propNorm((_e = bb[s.id]) == null ? void 0 : _e.hidden);
         if (want !== null && !propEq(now, want) && !refused.has("".concat(s.id, "|hidden|").concat(JSON.stringify(want)))) ops.push({ type: "editSong", id: s.id, title: s.title, changes: { hidden: { from: was, to: want } }, ...want === true ? { move: true } : {} });
-      } else if (s.propose) ops.push({ type: "addSong", id: s.id, song: mineEntry(s, db.tuneUp) });
+      } else if (s.propose) ops.push({ type: "addSong", id: s.id, song: mineEntry(s, d.tuneUp) });
       continue;
     }
     if (s.mine) {
@@ -1186,24 +1149,24 @@ function proposalOps(base, cur, refused, fromBase) {
       if (s.from && cb[s.from] && cc[s.from]) {
         const fb = s.fromSha && (fromBase == null ? void 0 : fromBase[s.fromSha]) || base;
         const c02 = ((_g = (_f = fb.cat) == null ? void 0 : _f.songs) == null ? void 0 : _g[s.from]) || bc[s.from] || cc[s.from], b02 = ((_i = (_h = fb.band) == null ? void 0 : _h.songs) == null ? void 0 : _i[s.from]) || bb[s.from] || cb[s.from];
-        const op2 = songEditOp(s, s.from, c02, b02, cc, cb, refused, ["hidden"]);
+        const op2 = songEditOp(s, s.from, c02, b02, cc, cb, refused, ["hidden"], d.tuneUp);
         if (op2) ops.push({ ...op2, copy: s.id });
         continue;
       }
-      if (!cb[s.id]) ops.push({ type: "addSong", id: s.id, song: mineEntry(s, db.tuneUp) });
+      if (!cb[s.id]) ops.push({ type: "addSong", id: s.id, song: mineEntry(s, d.tuneUp) });
       continue;
     }
     const c0 = bc[s.id], b0 = bb[s.id];
     if (!c0 || !b0) {
-      if (!cb[s.id]) ops.push({ type: "addSong", id: s.id, song: mineEntry(s, db.tuneUp) });
+      if (!cb[s.id]) ops.push({ type: "addSong", id: s.id, song: mineEntry(s, d.tuneUp) });
       continue;
     }
-    const op = songEditOp(s, s.id, c0, b0, cc, cb, refused, []);
+    const op = songEditOp(s, s.id, c0, b0, cc, cb, refused, [], d.tuneUp);
     if (op) ops.push(op);
   }
-  return [...ops, ...setlistOps(base, cur, refused)];
+  return [...ops, ...setlistOps(base, cur, refused, d)];
 }
-function songEditOp(s, id, c0, b0, cc, cb, refused, skip) {
+function songEditOp(s, id, c0, b0, cc, cb, refused, skip, tune = db.tuneUp) {
   var _a2;
   const changes = {};
   const add = (f, from, to, now, extra) => {
@@ -1214,7 +1177,7 @@ function songEditOp(s, id, c0, b0, cc, cb, refused, skip) {
     var _a3;
     return add(f, c0[f] || "", s[f] || "", ((_a3 = cc[id]) == null ? void 0 : _a3[f]) || "");
   });
-  const play = playKeyFor(s, db.tuneUp);
+  const play = playKeyFor(s, tune);
   if (c0.crdKey && play) {
     if (crdInKey(c0.crd || "", c0.crdKey, play) !== (s.crd || "")) {
       const to = crdInKey(s.crd || "", play, c0.crdKey), now = cc[id] ? crdInKey(cc[id].crd || "", cc[id].crdKey || c0.crdKey, c0.crdKey) : "";
@@ -1238,7 +1201,7 @@ const slItem = (it) => {
   return o;
 };
 const slSig = (sl) => JSON.stringify([SL_FIELDS.map((f) => propNorm(sl == null ? void 0 : sl[f])), ((sl == null ? void 0 : sl.items) || []).map((it) => [it.iid, slItem(it)])]);
-function setlistOps(base, cur, refused) {
+function setlistOps(base, cur, refused, d = db) {
   var _a2, _b2;
   const ops = [], bs = new Map((((_a2 = base.band) == null ? void 0 : _a2.setlists) || []).map((sl) => [sl.id, slIids(JSON.parse(JSON.stringify(sl)))]));
   const cs = new Map((((_b2 = cur.band) == null ? void 0 : _b2.setlists) || []).map((sl) => [sl.id, slIids(JSON.parse(JSON.stringify(sl)))]));
@@ -1246,7 +1209,7 @@ function setlistOps(base, cur, refused) {
     const k = "set|" + JSON.stringify(op);
     if (!refused.has(k)) ops.push(op);
   };
-  const band = db.setlists.filter((sl) => !sl.mine);
+  const band = d.setlists.filter((sl) => !sl.mine);
   band.forEach((sl) => (sl.items || []).forEach((it) => {
     if (!it.iid) it.iid = uid();
   }));
@@ -1346,18 +1309,9 @@ async function propList(cfg, branch, headers, sub = "") {
   const files = (await r.json()).filter((f) => /\.json$/.test(f.name));
   return Promise.all(files.map(async (f) => ({ branch, path: f.path, sha: f.sha, data: await repoGetFile(cfg, f.path, branch, PERSONAL_REPO).catch(() => null) })));
 }
-async function proposalWrite(cfg, ucfg, headers, curCat, curBand) {
-  if (!db.baseSha) {
-    toast("To propose changes, \u2B07 Pull once first (edits not pushed yet are replaced)", 6e3);
-    return 0;
-  }
-  const [bc, bb] = await Promise.all([repoGetFile(cfg, SONGS_FILE, db.baseSha).catch(() => null), repoGetFile(cfg, BAND_FILE, db.baseSha).catch(() => null)]);
-  if (!bc || !bb) {
-    toast("Couldn't read the version this copy came from \u2014 \u2B07 Pull, then push again", 6e3);
-    return 0;
-  }
-  const base = { cat: bc, band: bb }, fromBase = { [db.baseSha]: base };
-  for (const sha of new Set(db.songs.filter((s) => s.mine && s.propose && s.fromSha && !fromBase[s.fromSha]).map((s) => s.fromSha))) {
+async function proposalWrite(cfg, ucfg, headers, curCat, curBand, d) {
+  const base = { cat: curCat, band: curBand }, fromBase = { [d.baseSha]: base };
+  for (const sha of new Set(d.songs.filter((s) => s.mine && s.propose && s.fromSha && !fromBase[s.fromSha]).map((s) => s.fromSha))) {
     const [c, b] = await Promise.all([repoGetFile(cfg, SONGS_FILE, sha).catch(() => null), repoGetFile(cfg, BAND_FILE, sha).catch(() => null)]);
     if (c && b) fromBase[sha] = { cat: c, band: b };
   }
@@ -1370,19 +1324,31 @@ async function proposalWrite(cfg, ucfg, headers, curCat, curBand) {
     if (op.type === "editSong") Object.entries(op.changes || {}).forEach(([f, ch]) => refused.add("".concat(op.id, "|").concat(f, "|").concat(JSON.stringify(ch.to))));
     else if (/Setlist$/.test(op.type)) refused.add("set|" + JSON.stringify(op));
   }));
-  const ops = proposalMerge(proposalOps(base, { cat: curCat, band: curBand }, refused, fromBase), (open == null ? void 0 : open.data.ops) || [], curBand);
+  const drop = syncDropped();
+  const sent = () => {
+    if (drop.length) try {
+      localStorage.setItem(SYNC_DROP_KEY, JSON.stringify(syncDropped().filter((x) => !drop.includes(x))));
+    } catch {
+    }
+  };
+  const ops = proposalMerge(proposalOps(base, { cat: curCat, band: curBand }, refused, fromBase, d), ((open == null ? void 0 : open.data.ops) || []).filter((o) => !drop.includes(o.id) && !drop.includes(o.copy)), curBand);
   if (!ops.length) {
     if (open) {
       await repoPutFile(ucfg, open.path.replace(/\/([^/]+)$/, "/done/$1"), JSON.stringify({ ...open.data, status: "withdrawn", at: (/* @__PURE__ */ new Date()).toISOString() }, null, 1), null, headers);
       await fetch("https://api.github.com/repos/".concat(DATA_OWNER, "/").concat(PERSONAL_REPO, "/contents/").concat(open.path), { method: "DELETE", headers, body: JSON.stringify({ message: "Proposal withdrawn", sha: open.sha, branch: ucfg.branch }) }).catch(() => {
       });
     }
+    sent();
     return 0;
   }
-  if (open && JSON.stringify(open.data.ops) === JSON.stringify(ops)) return ops.length;
+  if (open && JSON.stringify(open.data.ops) === JSON.stringify(ops)) {
+    sent();
+    return ops.length;
+  }
   const id = open ? open.path.split("/").pop().replace(/\.json$/, "") : (/* @__PURE__ */ new Date()).toISOString().replace(/[:.]/g, "-");
-  const data = { v: 1, by: dataLogin(cfg), at: (/* @__PURE__ */ new Date()).toISOString(), band: PROFILE, baseSha: db.baseSha || null, status: "open", ops };
+  const data = { v: 1, by: dataLogin(cfg), at: (/* @__PURE__ */ new Date()).toISOString(), band: PROFILE, baseSha: d.baseSha || null, status: "open", ops };
   await repoPutFile(ucfg, "".concat(propDir(), "/").concat(id, ".json"), JSON.stringify(data, null, 1), open == null ? void 0 : open.sha, headers);
+  sent();
   setTimeout(() => proposalsRefresh(true), 0);
   return ops.length;
 }
@@ -1605,8 +1571,8 @@ function propMateHtml() {
     return propItems.filter(propShownToMate).map((p) => {
       var _a2;
       const d = p.data, st = { open: "\u23F3 Waiting for a lead", accepted: "\u2713 Accepted", partly: "\u25D0 Partly accepted", rejected: "\u2715 Not accepted" }[d.status] || d.status;
-      return '<div class="prop-card"><div class="prop-h">'.concat(esc(new Date(d.at).toLocaleString()), " \xB7 ").concat(st, "</div>\n        ").concat((d.ops || []).map((op, i) => '<div class="prop-op">'.concat(propOpLine(op)).concat(d.decided ? (d.decided.ops || []).includes(i) ? ' <span class="prop-st ok">\u2713</span>' : ' <span class="prop-st cf">\u2715</span>' : "", "</div>")).join(""), "\n        ").concat(d.reply ? '<div style="margin-top:6px">\u{1F4AC} '.concat(esc(d.reply)).concat(((_a2 = d.decided) == null ? void 0 : _a2.by) ? " \u2014 " + esc(d.decided.by) : "", "</div>") : "", "\n        ").concat(d.status !== "open" ? '<div class="adm-dim" style="margin-top:4px">\u2B07 Pull brings in what was accepted. <button class="btn btn-secondary btn-sm" onclick="proposalClear('.concat(propItems.indexOf(p), ')" title="Take it off this list">\u{1F5D1} Clear</button></div>') : "", "</div>");
-    }).join("") || '<div class="empty" style="padding:20px">No proposals yet \u2014 a \u2B06 Push sends your song and setlist changes here</div>';
+      return '<div class="prop-card"><div class="prop-h">'.concat(esc(new Date(d.at).toLocaleString()), " \xB7 ").concat(st, "</div>\n        ").concat((d.ops || []).map((op, i) => '<div class="prop-op">'.concat(propOpLine(op)).concat(d.decided ? (d.decided.ops || []).includes(i) ? ' <span class="prop-st ok">\u2713</span>' : ' <span class="prop-st cf">\u2715</span>' : "", "</div>")).join(""), "\n        ").concat(d.reply ? '<div style="margin-top:6px">\u{1F4AC} '.concat(esc(d.reply)).concat(((_a2 = d.decided) == null ? void 0 : _a2.by) ? " \u2014 " + esc(d.decided.by) : "", "</div>") : "", "\n        ").concat(d.status !== "open" ? '<div class="adm-dim" style="margin-top:4px">\u21BB Sync brings in what was accepted. <button class="btn btn-secondary btn-sm" onclick="proposalClear('.concat(propItems.indexOf(p), ')" title="Take it off this list">\u{1F5D1} Clear</button></div>') : "", "</div>");
+    }).join("") || '<div class="empty" style="padding:20px">No proposals yet \u2014 a \u21BB Sync sends your song and setlist changes here</div>';
   }
 }
 function propLeadRender(el) {
@@ -1771,6 +1737,7 @@ async function proposalDecide(k, accept) {
     });
     save();
     renderAll();
+    syncReceive();
     toast(status === "rejected" ? "Proposal rejected" : "Accepted ".concat(done.length, " song").concat(done.length > 1 ? "s" : "", " \u2014 in the band now"), 3500);
   } catch (e) {
     toast("Couldn't decide: " + e.message + " \u2014 try again", 5e3);
@@ -1871,7 +1838,7 @@ async function slMoveGo(move) {
     toast("It's already there");
     return;
   }
-  if (move && !confirm("Move \u201C".concat(sl.name, "\u201D? It's removed from ").concat(sl.mine ? "My setlists" : "this band").concat(!sl.mine && !iAmLead() ? " (your next \u2B06 Push proposes that)" : "", "."))) return;
+  if (move && !confirm("Move \u201C".concat(sl.name, "\u201D? It's removed from ").concat(sl.mine ? "My setlists" : "this band").concat(!sl.mine && !iAmLead() ? " (your next \u21BB Sync proposes that)" : "", "."))) return;
   const note = (d) => d ? " (".concat(d, " \u{1F464} song").concat(d > 1 ? "s" : "", " left out: propose them to the band first)") : "";
   if (to === "band" || to === "mine") {
     const { c, dropped } = slCopyFor(sl, to === "mine");
@@ -1883,7 +1850,7 @@ async function slMoveGo(move) {
     renderSets();
     renderSetDetail();
     closeModal("slmove-modal");
-    toast("".concat(move ? "Moved" : "Copied", " to ").concat(to === "mine" ? "My setlists" : "this band").concat(note(dropped)).concat(to === "band" ? " \u2014 \u2B06 Push to share it" : ""), 4500);
+    toast("".concat(move ? "Moved" : "Copied", " to ").concat(to === "mine" ? "My setlists" : "this band").concat(note(dropped)).concat(to === "band" ? " \u2014 \u21BB Sync to share it" : ""), 4500);
     return;
   }
   const target = to.slice(5), cfg = getGithubConfig();
@@ -1921,7 +1888,7 @@ async function slMoveGo(move) {
     }
     closeModal("slmove-modal");
     const name = ((_a2 = (myBandList() || []).find((b) => b.id === target)) == null ? void 0 : _a2.name) || target;
-    toast("".concat(move ? "Moved" : "Copied", " to ").concat(name).concat(added ? ", ".concat(added, " song").concat(added > 1 ? "s" : "", " added to its list") : "").concat(note(dropped), ". Its devices get it on \u2B07 Pull."), 5e3);
+    toast("".concat(move ? "Moved" : "Copied", " to ").concat(name).concat(added ? ", ".concat(added, " song").concat(added > 1 ? "s" : "", " added to its list") : "").concat(note(dropped), ". Its devices get it on \u21BB Sync."), 5e3);
   } catch (e) {
     toast("Couldn't copy: " + e.message, 5e3);
   }
@@ -2214,7 +2181,7 @@ function adminReviewHtml() {
 }
 async function adminReviewFixAll() {
   const fix = adminReview.rows.filter((x) => x.fixed);
-  if (!fix.length || !confirm("Tidy ".concat(fix.length, " chord sheet").concat(fix.length === 1 ? "" : "s", " in songs.json? Every band that plays them sees the change (labels, UG header lines, spelling, spacing). Flagged lines aren't touched.\n\nOther devices should \u2B07 Pull before their next \u2B06 Push."))) return;
+  if (!fix.length || !confirm("Tidy ".concat(fix.length, " chord sheet").concat(fix.length === 1 ? "" : "s", " in songs.json? Every band that plays them sees the change (labels, UG header lines, spelling, spacing). Flagged lines aren't touched.\n\nOther devices get it with their next \u21BB Sync."))) return;
   const old = adminData.cat.json, cat = JSON.parse(JSON.stringify(old));
   fix.forEach((x) => {
     cat.songs[x.id].crd = x.fixed;
@@ -2651,6 +2618,7 @@ async function adminDeleteSong(id) {
     save();
     renderAll();
     liveSongDeleted(id);
+    syncReceive();
   }
   toast('"'.concat(c.title, '" deleted for good'));
   await adminLoad();
@@ -3904,9 +3872,22 @@ function toggleGlobalTune() {
     cb.checked = !turningOn;
     return;
   }
+  flipTune(db, turningOn);
+  save();
+  renderAll();
+  if (crdSongId) {
+    const s = db.songs.find((x) => x.id === crdSongId);
+    if (s) {
+      crdEditKey = s.key || "";
+      crdEditTKey = deriveDefaultTKey(s);
+    }
+    renderCrdBody();
+  }
+}
+function flipTune(data, turningOn) {
   const d = turningOn ? 1 : -1;
-  const memo = db.tuneMemo || {}, next = {};
-  db.songs.forEach((s) => {
+  const memo = data.tuneMemo || {}, next = {};
+  data.songs.forEach((s) => {
     const capo = parseInt(s.capo, 10) || 0;
     const prev = memo[s.id];
     let nc, shift = 0;
@@ -3928,19 +3909,9 @@ function toggleGlobalTune() {
     }
     next[s.id] = { capo: before, shift, after: s.capo };
   });
-  db.tuneMemo = next;
-  delete db.tuneKeyMemo;
-  db.tuneUp = turningOn;
-  save();
-  renderAll();
-  if (crdSongId) {
-    const s = db.songs.find((x) => x.id === crdSongId);
-    if (s) {
-      crdEditKey = s.key || "";
-      crdEditTKey = deriveDefaultTKey(s);
-    }
-    renderCrdBody();
-  }
+  data.tuneMemo = next;
+  delete data.tuneKeyMemo;
+  data.tuneUp = turningOn;
 }
 function transposeChordLineText(line, semis) {
   const forced = line.match(CHORD_PRAGMA_RE);
@@ -4160,7 +4131,7 @@ function hlApply() {
     else delete s.hl;
     save();
     if (crdSongId === s.id) renderCrdBody();
-    toast(st.length ? "\u{1F58D} Highlights saved (yours only; \u2B06 Push to keep them)" : "\u{1F58D} Highlights removed");
+    toast(st.length ? "\u{1F58D} Highlights saved (yours only; \u21BB Sync to keep them)" : "\u{1F58D} Highlights removed");
   }
   hlClose();
 }
@@ -5496,17 +5467,17 @@ async function stopLiveRec() {
     q.push(snap);
     liveArchiveSave(q);
   }
-  if (!confirm('\u2B06 Push "'.concat(name, '" now?\n\nCancel keeps it on this iPad; it goes up with the next \u2B06 Push.'))) {
+  if (!confirm('\u21BB Sync "'.concat(name, '" now?\n\nCancel keeps it on this iPad; it goes up with the next \u21BB Sync.'))) {
     if (liveSignedIn()) toast("Not pushed \u2014 make it a past gig any time from the Gigs tab", 4e3);
     return;
   }
   const cfg = getGithubConfig();
   if (!(cfg && cfg.token && cfg.owner && cfg.repo)) {
-    openGithubConfigModal("push");
+    openGithubConfigModal("sync");
     if (liveSignedIn()) toast("Make it a past gig any time from the Past gigs tab", 4e3);
     return;
   }
-  await doPush(cfg);
+  await syncNow(false);
   if (liveSignedIn() && confirm('Upload "'.concat(name, '" to the audience page as a past gig now?')))
     livePgEditOpen(null, { set: sl.id, snap: snap == null ? void 0 : snap.file });
 }
@@ -5962,9 +5933,9 @@ const I18N_IT = (
     "Look up {} song durations on the web (about {} seconds)? Songs not found stay at {}.": "Cercare sul web {1} durate (circa {2} secondi)? Le canzoni non trovate restano a {3}.",
     "Look up {} song duration on the web (about {} seconds)? Songs not found stay at {}.": "Cercare sul web {1} durata (circa {2} secondi)? Le canzoni non trovate restano a {3}.",
     "Durations found: {} of {}": "Durate trovate: {} su {}",
-    "Durations found: {} of {} (\u2B06 Push to save them)": "Durate trovate: {} su {} (\u2B06 Push per salvarle)",
+    "Durations found: {} of {} (\u21BB Sync to save them)": "Durate trovate: {} su {} (\u21BB Sync per salvarle)",
     "Stopped. Durations found: {} of {}": "Fermato. Durate trovate: {} su {}",
-    "Stopped. Durations found: {} of {} (\u2B06 Push to save them)": "Fermato. Durate trovate: {} su {} (\u2B06 Push per salvarle)",
+    "Stopped. Durations found: {} of {} (\u21BB Sync to save them)": "Fermato. Durate trovate: {} su {} (\u21BB Sync per salvarle)",
     "Looking it up\u2026": "Cerco\u2026",
     "Found: {}": "Trovata: {}",
     "Not found": "Non trovata",
@@ -6010,7 +5981,7 @@ const I18N_IT = (
     "No lyrics to highlight in this song": "Nessun testo da evidenziare in questa canzone",
     "Remove all highlights from this song? (Nothing is saved until \u2713 Apply.)": "Togliere tutte le evidenziazioni da questa canzone? (Non si salva niente fino a \u2713 Applica.)",
     "Discard your highlight changes?": "Annullare le modifiche alle evidenziazioni?",
-    "\u{1F58D} Highlights saved (yours only; \u2B06 Push to keep them)": "\u{1F58D} Evidenziazioni salvate (solo tue; \u2B06 Push per tenerle)",
+    "\u{1F58D} Highlights saved (yours only; \u21BB Sync to keep them)": "\u{1F58D} Evidenziazioni salvate (solo tue; \u21BB Sync per tenerle)",
     "\u{1F58D} Highlights removed": "\u{1F58D} Evidenziazioni tolte",
     "\u270E Edit profiles\u2026": "\u270E Modifica profili\u2026",
     "Songs": "Canzoni",
@@ -6108,7 +6079,7 @@ const I18N_IT = (
     "it to you (the same song, out of the band) or": "a te (la stessa canzone, fuori dalla band) o",
     "it (a separate song), or add one from": "(una canzone separata), oppure aggiungine una da",
     "Changing the band's songs or setlists": "Cambiare canzoni o scalette della band",
-    ": just edit them and \u2B06 Push \u2014 as a mate your changes go to the leads as a": ": modificale e fai \u2B06 Push \u2014 da membro le tue modifiche vanno ai leader come",
+    ": just edit them and \u21BB Sync \u2014 as a mate your changes go to the leads as a": ": modificale e fai \u21BB Sync \u2014 da membro le tue modifiche vanno ai leader come",
     "\u{1F4E4} Propose": "\u{1F4E4} Proponi",
     "on a \u{1F464} song sends it too. The": "su una canzone \u{1F464} la invia anche. La",
     "\u{1F4E1} Follow": "\u{1F4E1} Segui",
@@ -6190,7 +6161,7 @@ const I18N_IT = (
     "Past live snapshots": "Istantanee dei live passati",
     "Edit Profiles": "Modifica profili",
     "Add a profile": "Aggiungi un profilo",
-    "Starts empty on this device \u2014 switch to it, add songs, then \u2B06 Push to publish its own repertoire file to the repo.": "Parte vuoto su questo dispositivo \u2014 passa a quello, aggiungi canzoni, poi \u2B06 Push per pubblicare il suo file nel repository.",
+    "Starts empty on this device \u2014 switch to it, add songs, then \u21BB Sync to publish its own repertoire file to the repo.": "Parte vuoto su questo dispositivo \u2014 passa a quello, aggiungi canzoni, poi \u21BB Sync per pubblicare il suo file nel repository.",
     "Add Songs": "Aggiungi canzoni",
     "Hiding songs already in this setlist": "Nascondo le canzoni gi\xE0 in scaletta",
     "Showing songs already in this setlist": "Mostro le canzoni gi\xE0 in scaletta",
@@ -6202,14 +6173,13 @@ const I18N_IT = (
     "Set Alternate": "Imposta alternativa",
     "Set": "Imposta",
     "Add Section": "Aggiungi sezione",
-    "Push to GitHub": "Push su GitHub",
     "Data:": "Dati:",
     "(private).": "(privato).",
     "A fine-grained token for that repo with": "Un token fine-grained per quel repository con",
     "(or a classic token with": "(o un token classico con",
     "Stored only in this browser.": "Salvato solo in questo browser.",
     "Clear settings": "Cancella impostazioni",
-    "Save & Push": "Salva e Push",
+    "Save & Sync": "Salva e sincronizza",
     "\u2190 Back": "\u2190 Indietro",
     "\u2304 More": "\u2304 Altro",
     "Playing key": "Tonalit\xE0 suonata",
@@ -6253,7 +6223,7 @@ const I18N_IT = (
     "Include Harp": "Includi armonica",
     "No Harp": "Senza armonica",
     "Print": "Stampa",
-    "Set your GitHub token first (\u2B06 Push settings): the data is in a private repo": "Imposta prima il tuo token GitHub (impostazioni \u2B06 Push): i dati sono in un repository privato",
+    "Set your GitHub token first (\u21BB Sync settings): the data is in a private repo": "Imposta prima il tuo token GitHub (impostazioni \u21BB Sync): i dati sono in un repository privato",
     "Switch profile": "Cambia profilo",
     "Gig, audience page, now playing, likes": "Serata, pagina del pubblico, ora suoniamo, like",
     "Audience song requests": "Richieste di canzoni del pubblico",
@@ -6271,9 +6241,6 @@ const I18N_IT = (
     "Pedal Auto-scroll: swaps the pedal's tap and double press. Off (default): tap = play/pause, double press = speed (Down faster, Up slower). On: tap = speed, double press = play/pause. A hold always scrolls": "Auto-scroll pedale: scambia tocco e doppio tocco. Spento (predefinito): tocco = play/pausa, doppio tocco = velocit\xE0 (Gi\xF9 pi\xF9 veloce, Su pi\xF9 lento). Acceso: tocco = velocit\xE0, doppio tocco = play/pausa. Tenere premuto scorre sempre",
     "Songs table colours. On (default): not ready rows dark grey. Off: every row the same background": "Colori della tabella Canzoni. Acceso (predefinito): righe non pronte grigio scuro. Spento: tutte le righe con lo stesso sfondo",
     "More options": "Altre opzioni",
-    "Update the app: looks for a newer build now and, if there is one, reloads only the app (songs, setlists and unpushed changes stay). It also checks by itself at every open": "Aggiorna l'app: cerca ora una versione pi\xF9 nuova e, se c'\xE8, ricarica solo l'app (canzoni, scalette e modifiche non inviate restano). Controlla anche da sola a ogni apertura",
-    "Pull this profile's data file (repertoire_<profile>.json) from GitHub": "Scarica i dati della band da GitHub",
-    "Push this profile's data file (repertoire_<profile>.json) to GitHub": "Invia i dati della band su GitHub",
     "Songs other bands play, no band plays, or someone keeps as \u{1F464}: add one here or to \u{1F464} My songs": "Canzoni che suonano altre band, che nessuna band suona, o che qualcuno tiene come \u{1F464}: aggiungine una qui o a \u{1F464} Le mie canzoni",
     "Print song list": "Stampa elenco canzoni",
     "Filter by chord sheet": "Filtra per spartito",
@@ -6327,7 +6294,7 @@ const I18N_IT = (
     "Paste the chords/lyrics copied from UG \u2014 saved as this song's chord sheet": "Incolla accordi/testo copiati da UG \u2014 salvati come spartito della canzone",
     "Defaults to the setlist's name": "Predefinito: il nome della scaletta",
     "Only name, date and image \u2014 people can still comment": "Solo nome, data e immagine \u2014 le persone possono comunque commentare",
-    "This device's saved data couldn't be read (a copy was kept) \u2014 \u2B07 Pull loads the band's data": "I dati salvati su questo dispositivo non si leggono (ne \xE8 stata tenuta una copia) \u2014 \u2B07 Pull carica i dati della band",
+    "This device's saved data couldn't be read (a copy was kept) \u2014 \u21BB Sync loads the band's data": "I dati salvati su questo dispositivo non si leggono (ne \xE8 stata tenuta una copia) \u2014 \u21BB Sync carica i dati della band",
     "Name is required": "Il nome \xE8 obbligatorio",
     'Added "{}" \u2014 switch to it from the dropdown to start adding songs': 'Aggiunto "{}" \u2014 sceglilo dal menu per iniziare ad aggiungere canzoni',
     "Can't delete the last profile": "Non puoi eliminare l'ultimo profilo",
@@ -6347,17 +6314,15 @@ const I18N_IT = (
     "Song added": "Canzone aggiunta",
     'Remove "{}" from My songs? The song itself stays in the catalogue (\u{1F4DA} Other songs).': 'Togliere "{}" da Le mie canzoni? La canzone resta nel catalogo (\u{1F4DA} Altre canzoni).',
     "Removed from My songs": "Tolta da Le mie canzoni",
-    'Delete "{}" from My songs? Only you have it, so it\'s gone for good after your next \u2B06 Push.': 'Eliminare "{}" da Le mie canzoni? Ce l\'hai solo tu, quindi sparisce per sempre dopo il tuo prossimo \u2B06 Push.',
+    'Delete "{}" from My songs? Only you have it, so it\'s gone for good after your next \u21BB Sync.': 'Eliminare "{}" da Le mie canzoni? Ce l\'hai solo tu, quindi sparisce per sempre dopo il tuo prossimo \u21BB Sync.',
     "Song deleted": "Canzone eliminata",
     'Hide "{}" from this band? It stays in the catalogue (and in other bands), setlists that use it show it greyed, and you can bring it back from \u{1F648} Hidden songs.': 'Nascondere "{}" in questa band? Resta nel catalogo (e nelle altre band), le scalette che la usano la mostrano in grigio, e puoi riportarla da \u{1F648} Canzoni nascoste.',
     "Song hidden \u2014 \u{1F648} Hidden songs brings it back": "Canzone nascosta \u2014 \u{1F648} Canzoni nascoste la riporta",
     '"{}" is back': '"{}" \xE8 tornata',
-    'Put "{}" {}in the band? Everyone in the band sees it after your next \u2B06 Push.': 'Mettere "{}" {}nella band? Tutti nella band la vedono dopo il tuo prossimo \u2B06 Push.',
-    "In the band now \u2014 \u2B06 Push to share it": "Ora \xE8 nella band \u2014 \u2B06 Push per condividerla",
-    "The band's song has your version now \u2014 \u2B06 Push to share it": "La canzone della band ora ha la tua versione \u2014 \u2B06 Push per condividerla",
-    'Add "{}" to the band? Everyone in the band sees it after your next \u2B06 Push.': 'Aggiungere "{}" alla band? Tutti nella band la vedono dopo il tuo prossimo \u2B06 Push.',
-    "To propose changes, \u2B07 Pull once first (edits not pushed yet are replaced)": "Per proporre modifiche, fai prima un \u2B07 Pull (le modifiche non ancora inviate vengono sostituite)",
-    "Couldn't read the version this copy came from \u2014 \u2B07 Pull, then push again": "Impossibile leggere la versione da cui viene questa copia \u2014 \u2B07 Pull, poi invia di nuovo",
+    'Put "{}" {}in the band? Everyone in the band sees it after your next \u21BB Sync.': 'Mettere "{}" {}nella band? Tutti nella band la vedono dopo il tuo prossimo \u21BB Sync.',
+    "In the band now \u2014 \u21BB Sync to share it": "Ora \xE8 nella band \u2014 \u21BB Sync per condividerla",
+    "The band's song has your version now \u2014 \u21BB Sync to share it": "La canzone della band ora ha la tua versione \u2014 \u21BB Sync per condividerla",
+    'Add "{}" to the band? Everyone in the band sees it after your next \u21BB Sync.': 'Aggiungere "{}" alla band? Tutti nella band la vedono dopo il tuo prossimo \u21BB Sync.',
     "Couldn't read proposals:": "Impossibile leggere le proposte:",
     "Clear this proposal from your list? It can't be brought back here.": "Togliere questa proposta dalla tua lista? Non si pu\xF2 riportare qui.",
     "Proposal cleared": "Proposta tolta",
@@ -6370,7 +6335,7 @@ const I18N_IT = (
     "Couldn't copy:": "Impossibile copiare:",
     "Couldn't read your bands:": "Impossibile leggere le tue band:",
     "Signed in to Firebase": "Accesso a Firebase fatto",
-    "Tidy {} chord sheet{} in songs.json? Every band that plays them sees the change (labels, UG header lines, spelling, spacing). Flagged lines aren't touched.\n\nOther devices should \u2B07 Pull before their next \u2B06 Push.": "Sistemare {1} spartiti in songs.json? Ogni band che li suona vede la modifica (etichette, intestazioni UG, grafia, spazi). Le righe segnalate non vengono toccate.\n\nGli altri dispositivi dovrebbero fare \u2B07 Pull prima del loro prossimo \u2B06 Push.",
+    "Tidy {} chord sheet{} in songs.json? Every band that plays them sees the change (labels, UG header lines, spelling, spacing). Flagged lines aren't touched.\n\nOther devices get it with their next \u21BB Sync.": "Sistemare {1} spartiti in songs.json? Ogni band che li suona vede la modifica (etichette, intestazioni UG, grafia, spazi). Le righe segnalate non vengono toccate.\n\nGli altri dispositivi la ricevono con il prossimo \u21BB Sync.",
     "{} sheet{} tidied in songs.json": "{1} spartiti sistemati in songs.json",
     "New band name:": "Nome della nuova band:",
     'Band "{}" created ({})': 'Band "{}" creata ({})',
@@ -6419,11 +6384,8 @@ const I18N_IT = (
     "Paste your GitHub token": "Incolla il tuo token GitHub",
     "Not saved:": "Non salvato:",
     "Token saved": "Token salvato",
-    "Push failed:": "Push non riuscito:",
     "Live and past gigs backed up to GitHub": "Live e serate passate salvati su GitHub",
     "Firebase backup failed:": "Backup Firebase non riuscito:",
-    "Pull {} from the repo? This device's copy will change:\n\n{}\n\nChanges not pushed yet are lost.": "Fare Pull di {} dal repository? La copia di questo dispositivo cambier\xE0:\n\n{}\n\nLe modifiche non ancora inviate si perdono.",
-    "Pull failed:": "Pull non riuscito:",
     "Can\u2019t read the clipboard": "Impossibile leggere gli appunti",
     "No Ultimate Guitar link in the clipboard \u2014 in the UG app: Share \u2192 Copy link": "Nessun link Ultimate Guitar negli appunti \u2014 nell'app UG: Condividi \u2192 Copia link",
     "This link has no song name \u2014 type the title, then copy the chords and tap \u{1F4CB} Paste chords": "Questo link non ha il nome della canzone \u2014 scrivi il titolo, poi copia gli accordi e tocca \u{1F4CB} Incolla accordi",
@@ -6463,7 +6425,7 @@ const I18N_IT = (
     "\u{1F4E1} Getting \u201C{}\u201D from {}\u2026": "\u{1F4E1} Ricevo \u201C{}\u201D da {}\u2026",
     "\u{1F4E1} Couldn't ask for the song:": "\u{1F4E1} Impossibile chiedere la canzone:",
     "\u{1F4E1} That song has no chord sheet here": "\u{1F4E1} Questa canzone qui non ha spartito",
-    "\u{1F4E1} \u201C{}\u201D came from {} (not pushed yet: \u2B07 Pull later replaces it)": "\u{1F4E1} \u201C{}\u201D arriva da {} (non ancora inviata: un \u2B07 Pull pi\xF9 avanti la sostituisce)",
+    "\u{1F4E1} \u201C{}\u201D came from {} (not pushed yet: \u21BB Sync later replaces it)": "\u{1F4E1} \u201C{}\u201D arriva da {} (non ancora inviata: un \u21BB Sync pi\xF9 avanti la sostituisce)",
     "\u{1F4E1} Couldn't send the song to the band:": "\u{1F4E1} Impossibile inviare la canzone alla band:",
     "\u{1F4E1} Couldn't send the song:": "\u{1F4E1} Impossibile inviare la canzone:",
     "Pick a setlist (or No setlist) first": "Scegli prima una scaletta (o Nessuna scaletta)",
@@ -6474,7 +6436,7 @@ const I18N_IT = (
     "Unpublish failed:": "Ritiro non riuscito:",
     "Audience page cleared": "Pagina del pubblico svuotata",
     "Couldn't update the audience page:": "Impossibile aggiornare la pagina del pubblico:",
-    "Set up \u2B06 Push (GitHub token) to delete a pushed snapshot": "Imposta \u2B06 Push (token GitHub) per eliminare un'istantanea inviata",
+    "Set up \u21BB Sync (GitHub token) to delete a pushed snapshot": "Imposta \u21BB Sync (token GitHub) per eliminare un'istantanea inviata",
     "Delete the snapshot {}? Its likes, requests and comments record is removed for good (past gigs already uploaded keep theirs).": "Eliminare l'istantanea {}? Il suo registro di like, richieste e commenti viene tolto per sempre (le serate passate gi\xE0 caricate tengono i loro).",
     "Snapshot not deleted:": "Istantanea non eliminata:",
     "Snapshot deleted": "Istantanea eliminata",
@@ -6489,7 +6451,7 @@ const I18N_IT = (
     "Nothing to load \u2014 the live likes are already at the snapshot's counts{}": "Niente da caricare \u2014 i like live sono gi\xE0 ai conteggi dell'istantanea{}",
     "Likes not loaded:": "Like non caricati:",
     "{} like{} loaded": "{1} like caricati",
-    "Snapshot saved on this iPad \u2014 it goes to GitHub with the next \u2B06 Push once that is set up": "Istantanea salvata su questo iPad \u2014 va su GitHub con il prossimo \u2B06 Push quando \xE8 configurato",
+    "Snapshot saved on this iPad \u2014 it goes to GitHub with the next \u21BB Sync once that is set up": "Istantanea salvata su questo iPad \u2014 va su GitHub con il prossimo \u21BB Sync quando \xE8 configurato",
     "Snapshot not pushed (kept on this iPad, retried later):": "Istantanea non inviata (tenuta su questo iPad, riprovo pi\xF9 tardi):",
     "Snapshot saved to GitHub{}": "Istantanea salvata su GitHub{}",
     "Clear all requests and the played list? Do this before each gig \u2014 the audience page's Played and Requested marks are emptied too. Likes stay (\u2764 Likes \u2192 Reset clears them).": "Cancellare tutte le richieste e la lista delle suonate? Fallo prima di ogni serata \u2014 anche i segni Suonata e Richiesta della pagina del pubblico si svuotano. I like restano (\u2764 Like \u2192 Azzera li cancella).",
@@ -6534,14 +6496,14 @@ const I18N_IT = (
     "Friends link:": "Link amici:",
     "Audience link:": "Link del pubblico:",
     "Sign in to Firebase first": "Accedi prima a Firebase",
-    "Bring back the likes and audience page visits saved in the Firebase backups (made by \u2B06 Push) into the all-time totals? Nothing in Firebase is changed, and nothing already counted is counted twice.": "Riportare nei totali di sempre i like e le visite alla pagina del pubblico salvati nei backup Firebase (fatti da \u2B06 Push)? Niente cambia in Firebase, e niente di gi\xE0 contato viene contato due volte.",
+    "Bring back the likes and audience page visits saved in the Firebase backups (made by \u21BB Sync) into the all-time totals? Nothing in Firebase is changed, and nothing already counted is counted twice.": "Riportare nei totali di sempre i like e le visite alla pagina del pubblico salvati nei backup Firebase (fatti da \u21BB Sync)? Niente cambia in Firebase, e niente di gi\xE0 contato viene contato due volte.",
     "Couldn't read the backups:": "Impossibile leggere i backup:",
     "No backups found": "Nessun backup trovato",
     "Restore failed:": "Ripristino non riuscito:",
     "From the backups: {} like{}, +{} visits": "Dai backup: {1} like, +{3} visite",
     "Lyrics only": "Solo testo",
     "My songs: only you see it": "Le mie canzoni: solo tu la vedi",
-    "Proposed to the band with your next \u2B06 Push": "Proposta alla band con il tuo prossimo \u2B06 Push",
+    "Proposed to the band with your next \u21BB Sync": "Proposta alla band con il tuo prossimo \u21BB Sync",
     "\u{1F4E4} Proposed": "\u{1F4E4} Proposta",
     "The band's song changed since you copied it": "La canzone della band \xE8 cambiata da quando l'hai copiata",
     "\u{1F504} Band changed": "\u{1F504} Band cambiata",
@@ -6653,7 +6615,7 @@ const I18N_IT = (
     "\u{1F3B5} Choose a setlist in the Live tab": "\u{1F3B5} Scegli una scaletta nella scheda Live",
     "Requested by": "Richiesta da",
     "Stop the live and save its {} song{} as a {} setlist?": "Fermare il live e salvare le sue {1} canzoni come scaletta {3}?",
-    '\u2B06 Push "{}" now?\n\nCancel keeps it on this iPad; it goes up with the next \u2B06 Push.': '\u2B06 Push di "{}" adesso?\n\nAnnulla la tiene su questo iPad; va su con il prossimo \u2B06 Push.',
+    '\u21BB Sync "{}" now?\n\nCancel keeps it on this iPad; it goes up with the next \u21BB Sync.': '\u21BB Sync di "{}" adesso?\n\nAnnulla la tiene su questo iPad; va su con il prossimo \u21BB Sync.',
     "Not pushed \u2014 make it a past gig any time from the Gigs tab": "Nessun push \u2014 puoi farne una serata passata quando vuoi dalla scheda Serate",
     "In the audience": "Tra il pubblico",
     "Opened a friends link": "Ha aperto un link amici",
@@ -6705,7 +6667,7 @@ const I18N_IT = (
     "Requested, liked or played{}": "Richieste, piaciute o suonate{}",
     "Loading\u2026": "Caricamento\u2026",
     "No songs here": "Nessuna canzone qui",
-    "No proposals yet \u2014 a \u2B06 Push sends your song and setlist changes here": "Ancora nessuna proposta \u2014 un \u2B06 Push manda qui le tue modifiche a canzoni e scalette",
+    "No proposals yet \u2014 a \u21BB Sync sends your song and setlist changes here": "Ancora nessuna proposta \u2014 un \u21BB Sync manda qui le tue modifiche a canzoni e scalette",
     "Reading\u2026": "Lettura\u2026",
     "already in the band": "gi\xE0 nella band",
     "Shown: current \u2192 both combined": "Mostrato: attuale \u2192 entrambe combinate",
@@ -6760,11 +6722,11 @@ const I18N_IT = (
     "No \u2713 Ready songs yet": "Ancora nessuna canzone \u2713 Pronta",
     "No songs with chords yet": "Ancora nessuna canzone con accordi",
     "No songs without chords": "Nessuna canzone senza accordi",
-    "Put your version into the band's song (with your next \u2B06 Push)": "Metti la tua versione nella canzone della band (con il prossimo \u2B06 Push)",
-    "Add this song of yours to the band (with your next \u2B06 Push)": "Aggiungi questa tua canzone alla band (con il prossimo \u2B06 Push)",
+    "Put your version into the band's song (with your next \u21BB Sync)": "Metti la tua versione nella canzone della band (con il prossimo \u21BB Sync)",
+    "Add this song of yours to the band (with your next \u21BB Sync)": "Aggiungi questa tua canzone alla band (con il prossimo \u21BB Sync)",
     "Withdraw the proposal": "Ritira la proposta",
-    "Propose your changes to the band's song (sent with your next \u2B06 Push)": "Proponi le tue modifiche alla canzone della band (inviate con il prossimo \u2B06 Push)",
-    "Propose this song to the band (sent with your next \u2B06 Push)": "Proponi questa canzone alla band (inviata con il prossimo \u2B06 Push)",
+    "Propose your changes to the band's song (sent with your next \u21BB Sync)": "Proponi le tue modifiche alla canzone della band (inviate con il prossimo \u21BB Sync)",
+    "Propose this song to the band (sent with your next \u21BB Sync)": "Proponi questa canzone alla band (inviata con il prossimo \u21BB Sync)",
     "\u21A9 Withdraw": "\u21A9 Ritira",
     "Delete this song of yours": "Elimina questa tua canzone",
     "Hide from this band (\u{1F648} Hidden songs brings it back)": "Nascondi in questa band (\u{1F648} Canzoni nascoste la riporta)",
@@ -6774,12 +6736,12 @@ const I18N_IT = (
     "\u{1F648} hidden in this band": "\u{1F648} nascosta in questa band",
     "no band": "nessuna band",
     "\u{1F4E4} Propose bringing back": "\u{1F4E4} Proponi di riportarla",
-    "Add it to this band (\u2B06 Push to share)": "Aggiungila a questa band (\u2B06 Push per condividerla)",
-    "Propose it to this band (sent with your next \u2B06 Push)": "Proponila a questa band (inviata con il prossimo \u2B06 Push)",
+    "Add it to this band (\u21BB Sync to share)": "Aggiungila a questa band (\u21BB Sync per condividerla)",
+    "Propose it to this band (sent with your next \u21BB Sync)": "Proponila a questa band (inviata con il prossimo \u21BB Sync)",
     "+ Band": "+ Band",
     "You already have a \u{1F464} song with this title.": "Hai gi\xE0 una canzone \u{1F464} con questo titolo.",
-    "Proposed: it goes to the band's leads with your next \u2B06 Push": "Proposta: va ai leader della band con il tuo prossimo \u2B06 Push",
-    "Proposal withdrawn (with your next \u2B06 Push)": "Proposta ritirata (con il tuo prossimo \u2B06 Push)",
+    "Proposed: it goes to the band's leads with your next \u21BB Sync": "Proposta: va ai leader della band con il tuo prossimo \u21BB Sync",
+    "Proposal withdrawn (with your next \u21BB Sync)": "Proposta ritirata (con il tuo prossimo \u21BB Sync)",
     "Proposal withdrawn": "Proposta ritirata",
     "\u2795 Setlist": "\u2795 Scaletta",
     "\u{1F5D1} Setlist": "\u{1F5D1} Scaletta",
@@ -6823,13 +6785,6 @@ const I18N_IT = (
     "Setlist created": "Scaletta creata",
     "all songs": "tutte le canzoni",
     "GitHub unreachable": "GitHub non raggiungibile",
-    "Pull from GitHub": "Pull da GitHub",
-    "Save & Pull": "Salva e Pull",
-    "Pushed to GitHub!": "Inviato su GitHub!",
-    "Your own data pushed.": "I tuoi dati sono stati inviati.",
-    "Invalid data": "Dati non validi",
-    "Pulled from GitHub!": "Ricevuto da GitHub!",
-    "Already up to date": "Gi\xE0 aggiornato",
     "Location permission denied \u2014 allow it for this site in Settings": "Permesso posizione negato \u2014 consentilo per questo sito nelle Impostazioni",
     "Couldn't get your location": "Impossibile ottenere la posizione",
     "Wrong email or password": "Email o password sbagliate",
@@ -7001,7 +6956,52 @@ const I18N_IT = (
     "Request changed": "Richiesta cambiata",
     'Moved to "{}"': 'Spostata su "{}"',
     "Removed": "Tolto",
-    "Failed: {}": "Non riuscito: {}"
+    "Failed: {}": "Non riuscito: {}",
+    "Local": "Locale",
+    "Everything is up to date": "\xC8 tutto aggiornato",
+    "Received:": "Ricevuto:",
+    "Sent to GitHub.": "Inviato su GitHub.",
+    "\u26A0 {} to decide in the Local tab.": "\u26A0 {} da decidere nella scheda Locale.",
+    "Sync failed:": "Sincronizzazione non riuscita:",
+    "Already syncing\u2026": "Sincronizzazione gi\xE0 in corso\u2026",
+    "Finish or close what you're editing first, then \u21BB Sync": "Prima finisci o chiudi quello che stai modificando, poi \u21BB Sync",
+    "\u{1F4DD} Changes on this device": "\u{1F4DD} Modifiche su questo dispositivo",
+    "Last sync": "Ultima sincronizzazione",
+    "Last sync failed:": "Ultima sincronizzazione non riuscita:",
+    "Auto-sync: sends too": "Sync automatico: invia anche",
+    "Auto-sync: only receives": "Sync automatico: riceve soltanto",
+    "When the app opens, closes or is left, it syncs by itself. Choose whether that also sends these changes, or only brings in other people's (then \u21BB Sync sends them)": "Quando l'app si apre, si chiude o viene lasciata, si sincronizza da sola. Scegli se invia anche queste modifiche o se riceve soltanto quelle degli altri (poi le invia \u21BB Sync)",
+    "\u2715 Discard": "\u2715 Scarta",
+    "\u2715 Discard all": "\u2715 Scarta tutto",
+    "Keep mine": "Tieni la mia",
+    "Keep all mine": "Tieni tutte le mie",
+    "Use the repo's": "Usa quella del repository",
+    "\u26A0 To decide": "\u26A0 Da decidere",
+    "Different in the repo too: not sent until you choose": "Diversa anche nel repository: non parte finch\xE9 non scegli",
+    "Only on this device": "Solo su questo dispositivo",
+    "Deleted here": "Eliminata qui",
+    "Goes out with the next sync": "Parte con la prossima sincronizzazione",
+    "Goes out with the next sync (band songs and setlists as a proposal)": "Parte con la prossima sincronizzazione (canzoni e scalette della band come proposta)",
+    "Nothing changed here since the last sync": "Niente di modificato qui dall'ultima sincronizzazione",
+    "Tap \u21BB Sync once: this list starts from there": "Tocca \u21BB Sync una volta: questo elenco parte da l\xEC",
+    "Add your GitHub token in \u22EF \u2192 \u{1F464} Account to sync": "Aggiungi il tuo token GitHub in \u22EF \u2192 \u{1F464} Account per sincronizzare",
+    "Band settings": "Impostazioni della band",
+    "Tag colours": "Colori delle etichette",
+    "Other settings": "Altre impostazioni",
+    "Scroll time": "Tempo di scorrimento",
+    "Highlights": "Evidenziazioni",
+    "Change discarded": "Modifica scartata",
+    "Changes discarded": "Modifiche scartate",
+    "Discard \"{}\"? It's only on this device, so it's gone for good.": 'Scartare "{}"? \xC8 solo su questo dispositivo, quindi sparisce per sempre.',
+    'Bring "{}" back?': 'Riportare indietro "{}"?',
+    'Discard your changes to "{}"? It goes back to the version in the repo.': 'Scartare le tue modifiche a "{}"? Torna alla versione del repository.',
+    "Discard all {} changes on this device? Everything goes back to the version in the repo.": "Scartare tutte le {} modifiche su questo dispositivo? Tutto torna alla versione del repository.",
+    "Discard all {} changes on this device? Everything goes back to the version in the repo.\n\nOnly on this device, gone for good: {}": "Scartare tutte le {} modifiche su questo dispositivo? Tutto torna alla versione del repository.\n\nSolo su questo dispositivo, spariscono per sempre: {}",
+    "Keep this device's version of everything listed here? The next sync sends it over the repo's.": "Tenere la versione di questo dispositivo per tutto quello elencato qui? La prossima sincronizzazione la scrive sopra quella del repository.",
+    "Your changes on this device that haven't been sent yet: look, discard": "Le tue modifiche su questo dispositivo non ancora inviate: guardale, scartale",
+    "Go back to the version in the repo": "Torna alla versione del repository",
+    "Send this device's version with the next sync": "Invia la versione di questo dispositivo con la prossima sincronizzazione",
+    "Brings in the band's latest songs and setlists, sends your changes, and updates the app if there is a newer build. It also runs by itself when the app opens and closes": "Riceve le ultime canzoni e scalette della band, invia le tue modifiche e aggiorna l'app se c'\xE8 una versione pi\xF9 nuova. Parte anche da solo quando l'app si apre e si chiude"
   }
 );
 const I18N_EXACT = /* @__PURE__ */ new Map(), I18N_PAT = [];
@@ -7189,7 +7189,7 @@ const V2_BAND_SONG_FIELDS = ["key", "harp", "tryOut", "attrs", "hidden", "dur"];
 const V2_USER_SONG_FIELDS = ["capo", "autoSecs", "lyricsOnly", "hl"];
 const V2_CAT_FIELDS = ["title", "artist", "tags"];
 const MINE_LINK = ["from", "fromSha", "fromSig"];
-const V2_DB_SKIP = ["songs", "setlists", "tuneUp", "chordsAsPlayed", "userSettings", "baseSha"];
+const V2_DB_SKIP = ["songs", "setlists", "tuneUp", "chordsAsPlayed", "userSettings", "baseSha", "syncId"];
 const V2_BAND_SKIP = ["songs", "members", "rev", "setlists", "tuneUp", "name"];
 function dataRepoOf(cfg) {
   return { owner: DATA_OWNER, repo: DATA_REPO, branch: DATA_BRANCH };
@@ -7566,7 +7566,7 @@ async function repoGetFile(cfg, path, onBranch, inRepo) {
   const err = await res.json().catch(() => ({}));
   throw new Error(err.message || "GET ".concat(res.status));
 }
-const NO_TOKEN = "Set your GitHub token first (\u2B06 Push settings): the data is in a private repo";
+const NO_TOKEN = "Set your GitHub token first (\u21BB Sync settings): the data is in a private repo";
 async function fetchRepoData(cfg) {
   cfg = cfg || getGithubConfig();
   if (!(cfg == null ? void 0 : cfg.token)) throw new Error(NO_TOKEN);
@@ -7597,14 +7597,14 @@ function clearGithubConfig() {
   document.getElementById("gh-token").value = "";
   toast("GitHub settings cleared");
 }
-let ghConfigIntent = "push";
+let ghConfigIntent = "sync";
 function openGithubConfigModal(intent) {
-  ghConfigIntent = intent || "push";
+  ghConfigIntent = intent || "sync";
   const cfg = getGithubConfig() || {};
   document.getElementById("gh-token").value = cfg.token || "";
   document.getElementById("gh-repo-label").textContent = "".concat(DATA_OWNER, "/").concat(DATA_REPO, " \xB7 ").concat(DATA_BRANCH);
-  document.getElementById("github-modal-title").textContent = ghConfigIntent === "pull" ? "Pull from GitHub" : ghConfigIntent === "none" ? "GitHub token" : "Push to GitHub";
-  document.getElementById("gh-save-btn").textContent = ghConfigIntent === "pull" ? "Save & Pull" : ghConfigIntent === "none" ? "Save" : "Save & Push";
+  document.getElementById("github-modal-title").textContent = "GitHub token";
+  document.getElementById("gh-save-btn").textContent = ghConfigIntent === "none" ? "Save" : "Save & Sync";
   openModal("github-modal");
   document.getElementById("gh-token").focus();
 }
@@ -7634,12 +7634,8 @@ async function saveGithubConfig() {
     setTimeout(hardReloadPage, 600);
     return;
   }
-  if (ghConfigIntent === "pull") doPull(cfg);
-  else if (ghConfigIntent === "none") toast("Token saved");
-  else doPush(cfg);
-}
-async function pushToGithub() {
-  openGithubConfigModal("push");
+  if (ghConfigIntent === "none") toast("Token saved");
+  else syncNow();
 }
 async function repoGetWithSha(cfg, path, headers) {
   const url = "https://api.github.com/repos/".concat(cfg.owner, "/").concat(cfg.repo, "/contents/").concat(path, "?ref=").concat(encodeURIComponent(cfg.branch), "&_=").concat(Date.now());
@@ -7676,70 +7672,585 @@ async function repoPutFile(cfg, path, text, sha, headers) {
     throw new Error("".concat(path, ": ").concat(e.message || "PUT " + r.status));
   }
 }
-async function doPush(cfg) {
-  var _a2, _b2;
-  const btn = document.getElementById("btn-push");
-  btn.disabled = true;
-  btn.textContent = "\u2191\u2026";
-  try {
-    const headers = {
-      "Authorization": "token ".concat(cfg.token),
-      "Content-Type": "application/json",
-      "Accept": "application/vnd.github.v3+json"
+let syncBase = null, syncBaseLoaded = null, syncBusy = 0, syncRunNo = 0, syncErr = "", syncPend = [];
+const SYNC_DROP_KEY = "rep_sync_drop_" + PROFILE + DATA_NS;
+const SYNC_SEND_KEY = "rep_sync_autosend";
+function syncIdb(mode, fn) {
+  return new Promise((ok, no) => {
+    const t = setTimeout(() => no(new Error("this device's storage doesn't answer")), 4e3);
+    const end = (f, v) => {
+      clearTimeout(t);
+      f(v);
     };
-    await ghLoginEnsure(cfg);
-    const userPath = userFileName(cfg), ucfg = personalCfg(cfg);
-    await ensureBranch(cfg, ucfg.branch, headers, PERSONAL_REPO);
-    const minePath = mineFileName(cfg);
-    const [cat, band, user, mine] = await Promise.all([
-      repoGetWithSha(cfg, SONGS_FILE, headers),
-      repoGetWithSha(cfg, BAND_FILE, headers),
-      repoGetWithSha(ucfg, userPath, headers),
-      repoGetWithSha(ucfg, minePath, headers)
-    ]);
-    if (!user.json) user.from = await personalGet(cfg, userPath);
-    if (!mine.json) mine.from = await personalGet(cfg, minePath);
-    const fbCaps = liveSignedIn() && fbIsAdmin === false && fbRole !== null && fbRole !== "lead";
-    const lead = (((_b2 = (_a2 = band.json) == null ? void 0 : _a2.members) == null ? void 0 : _b2[dataLogin(cfg)]) === "lead" || isAdmin()) && !fbCaps;
-    let catIn = cat.json;
-    if (lead) {
-      catIn = JSON.parse(JSON.stringify(cat.json || { songs: {} }));
-      await sharePickUp(cfg, catIn);
-    }
-    const out = decomposeDb(db, catIn, band.json, user.json || user.from, dataLogin(cfg), mine.json || mine.from);
-    const files = [[SONGS_FILE, out.cat, cat, cfg, true], [BAND_FILE, out.band, band, cfg, true], [userPath, out.user, user, ucfg, false]];
-    if (mine.json || mine.from || Object.keys(out.mine.songs).length) files.push([minePath, out.mine, mine, ucfg, false]);
-    let wrote = 0, held = 0;
-    for (const [path, obj, prev, c, shared] of files) {
-      if (prev.json) {
-        const same = { ...obj };
-        if ("rev" in same) same.rev = prev.json.rev;
-        if (JSON.stringify(same) === JSON.stringify(prev.json)) continue;
-      }
-      if (shared && !lead) {
-        held++;
-        continue;
-      }
-      await repoPutFile(c, path, JSON.stringify(obj, null, 1), prev.sha, headers);
-      wrote++;
-    }
-    let proposed = 0;
-    if (!lead) proposed = await proposalWrite(cfg, ucfg, headers, cat.json, band.json);
-    save();
-    const msg = [];
-    if (wrote) msg.push(lead ? "Pushed to GitHub!" : "Your own data pushed.");
-    if (proposed) msg.push("".concat(proposed, " change").concat(proposed > 1 ? "s" : "", " (songs or setlists) sent to the band's leads as a proposal."));
-    toast(msg.join(" ") || "Nothing to push: the repo already matches", msg.length > 1 ? 5500 : 2600);
-    if (lead && liveCanRun() === true) {
-      await liveArchiveFlush();
-      fbBackupPush(cfg);
-    }
-  } catch (err) {
-    toast("Push failed: " + err.message, 4e3);
-  } finally {
-    btn.disabled = false;
-    btn.textContent = "\u2B06 Push";
+    const o = indexedDB.open("rep_sync", 1);
+    o.onupgradeneeded = () => o.result.createObjectStore("kv");
+    o.onerror = () => end(no, o.error);
+    o.onsuccess = () => {
+      const tx = o.result.transaction("kv", mode), q = fn(tx.objectStore("kv"));
+      tx.oncomplete = () => {
+        o.result.close();
+        end(ok, q.result);
+      };
+      tx.onerror = tx.onabort = () => {
+        o.result.close();
+        end(no, tx.error);
+      };
+    };
+  });
+}
+function syncBaseLoad() {
+  return syncBaseLoaded || (syncBaseLoaded = syncIdb("readonly", (st) => st.get(STORAGE_KEY)).then((v) => {
+    syncBase = v || null;
+  }, () => {
+  }));
+}
+function syncBaseSave() {
+  return syncIdb("readwrite", (st) => st.put(syncBase, STORAGE_KEY)).catch(() => {
+  });
+}
+function syncBaseOk() {
+  return !!syncBase && syncBase.id === db.syncId && syncBase.login === dataLogin(getGithubConfig());
+}
+function syncAutoSend() {
+  return localStorage.getItem(SYNC_SEND_KEY) !== "0";
+}
+const SYNC_META = ["bandHidden", "bandEntry", "fromSha", "fromSig", "share", "land", "tmp"];
+const SYNC_KIND = ["mine", "ref", "propose", "from"];
+const SYNC_KEYS_SKIP = [...V2_DB_SKIP, "tuneMemo", "tuneKeyMemo", "songTally"];
+const syncSame = (a, b) => JSON.stringify(canonVal(a)) === JSON.stringify(canonVal(b));
+function syncSongRest(s) {
+  const o = {};
+  Object.keys(s).forEach((k) => {
+    if (k !== "crd" && !SYNC_META.includes(k)) o[k] = s[k];
+  });
+  if (String(o.capo) === "0") o.capo = "";
+  return o;
+}
+function syncSheetTrip(s, tune) {
+  const play = playKeyFor(s, tune), orig = (s.origKey || "").trim();
+  return s.crd && play && parseKeyName(orig) ? crdInKey(crdInKey(s.crd, play, orig), orig, play) : s.crd || "";
+}
+function syncSongEq(a, b, tune) {
+  if (!syncSame(syncSongRest(a), syncSongRest(b))) return false;
+  return (a.crd || "") === (b.crd || "") || syncSheetTrip(a, tune) === (b.crd || "") || syncSheetTrip(b, tune) === (a.crd || "");
+}
+function syncSetEq(a, b) {
+  const c = (sl) => ({ ...sl, items: (sl.items || []).map(({ iid, collapsed, ...it }) => it) });
+  return syncSame(c(a), c(b));
+}
+function syncFlip(d, tune) {
+  if (!d || !!d.tuneUp === !!tune) return d;
+  const c = deepCopy(d);
+  flipTune(c, !!tune);
+  return c;
+}
+const syncById = (arr) => new Map((arr || []).filter((x) => !x.tmp).map((x) => [x.id, x]));
+function syncDiff(base, cur) {
+  const B = syncFlip(base, cur.tuneUp), out = [];
+  const list = (b, c, pre, eq, name) => {
+    const bm = syncById(b), cm = syncById(c);
+    cm.forEach((x, id) => {
+      const was = bm.get(id);
+      if (!was) out.push({ key: pre + id, type: "add", title: name(x), now: x });
+      else if (!eq(was, x)) out.push({ key: pre + id, type: "edit", title: name(x), was, now: x });
+    });
+    bm.forEach((x, id) => {
+      if (!cm.has(id)) out.push({ key: pre + id, type: "del", title: name(x), was: x });
+    });
+  };
+  list(B.songs, cur.songs, "s:", (a, b) => syncSongEq(a, b, cur.tuneUp), (s) => s.title || "(untitled)");
+  list(B.setlists, cur.setlists, "l:", syncSetEq, (sl) => sl.name || "(unnamed)");
+  const tune = !!base.tuneUp !== !!cur.tuneUp;
+  const keys = [.../* @__PURE__ */ new Set([...Object.keys(B), ...Object.keys(cur)])].filter((k) => !SYNC_KEYS_SKIP.includes(k) && !syncSame(B[k], cur[k]));
+  if (tune || keys.length) out.push({ key: "set", type: "set", title: "Band settings", tune, keys });
+  return out;
+}
+function syncMergeSong(b, l, r, tune) {
+  if (syncSongEq(l, b, tune) || syncSongEq(l, r, tune)) return { x: r };
+  if (syncSongEq(r, b, tune)) return { x: l };
+  const kind = (s) => SYNC_KIND.map((k) => s[k]);
+  if (!syncSame(kind(l), kind(b)) || !syncSame(kind(r), kind(b))) return { x: l, clash: true };
+  const m = deepCopy(r);
+  let clash = false;
+  const L = syncSongRest(l), R = syncSongRest(r), B = syncSongRest(b);
+  for (const k of /* @__PURE__ */ new Set([...Object.keys(L), ...Object.keys(R), ...Object.keys(B)])) {
+    if (syncSame(L[k], B[k]) || syncSame(L[k], R[k])) continue;
+    if (!syncSame(R[k], B[k])) clash = true;
+    if (l[k] === void 0) delete m[k];
+    else m[k] = l[k];
   }
+  const pm = playKeyFor(m, tune), at = (s) => {
+    const p = playKeyFor(s, tune);
+    return p && pm ? crdInKey(s.crd, p, pm) : s.crd || "";
+  };
+  const cb = at(b), cl = at(l), cr = at(r);
+  if (cl === cb || cl === cr) m.crd = cr;
+  else if (cr === cb) m.crd = cl;
+  else {
+    const d = diff3(cb, cl, cr);
+    m.crd = d.ok ? d.text : cl;
+    if (!d.ok) clash = true;
+  }
+  return { x: m, clash };
+}
+function syncMergeSet(b, l, r) {
+  if (syncSetEq(l, b) || syncSetEq(l, r)) {
+    const f = new Map((l.items || []).map((it) => [it.iid, it.collapsed]));
+    return { x: { ...r, items: (r.items || []).map((it) => it.type === "section" && f.has(it.iid) ? { ...it, collapsed: !!f.get(it.iid) } : it) } };
+  }
+  if (syncSetEq(r, b)) return { x: l };
+  const m = deepCopy(r);
+  let clash = false;
+  for (const k of /* @__PURE__ */ new Set([...Object.keys(l), ...Object.keys(r), ...Object.keys(b)])) {
+    if (k === "items" || syncSame(l[k], b[k]) || syncSame(l[k], r[k])) continue;
+    if (!syncSame(r[k], b[k])) clash = true;
+    if (l[k] === void 0) delete m[k];
+    else m[k] = l[k];
+  }
+  const ops = (x) => {
+    var _a2;
+    const plain = ({ mine, ...sl }) => deepCopy(sl), base = { band: { setlists: [plain(b)] } };
+    return ((_a2 = setlistOps(base, base, /* @__PURE__ */ new Set(), { setlists: [{ ...plain(x), items: deepCopy(x.items || []) }] })[0]) == null ? void 0 : _a2.items) || [];
+  };
+  const lo = ops(l), ro = ops(r), hit = (o) => o.op === "set" || o.op === "remove";
+  if (lo.some((o) => hit(o) && ro.some((q) => hit(q) && q.iid === o.iid && JSON.stringify([q.op, q.changes]) !== JSON.stringify([o.op, o.changes])))) clash = true;
+  setlistApply(m, { items: lo });
+  return { x: m, clash };
+}
+function syncMerge(base, loc, rem, hold = {}, fresh = false) {
+  const H = {}, tune = !base || !!loc.tuneUp !== !!base.tuneUp ? !!loc.tuneUp : !!rem.tuneUp;
+  const B = syncFlip(base, tune), L = syncFlip(loc, tune), R = syncFlip(rem, tune);
+  const list = (what, pre, eq, merge) => {
+    const bm = syncById(B == null ? void 0 : B[what]), lm = syncById(L[what]), rm = syncById(R[what]), out = [];
+    const mark = (id) => {
+      if (!fresh) H[pre + id] = true;
+    };
+    rm.forEach((r, id) => {
+      const l = lm.get(id), b = bm.get(id);
+      if (!l) {
+        if (!b || !eq(b, r)) out.push(r);
+        return;
+      }
+      if (!b) {
+        if (eq(l, r)) out.push(r);
+        else {
+          out.push(l);
+          mark(id);
+        }
+        return;
+      }
+      const m = merge(b, l, r);
+      out.push(m.x);
+      if (m.clash || hold[pre + id] && !eq(m.x, r)) mark(id);
+    });
+    lm.forEach((l, id) => {
+      if (rm.has(id)) return;
+      const b = bm.get(id);
+      if (b && eq(b, l)) return;
+      out.push(l);
+      if (b || !base || hold[pre + id]) mark(id);
+    });
+    return out;
+  };
+  const d = { ...R, tuneUp: tune, chordsAsPlayed: true };
+  d.songs = list("songs", "s:", (a, b) => syncSongEq(a, b, tune), (b, l, r) => syncMergeSong(b, l, r, tune));
+  d.setlists = list("setlists", "l:", syncSetEq, syncMergeSet);
+  let set = !base && !!loc.tuneUp !== !!rem.tuneUp;
+  const three = (l, b, r, put) => {
+    if (syncSame(l, r) || base && syncSame(l, b)) return;
+    if (!base || !syncSame(r, b)) set = true;
+    put(l);
+  };
+  for (const k of /* @__PURE__ */ new Set([...Object.keys(L), ...Object.keys(R), ...Object.keys(B || {})])) {
+    if (SYNC_KEYS_SKIP.includes(k)) continue;
+    if (k === "tagMeta") {
+      const l = L.tagMeta || {}, r = R.tagMeta || {}, b = (B == null ? void 0 : B.tagMeta) || {};
+      d.tagMeta = { ...r };
+      for (const t of /* @__PURE__ */ new Set([...Object.keys(l), ...Object.keys(r), ...Object.keys(b)])) three(l[t], b[t], r[t], (v) => {
+        if (v === void 0) delete d.tagMeta[t];
+        else d.tagMeta[t] = v;
+      });
+    } else three(L[k], B == null ? void 0 : B[k], R[k], (v) => {
+      if (v === void 0) delete d[k];
+      else d[k] = v;
+    });
+  }
+  if (set && !fresh || hold.set && syncDiff(rem, d).some((x) => x.key === "set")) H.set = true;
+  return { db: d, hold: H };
+}
+function syncOut(m, rem, hold) {
+  const tune = hold.set ? !!rem.tuneUp : !!m.tuneUp, X = syncFlip(m, tune), R = syncFlip(rem, tune);
+  const pick = (what, pre, eq) => {
+    const xm = syncById(X[what]), rm = syncById(R[what]), out = [];
+    rm.forEach((r, id) => {
+      const x = xm.get(id);
+      if (hold[pre + id]) out.push(r);
+      else if (x) out.push(eq(x, r) ? r : x);
+    });
+    xm.forEach((x, id) => {
+      if (!rm.has(id) && !hold[pre + id]) out.push(x);
+    });
+    return out;
+  };
+  return { ...hold.set ? R : X, songs: pick("songs", "s:", (a, b) => syncSongEq(a, b, tune)), setlists: pick("setlists", "l:", syncSetEq) };
+}
+function syncCompose(cat, band, user, mine, head) {
+  const d = composeDb(...[cat || { songs: {} }, band, user, mine].map((x) => x ? deepCopy(x) : null));
+  if (!d.tagMeta) d.tagMeta = {};
+  const keep = db;
+  db = d;
+  try {
+    migrateAll();
+  } finally {
+    db = keep;
+  }
+  if (head) d.baseSha = head;
+  return d;
+}
+function syncUiBusy() {
+  return !!inlineEditId || !!slEditSongId || [...document.querySelectorAll(".overlay:not(.hidden)")].some((o) => o.id !== "crd-reader");
+}
+function syncSettings(b, r) {
+  const l = collectUserSettings(), o = {};
+  Object.keys(l).forEach((k) => {
+    o[k] = b && k in b && b[k] !== l[k] ? l[k] : r && k in r ? r[k] : l[k];
+  });
+  return o;
+}
+const SYNC_RACE = /does not match|409|but expected/i;
+async function syncRun(o = {}) {
+  if (syncBusy && Date.now() - syncBusy < 45e3) return { busy: true };
+  syncBusy = Date.now();
+  const run = ++syncRunNo, btn = document.getElementById("btn-sync");
+  btn.disabled = true;
+  btn.classList.add("spin");
+  try {
+    await syncBaseLoad();
+    for (let i = 0; ; i++) {
+      try {
+        const r = await syncOnce(run, o);
+        syncErr = "";
+        return r;
+      } catch (e) {
+        if (i >= 2 || !SYNC_RACE.test(e.message)) throw e;
+      }
+    }
+  } catch (e) {
+    if (run === syncRunNo) syncErr = e.message;
+    throw e;
+  } finally {
+    if (run === syncRunNo) {
+      syncBusy = 0;
+      btn.disabled = false;
+      btn.classList.remove("spin");
+    }
+    syncLocalRefresh();
+  }
+}
+async function syncOnce(run, { send = true, manual = false, close = false }) {
+  var _a2, _b2;
+  const alive = () => {
+    if (run !== syncRunNo) throw new Error("a newer sync took over");
+  };
+  const cfg = getGithubConfig();
+  if (!(cfg == null ? void 0 : cfg.token)) throw new Error(NO_TOKEN);
+  const headers = { "Authorization": "token ".concat(cfg.token), "Content-Type": "application/json", "Accept": "application/vnd.github.v3+json" };
+  await ghLoginEnsure(cfg);
+  const login = dataLogin(cfg), ucfg = personalCfg(cfg), userPath = userFileName(cfg), minePath = mineFileName(cfg);
+  const base = syncBaseOk() ? syncBase : null;
+  const head = await dataHead(cfg);
+  const [cat, band, user, mine] = await Promise.all([
+    repoGetWithSha(cfg, SONGS_FILE, headers),
+    repoGetWithSha(cfg, BAND_FILE, headers),
+    repoGetWithSha(ucfg, userPath, headers),
+    repoGetWithSha(ucfg, minePath, headers),
+    send ? ensureBranch(cfg, ucfg.branch, headers, PERSONAL_REPO) : null
+  ]);
+  const fresh = !band.json;
+  if (fresh && (base || !manual || !send)) throw new Error("".concat(BAND_FILE, " not found"));
+  if (!cat.json && !fresh) throw new Error("".concat(SONGS_FILE, " not found"));
+  if ((base == null ? void 0 : base.hasUser) && !user.json || (base == null ? void 0 : base.hasMine) && !mine.json) throw new Error("your own files can't be reached");
+  if (!user.json) user.from = await personalGet(cfg, userPath);
+  if (!mine.json) mine.from = await personalGet(cfg, minePath);
+  alive();
+  const rem = syncCompose(cat.json, band.json || { songs: {}, setlists: [] }, user.json || user.from, mine.json || mine.from, head);
+  if ((base == null ? void 0 : base.data.songs.length) && !rem.songs.length) throw new Error("the repo came back empty");
+  db.setlists.forEach((sl) => (sl.items || []).forEach((it) => {
+    if (!it.iid) it.iid = uid();
+  }));
+  const before = { ...db, songs: db.songs.filter((s) => !s.tmp) }, tmp = db.songs.filter((s) => s.tmp);
+  const m = syncMerge(base == null ? void 0 : base.data, before, rem, base == null ? void 0 : base.hold, fresh);
+  const incoming = syncDiff(before, m.db);
+  if (incoming.length && (syncUiBusy() || liveRec && !manual)) return { later: true };
+  const settings = syncSettings(base == null ? void 0 : base.data.userSettings, rem.userSettings);
+  const wasOpen = crdSongId && JSON.stringify(db.songs.find((s) => s.id === crdSongId));
+  const setBase = (data, hold2) => {
+    syncBase = { id: uid(), login, at: Date.now(), data, hold: hold2, hasUser: !!user.json, hasMine: !!mine.json };
+    db.syncId = syncBase.id;
+    save();
+    return syncBaseSave();
+  };
+  db = deepCopy(m.db);
+  db.songs.push(...tmp);
+  applyUserSettings(settings);
+  await setBase(rem, m.hold);
+  if (incoming.length || !syncSame(settings, base == null ? void 0 : base.data.userSettings)) {
+    renderAll();
+    const s = crdSongId && db.songs.find((x) => x.id === crdSongId);
+    if (s && JSON.stringify(s) !== wasOpen) {
+      crdEditKey = s.key || "";
+      crdEditTKey = deriveDefaultTKey(s);
+      renderCrdBody();
+    }
+  }
+  const res = { incoming, sent: 0, proposed: 0, held: Object.keys(m.hold).length };
+  if (!send) return res;
+  const fbCaps = liveSignedIn() && fbIsAdmin === false && fbRole !== null && fbRole !== "lead";
+  const lead = (fresh || ((_b2 = (_a2 = band.json) == null ? void 0 : _a2.members) == null ? void 0 : _b2[login]) === "lead" || isAdmin()) && !fbCaps;
+  const d = syncOut(m.db, rem, m.hold), as = new Map(m.db.songs.map((s) => [s.id, JSON.stringify(s)]));
+  let catIn = cat.json;
+  if (lead) {
+    catIn = deepCopy(cat.json || { songs: {} });
+    await sharePickUp(cfg, catIn);
+    alive();
+  }
+  const out = decomposeDb(d, catIn, band.json, user.json || user.from, login, mine.json || mine.from);
+  const files = [[userPath, out.user, user, ucfg, false]];
+  if (mine.json || mine.from || Object.keys(out.mine.songs).length) files.push([minePath, out.mine, mine, ucfg, false]);
+  files.push([SONGS_FILE, out.cat, cat, cfg, true], [BAND_FILE, out.band, band, cfg, true]);
+  for (const [path, obj, prev, c, shared] of files) {
+    if (shared && !lead) continue;
+    if (prev.json) {
+      const same = { ...obj };
+      if ("rev" in same) same.rev = prev.json.rev;
+      if (JSON.stringify(same) === JSON.stringify(prev.json)) continue;
+    }
+    alive();
+    await repoPutFile(c, path, JSON.stringify(obj, null, 1), prev.sha, headers);
+    prev.json = obj;
+    res.sent++;
+  }
+  if (!lead) res.proposed = await proposalWrite(cfg, ucfg, headers, cat.json, band.json, d);
+  alive();
+  const now = syncCompose(lead ? out.cat : cat.json, lead ? out.band : band.json, out.user, out.mine, res.sent && lead ? await dataHead(cfg).catch(() => head) : head);
+  alive();
+  if (!!now.tuneUp === !!db.tuneUp) {
+    const nm = syncById(now.songs);
+    db.songs = db.songs.map((s) => {
+      const n = nm.get(s.id);
+      return n && !s.tmp && !m.hold["s:" + s.id] && as.get(s.id) === JSON.stringify(s) && (lead || syncSongEq(s, n, db.tuneUp)) ? deepCopy(n) : s;
+    });
+  }
+  db.baseSha = now.baseSha;
+  const hold = {};
+  Object.keys(m.hold).forEach((k) => {
+    if (syncBase.hold[k]) hold[k] = true;
+  });
+  await setBase(now, hold);
+  if (lead && !close && liveCanRun() === true) {
+    await liveArchiveFlush();
+    fbBackupPush(cfg, !manual);
+  }
+  return res;
+}
+function syncNames(list) {
+  const n = list.map((x) => x.title);
+  return n.length > 4 ? n.slice(0, 4).join(", ") + " +" + (n.length - 4) : n.join(", ");
+}
+async function syncNow(appToo = true) {
+  var _a2;
+  if (IS_GUEST) return updateCheckNow();
+  if (!((_a2 = getGithubConfig()) == null ? void 0 : _a2.token)) {
+    openGithubConfigModal("sync");
+    return;
+  }
+  let msg = [], ok = false;
+  try {
+    const r = await syncRun({ manual: true });
+    if (r.busy) {
+      toast("Already syncing\u2026");
+      return;
+    }
+    if (r.later) {
+      toast("Finish or close what you're editing first, then \u21BB Sync", 4500);
+      return;
+    }
+    ok = true;
+    if (r.incoming.length) msg.push(tr("Received:") + " " + syncNames(r.incoming.map((x) => ({ title: tr(x.title) }))) + ".");
+    if (r.sent) msg.push(tr("Sent to GitHub."));
+    if (r.proposed) msg.push(tr("".concat(r.proposed, " change").concat(r.proposed > 1 ? "s" : "", " (songs or setlists) sent to the band's leads as a proposal.")));
+    if (r.held) msg.push(tr("\u26A0 ".concat(r.held, " to decide in the Local tab.")));
+    proposalsRefresh(true);
+  } catch (e) {
+    msg = [tr("Sync failed: " + e.message)];
+  }
+  const u = appToo && await updateCheck(true);
+  if (u === "new" && ok) {
+    toast("Updating\u2026");
+    hardReloadPage();
+    return;
+  }
+  toast(msg.join(" ") || "Everything is up to date", msg.length > 1 || !ok ? 5500 : 3e3);
+}
+async function syncAuto(close) {
+  var _a2, _b2;
+  if (IS_GUEST || liveRec || !((_a2 = getGithubConfig()) == null ? void 0 : _a2.token)) return;
+  await syncBaseLoad();
+  if (close && !(syncBaseOk() && syncAutoSend() && syncDiff(syncBase.data, db).some((x) => !syncBase.hold[x.key]))) return;
+  if (!close && syncBaseOk() && !syncErr && Date.now() - syncBase.at < 6e4) return;
+  try {
+    const r = await syncRun({ send: syncAutoSend(), close });
+    if ((_b2 = r.incoming) == null ? void 0 : _b2.length) toast(tr("Received:") + " " + syncNames(r.incoming.map((x) => ({ title: tr(x.title) }))), 4e3);
+  } catch (e) {
+    if (close && document.visibilityState === "visible") setTimeout(() => syncAuto(false), 1500);
+  }
+}
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden") syncAuto(true);
+  else setTimeout(() => syncAuto(false), 800);
+});
+function syncReceive() {
+  syncRun({ send: false }).catch(() => {
+  });
+}
+function syncBaseTake(s) {
+  if (!syncBaseOk() || !!syncBase.data.tuneUp !== !!db.tuneUp) return;
+  const l = syncBase.data.songs, k = l.findIndex((x) => x.id === s.id);
+  if (k < 0) l.push(deepCopy(s));
+  else l[k] = deepCopy(s);
+  delete syncBase.hold["s:" + s.id];
+  syncBaseSave();
+}
+let _syncLT;
+function syncLocalSoon() {
+  clearTimeout(_syncLT);
+  _syncLT = setTimeout(syncLocalRefresh, 300);
+}
+function syncLocalRefresh() {
+  var _a2;
+  syncPend = !IS_GUEST && syncBaseOk() ? syncDiff(syncBase.data, db) : [];
+  if (syncBaseOk()) Object.keys(syncBase.hold).forEach((k) => {
+    if (!syncPend.some((x) => x.key === k)) delete syncBase.hold[k];
+  });
+  const g = document.getElementById("local-badge");
+  if (g) {
+    g.textContent = syncPend.length;
+    g.classList.toggle("hidden", !syncPend.length);
+  }
+  if ((_a2 = document.getElementById("tab-local")) == null ? void 0 : _a2.classList.contains("active")) renderLocalTab();
+}
+function setSyncAutoSend(on) {
+  localStorage.setItem(SYNC_SEND_KEY, on ? "1" : "0");
+}
+const SYNC_FIELD = { ...PROP_FIELD, capo: "Capo", autoSecs: "Scroll time", lyricsOnly: "Lyrics only", hl: "Highlights", mine: "Only for me", ref: "Only for me", propose: "Proposed", name: "Name", type: "Type", date: "Date", liveType: "Kind", img: "Image" };
+function syncVal(k, v) {
+  if (k === "img" || k === "hl") return v && v.length ? "\u2713" : "\u2014";
+  if (k === "dur" || k === "autoSecs") return v ? durFmt(v) : "\u2014";
+  return propShow(propNorm(v));
+}
+function syncRowDetail(x) {
+  var _a2;
+  if (x.type === "set") return [x.tune && "Half-step down tuning", x.keys.includes("tagMeta") && "Tag colours", x.keys.some((k) => k !== "tagMeta") && "Other settings"].filter(Boolean).map((t) => "<div>".concat(t, "</div>")).join("");
+  if (x.type !== "edit") return "";
+  const fields = [.../* @__PURE__ */ new Set([...Object.keys(x.was), ...Object.keys(x.now)])].filter((k) => k !== "crd" && k !== "items" && k !== "from" && !SYNC_META.includes(k) && !syncSame(x.was[k], x.now[k]));
+  let h = fields.map((k) => "<div><span>".concat(esc(SYNC_FIELD[k] || k), '</span>: <span class="no-tr">').concat(syncVal(k, x.was[k]), " \u2192 ").concat(syncVal(k, x.now[k]), "</span></div>")).join("");
+  if (x.key[0] === "s") {
+    const p0 = playKeyFor(x.was, db.tuneUp), p1 = playKeyFor(x.now, db.tuneUp), was = p0 && p1 ? crdInKey(x.was.crd, p0, p1) : x.was.crd || "";
+    if (was !== (x.now.crd || "")) h += '<details><summary>Chords</summary><div class="prop-diff">'.concat(propLineDiff(was, x.now.crd || ""), "</div></details>");
+  } else {
+    const plain = ({ mine, ...sl }) => deepCopy(sl), b = { band: { setlists: [plain(x.was)] } };
+    const nm = (it) => {
+      var _a3;
+      return it.type === "song" ? ((_a3 = db.songs.find((s) => s.id === it.songId)) == null ? void 0 : _a3.title) || "?" : it.name || "\u2014";
+    };
+    const ops = ((_a2 = setlistOps(b, b, /* @__PURE__ */ new Set(), { setlists: [plain(x.now)] })[0]) == null ? void 0 : _a2.items) || [];
+    h += ops.map((op) => '<div class="no-tr">'.concat({ remove: "\u2212", insert: "+", move: "\u2195", set: "\u270E" }[op.op], " ").concat(esc(nm(op.item || {})), "</div>")).join("");
+  }
+  return h;
+}
+function renderLocalTab() {
+  var _a2;
+  const root = document.getElementById("local-root");
+  if (!root) return;
+  const token = !!((_a2 = getGithubConfig()) == null ? void 0 : _a2.token), ready = syncBaseOk(), hold = ready ? syncBase.hold : {};
+  const icon = { add: "+", edit: "\u270E", del: "\u2212", set: "\u2699" };
+  const row = (x) => '<div class="adm-song local-row"><div class="adm-song-t"><b>'.concat(icon[x.type], " ").concat(x.key[0] === "l" ? "\u2261 " : "").concat(esc(x.type === "set" ? tr(x.title) : x.title), '</b></div>\n      <div class="adm-btns">').concat(hold[x.key] ? '<button class="btn btn-secondary btn-sm" onclick="localKeep('.concat(jsq(x.key), ')" title="Send this device\'s version with the next sync">Keep mine</button>') : "", '\n      <button class="btn btn-secondary btn-sm" onclick="localDiscard(').concat(jsq(x.key), ')" title="Go back to the version in the repo">').concat(hold[x.key] ? "Use the repo's" : "\u2715 Discard", '</button></div>\n      <div class="local-what">').concat(hold[x.key] ? '<div class="adm-warn">Different in the repo too: not sent until you choose</div>' : "").concat(x.type === "add" ? "<div>Only on this device</div>" : x.type === "del" ? "<div>Deleted here</div>" : syncRowDetail(x), "</div></div>");
+  const held = syncPend.filter((x) => hold[x.key]), free = syncPend.filter((x) => !hold[x.key]);
+  root.innerHTML = '<div class="live-bar"><h3 class="live-req-h">\u{1F4DD} Changes on this device</h3>\n      <span class="live-status">'.concat(ready ? "<span>Last sync</span> ".concat(esc(new Date(syncBase.at).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }))) : "", '</span>\n      <span class="live-bar-right">\n        <label class="tune-toggle cb" title="When the app opens, closes or is left, it syncs by itself. Choose whether that also sends these changes, or only brings in other people\'s (then \u21BB Sync sends them)"><input type="checkbox" ').concat(syncAutoSend() ? "checked" : "", ' onchange="setSyncAutoSend(this.checked); this.blur()"><span class="cb-on">Auto-sync: sends too</span><span class="cb-off">Auto-sync: only receives</span></label>\n        ').concat(syncPend.length > 1 ? '<button class="btn btn-secondary btn-sm" onclick="localDiscardAll()">\u2715 Discard all</button>' : "", "</span></div>\n    ").concat(syncErr ? '<div class="live-err"><span>Last sync failed:</span> <span>'.concat(esc(syncErr), "</span></div>") : "", "\n    ").concat(!token ? '<div class="empty" style="padding:30px 10px">Add your GitHub token in \u22EF \u2192 \u{1F464} Account to sync</div>' : !ready ? '<div class="empty" style="padding:30px 10px">Tap \u21BB Sync once: this list starts from there</div>' : !syncPend.length ? '<div class="empty" style="padding:30px 10px">Nothing changed here since the last sync</div>' : "", "\n    ").concat(held.length ? '<div class="adm-sec"><div class="adm-sec-h"><span>\u26A0 To decide</span> '.concat(held.length > 1 ? '<button class="btn btn-secondary btn-sm" onclick="localKeepAll()">Keep all mine</button>' : "", "</div>").concat(held.map(row).join(""), "</div>") : "", "\n    ").concat(free.length ? '<div class="adm-sec"><div class="adm-sec-h"><span>'.concat(iAmLead() ? "Goes out with the next sync" : "Goes out with the next sync (band songs and setlists as a proposal)", "</span></div>").concat(free.map(row).join(""), "</div>") : "");
+}
+function localKeep(key) {
+  if (!syncBaseOk()) return;
+  delete syncBase.hold[key];
+  syncBaseSave();
+  syncLocalRefresh();
+}
+function localKeepAll() {
+  if (!syncBaseOk() || !confirm("Keep this device's version of everything listed here? The next sync sends it over the repo's.")) return;
+  syncBase.hold = {};
+  syncBaseSave();
+  syncLocalRefresh();
+}
+function localUndo(x) {
+  if (x.key === "set") {
+    if (x.tune) flipTune(db, !!syncBase.data.tuneUp);
+    x.keys.forEach((k) => {
+      if (syncBase.data[k] === void 0) delete db[k];
+      else db[k] = deepCopy(syncBase.data[k]);
+    });
+  } else {
+    const what = x.key[0] === "s" ? "songs" : "setlists", id = x.key.slice(2);
+    const was = syncFlip(syncBase.data, db.tuneUp)[what].find((y) => y.id === id), k = db[what].findIndex((y) => y.id === id);
+    if (!was) {
+      if (k >= 0) db[what].splice(k, 1);
+    } else if (k >= 0) db[what][k] = deepCopy(was);
+    else db[what].push(deepCopy(was));
+    if (activeSetId === id && !was) activeSetId = null;
+    try {
+      localStorage.setItem(SYNC_DROP_KEY, JSON.stringify([.../* @__PURE__ */ new Set([...syncDropped(), id])]));
+    } catch {
+    }
+  }
+  delete syncBase.hold[x.key];
+}
+function syncDropped() {
+  try {
+    return JSON.parse(localStorage.getItem(SYNC_DROP_KEY) || "[]");
+  } catch {
+    return [];
+  }
+}
+function localUndoDone(n) {
+  save();
+  syncBaseSave();
+  renderAll();
+  renderSetDetail();
+  syncLocalRefresh();
+  toast(n > 1 ? "Changes discarded" : "Change discarded");
+}
+function localDiscard(key) {
+  if (syncBusy) {
+    toast("Already syncing\u2026");
+    return;
+  }
+  syncLocalRefresh();
+  const x = syncPend.find((y) => y.key === key);
+  if (!x) return;
+  if (!confirm(x.type === "add" ? 'Discard "'.concat(x.title, "\"? It's only on this device, so it's gone for good.") : x.type === "del" ? 'Bring "'.concat(x.title, '" back?') : 'Discard your changes to "'.concat(x.title, '"? It goes back to the version in the repo.'))) return;
+  localUndo(x);
+  localUndoDone(1);
+}
+function localDiscardAll() {
+  if (syncBusy) {
+    toast("Already syncing\u2026");
+    return;
+  }
+  syncLocalRefresh();
+  const n = syncPend.length, only = syncPend.filter((x) => x.type === "add");
+  if (!n || !confirm("Discard all ".concat(n, " changes on this device? Everything goes back to the version in the repo.").concat(only.length ? "\n\nOnly on this device, gone for good: ".concat(syncNames(only)) : ""))) return;
+  const set = syncPend.find((x) => x.key === "set");
+  if (set) localUndo(set);
+  syncDiff(syncBase.data, db).forEach(localUndo);
+  localUndoDone(n);
 }
 const FB_BACKUP_NODES = ["info", "songs", "poster", "requests", "likes", "visits", "liveVisits", "state", "past", "pastPoster", "pastLikes", "pastNotes", "notes"];
 async function fbBackupData() {
@@ -7767,7 +8278,7 @@ async function gitBlobSha(bytes) {
   const h = new Uint8Array(await crypto.subtle.digest("SHA-1", all));
   return [...h].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
-async function fbBackupPush(cfg) {
+async function fbBackupPush(cfg, quiet) {
   var _a2;
   if (!liveSignedIn() || !(cfg == null ? void 0 : cfg.token)) return;
   try {
@@ -7792,44 +8303,9 @@ async function fbBackupPush(cfg) {
       const e = await r.json().catch(() => ({}));
       throw new Error(e.message || "PUT ".concat(r.status));
     }
-    toast("Live and past gigs backed up to GitHub");
+    if (!quiet) toast("Live and past gigs backed up to GitHub");
   } catch (e) {
-    toast("Firebase backup failed: " + e.message, 4500);
-  }
-}
-async function pullFromGithub() {
-  const cfg = getGithubConfig();
-  if (!cfg) {
-    openGithubConfigModal("pull");
-    return;
-  }
-  doPull(cfg);
-}
-async function doPull(cfg) {
-  const btn = document.getElementById("btn-pull");
-  btn.disabled = true;
-  btn.textContent = "\u2B07\u2026";
-  try {
-    const d = await fetchRepoData(cfg);
-    if (!d) throw new Error("".concat(BAND_FILE, " not found on branch ").concat(cfg.branch));
-    if (!Array.isArray(d.songs)) throw new Error("Invalid data");
-    if (!d.tagMeta) d.tagMeta = db.tagMeta || {};
-    migrateCrdPlayed(d);
-    const lines = pullDiffLines(db, d);
-    if (lines && !confirm("Pull ".concat(PROFILE, " from the repo? This device's copy will change:\n\n").concat(lines.join("\n"), "\n\nChanges not pushed yet are lost."))) return;
-    db = d;
-    migrateAll();
-    save();
-    applyUserSettings(d.userSettings);
-    renderAll();
-    if (crdSongId) renderCrdBody();
-    toast(lines ? "Pulled from GitHub!" : "Already up to date");
-    proposalsRefresh(true);
-  } catch (err) {
-    toast("Pull failed: " + err.message, 4e3);
-  } finally {
-    btn.disabled = false;
-    btn.textContent = "\u2B07 Pull";
+    if (!quiet) toast("Firebase backup failed: " + e.message, 4500);
   }
 }
 (function() {
@@ -7860,7 +8336,7 @@ async function doPull(cfg) {
   document.addEventListener("mouseup", onEnd);
   document.addEventListener("touchend", onEnd);
 })();
-const APP_BUILD = "2026-12-26 14:00";
+const APP_BUILD = "2026-12-26 14:03";
 document.getElementById("app-build").textContent = "Build " + APP_BUILD;
 const UG_TYPES = ["ukulele-chords", "bass-tabs", "drum-tabs", "power-tab", "chords", "tabs", "tab", "official", "pro"];
 function parseUGUrl(url) {
@@ -9388,7 +9864,7 @@ function followOpen(id, fresh, by) {
     followScrollApply(gfCur, true);
   }, 400);
   if (fresh === "tmp") toast("\u{1F4E1} \u201C".concat(s.title, "\u201D from ").concat(by || "the lead"), 3e3);
-  else if (fresh) toast("\u{1F4E1} \u201C".concat(s.title, "\u201D came from ").concat(((_a2 = followData.cur) == null ? void 0 : _a2.by) || "the lead", " (not pushed yet: \u2B07 Pull later replaces it)"), 3500);
+  else if (fresh) toast("\u{1F4E1} \u201C".concat(s.title, "\u201D came from ").concat(((_a2 = followData.cur) == null ? void 0 : _a2.by) || "the lead", " (not pushed yet: \u21BB Sync later replaces it)"), 3500);
 }
 function followStore(p) {
   var _a2;
@@ -9415,6 +9891,7 @@ function followStore(p) {
   if (isNew) s.capo = (_a2 = p.capo) != null ? _a2 : "";
   const play = playKeyFor(s, db.tuneUp);
   s.crd = p.crdKey && play ? crdInKey(p.crd || "", p.crdKey, play) : p.crd || "";
+  syncBaseTake(s);
   save();
   renderAll();
 }
@@ -10007,7 +10484,7 @@ async function livePastDelete(path) {
   const remote = (livePastFiles || []).includes(path);
   const cfg = getGithubConfig();
   if (remote && (!(cfg == null ? void 0 : cfg.token) || !(cfg == null ? void 0 : cfg.owner) || !(cfg == null ? void 0 : cfg.repo))) {
-    toast("Set up \u2B06 Push (GitHub token) to delete a pushed snapshot", 4e3);
+    toast("Set up \u21BB Sync (GitHub token) to delete a pushed snapshot", 4e3);
     return;
   }
   if (!confirm("Delete the snapshot ".concat(path.split("/").pop().replace(/\.json$/, ""), "? Its likes, requests and comments record is removed for good (past gigs already uploaded keep theirs)."))) return;
@@ -10408,7 +10885,7 @@ async function liveArchiveFlush(verbose) {
   if (!q.length) return;
   const cfg = getGithubConfig();
   if (!(cfg == null ? void 0 : cfg.token) || !(cfg == null ? void 0 : cfg.owner) || !(cfg == null ? void 0 : cfg.repo)) {
-    if (verbose) toast("Snapshot saved on this iPad \u2014 it goes to GitHub with the next \u2B06 Push once that is set up", 4500);
+    if (verbose) toast("Snapshot saved on this iPad \u2014 it goes to GitHub with the next \u21BB Sync once that is set up", 4500);
     return;
   }
   const headers = { "Authorization": "token ".concat(cfg.token), "Content-Type": "application/json", "Accept": "application/vnd.github.v3+json" };
@@ -11782,7 +12259,7 @@ async function liveVisitsFromBackup() {
     toast("Sign in to Firebase first", 3e3);
     return;
   }
-  if (!confirm("Bring back the likes and audience page visits saved in the Firebase backups (made by \u2B06 Push) into the all-time totals? Nothing in Firebase is changed, and nothing already counted is counted twice.")) return;
+  if (!confirm("Bring back the likes and audience page visits saved in the Firebase backups (made by \u21BB Sync) into the all-time totals? Nothing in Firebase is changed, and nothing already counted is counted twice.")) return;
   const path = "firebase_backup/".concat(PROFILE, ".json");
   let shas;
   try {
