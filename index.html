@@ -609,6 +609,7 @@ textarea.fi { resize: vertical; font-family: var(--fm); line-height: 1.5; }
 .crd-title-row #crd-expand-btn, .crd-title-row #crd-hl-btn { align-self: center; }
 .crd-chrome.crd-hidden .crd-reader-title h2 { margin-bottom: 0; }
 .crd-chrome.crd-hidden #crd-mini-capo { display: inline-block; }
+.crd-title-row #crd-req { align-self: center; font-size: 1rem; }   /* 🙋 who asked for the open song, during a live */
 /* ⌄ More: Key → Playing key with its −/+/↺/Save on one line, Capo + Harp together, and the
    toolbar (Auto + Scroll) on one line (Andrea, 2026-12-06) */
 #crd-chrome .crd-toolbar { flex-wrap: nowrap; }
@@ -1611,7 +1612,8 @@ label.cb.cb, span.cb.cb { display: inline-grid; }   /* over .fg label, .f-checks
         <div class="crd-reader-title">
           <div class="crd-title-row"><h2 id="crd-title"></h2><span class="kch" id="crd-mini-capo"></span>
             <button class="btn btn-secondary btn-sm" id="crd-expand-btn" onclick="crdToggleChromeOnly()" title="Show / hide the keys and the toolbar">⌄ More</button>
-            <button class="btn btn-secondary btn-sm crd-no-tmp" id="crd-hl-btn" onclick="hlOpen()" title="Highlight lyrics (yours only, saved in your own file)" aria-label="Highlight lyrics">🖍</button></div>
+            <button class="btn btn-secondary btn-sm crd-no-tmp" id="crd-hl-btn" onclick="hlOpen()" title="Highlight lyrics (yours only, saved in your own file)" aria-label="Highlight lyrics">🖍</button>
+            <span class="live-song-whos" id="crd-req" style="display:none" title="Requested by"></span></div>
           <div id="crd-meta"></div>
         </div>
         <div class="crd-reader-actions">
@@ -5215,6 +5217,7 @@ function renderCrdBody() {
   </div>`;
   crdUpdateStoreBtn();
   crdUpdateMiniCapo();
+  crdRenderReq();
 
   document.getElementById('crd-body').innerHTML = withSpelling(crdEditTKey, () => renderCrdHTML(s.crd, crdChordsEff(s), !!s.lyricsOnly, s.hl));
   crdApplyFontSize();
@@ -10049,7 +10052,7 @@ async function fbBackupPush(cfg, quiet) {
 // ─────────────────────────────────────────
 // App build stamp (Italian time), shown at the bottom of the header ⋯ menu so a reload can be
 // checked against the latest deploy. Bump it in every commit that changes the app.
-const APP_BUILD = '2026-12-26 15:10';
+const APP_BUILD = '2026-12-26 15:12';
 document.getElementById('app-build').textContent = 'Build ' + APP_BUILD;
 
 const UG_TYPES = ['ukulele-chords','bass-tabs','drum-tabs','power-tab','chords','tabs','tab','official','pro'];
@@ -13441,7 +13444,42 @@ function liveReqByPerson(reqs) {
     .sort(([ka, a], [kb, b]) => (!ka) - (!kb) || b.length - a.length || first(a) - first(b))
     .map(([, g]) => g);
 }
+// Requesters per song (Andrea, 2026-12-06): every name that asked for it tonight (pending or
+// played, not dismissed), once each (case ignored), 👫 when one of their requests came through a
+// friends link, 📍 when one was sent from the venue (liveLocState 'near'). Nameless requests are
+// kept under the key ''. Returns {songId: Map(key -> {name, n, friend, local})}.
+function liveWhoBy(list) {
+  const by = {};
+  list.filter(r => r.songId && r.status !== 'dismissed').sort((a, b) => (a.at || 0) - (b.at || 0)).forEach(r => {
+    const m = by[r.songId] || (by[r.songId] = new Map());
+    const name = r.name ? String(r.name).trim() : '', k = name.toLowerCase().replace(/\s+/g, ' ');
+    const e = m.get(k) || { name, n: 0, friend: false, local: false };
+    e.n++; if (liveIsFriend(r)) e.friend = true; if (liveLocState(r) === 'near') e.local = true; m.set(k, e);
+  });
+  return by;
+}
+// The names as chips; nameless requests aren't listed (Andrea: no "Anonymous" here).
+function liveWhoChips(m) {
+  return [...(m || new Map()).entries()].filter(([k]) => k).map(([, e]) =>
+    `<span class="live-song-who${e.friend ? ' friend' : ''}">${e.local ? '<span title="In the audience">📍</span>' : ''}${esc(e.name)}${e.friend ? ' <span class="live-friend-tag" title="Opened a friends link">👫</span>' : ''}</span>`).join('');
+}
+// The open song's requests, in the chord reader's title row while a live runs (Andrea,
+// 2026-12-26): 🙋 ×N (nameless ones count too) and the names; nothing when nobody asked for it.
+function crdReqHtml(id, list) {
+  const m = liveWhoBy(list)[id];
+  if (!m) return '';
+  return `🙋 ×${[...m.values()].reduce((n, e) => n + e.n, 0)} ${liveWhoChips(m)}`;
+}
+function crdRenderReq() {
+  const el = document.getElementById('crd-req');
+  if (!el) return;
+  const html = liveRec && crdSongId ? crdReqHtml(crdSongId, liveReqList()) : '';
+  el.innerHTML = html;
+  el.style.display = html ? '' : 'none';
+}
+
 function renderLiveLists() {
+  crdRenderReq();   // the open chord sheet follows every request change too
   const reqEl = document.getElementById('live-reqs');
   const songEl = document.getElementById('live-songs');
   if (!reqEl && !songEl) return;
@@ -13553,23 +13591,10 @@ function renderLiveLists() {
     .map(id => db.songs.find(x => x.id === id)).filter(Boolean)
     .sort((a, b) => (counts[b.id] || 0) - (counts[a.id] || 0) || (likes[b.id] || 0) - (likes[a.id] || 0)
       || (played[fbKey(a.id)] || 0) - (played[fbKey(b.id)] || 0) || (a.title || '').localeCompare(b.title || ''));
-  // Requesters per song (Andrea, 2026-12-06): every name that asked for it tonight (pending or
-  // played, not dismissed), once each (case ignored), 👫 when one of their requests came through a
-  // friends link, 📍 when one was sent from the venue (liveLocState 'near'); nameless requests
-  // aren't listed (Andrea: no "Anonymous" here).
-  const whoBy = {};
-  list.filter(r => r.songId && r.status !== 'dismissed').sort((a, b) => (a.at || 0) - (b.at || 0)).forEach(r => {
-    const m = whoBy[r.songId] || (whoBy[r.songId] = new Map());
-    const name = r.name && String(r.name).trim(), k = name ? name.toLowerCase().replace(/\s+/g, ' ') : '';
-    const e = m.get(k) || { name, n: 0, friend: false };
-    e.n++; if (liveIsFriend(r)) e.friend = true; if (liveLocState(r) === 'near') e.local = true; m.set(k, e);
-  });
+  const whoBy = liveWhoBy(list);
   const whoHtml = id => {
-    const m = whoBy[id]; if (!m) return '';
-    const named = [...m.entries()].filter(([k]) => k).map(([, e]) =>
-      `<span class="live-song-who${e.friend ? ' friend' : ''}">${e.local ? '<span title="In the audience">📍</span>' : ''}${esc(e.name)}${e.friend ? ' <span class="live-friend-tag" title="Opened a friends link">👫</span>' : ''}</span>`);
-    if (!named.length) return '';
-    return `<span class="live-song-whos" title="Requested by">🙋 ${named.join('')}</span>`;
+    const chips = liveWhoChips(whoBy[id]);
+    return chips ? `<span class="live-song-whos" title="Requested by">🙋 ${chips}</span>` : '';
   };
   // Played rows are struck through (Andrea, 2026-12-06): published, the ✓ marks (info.played);
   // not published, the songs this live opened and closed in the chord reader (Now playing's log;
@@ -13614,7 +13639,7 @@ boot();
 <script>
 // Old Safari (iOS 12/13) can't parse the script above (`?.`, `??`), so nothing in it ran:
 // load the converted copy instead. tools/build-legacy.mjs makes it and sets v (its hash).
-if (typeof boot !== 'function') document.write('<script src="legacy.js?v=d25332f299"><\/script>');
+if (typeof boot !== 'function') document.write('<script src="legacy.js?v=d29f1c35d9"><\/script>');
 </script>
 
 <div id="print-area"></div>

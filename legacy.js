@@ -3748,6 +3748,7 @@ function renderCrdBody() {
   document.getElementById("crd-meta").innerHTML = '<div class="kch-wrap"><span class="crd-meta-grp">\n    <input class="kch kch-edit kch-key" id="crd-key-input" type="text" placeholder="Key" autocomplete="off"\n      value="'.concat(esc(crdEditKey), '" oninput="crdMetaEdited(\'key\', this.value)">\n    <span class="kch-arrow">played as \u2192</span>\n    <input class="kch kch-edit kch-key" id="crd-tkey-input" type="text" placeholder="Playing key" autocomplete="off"\n      value="').concat(esc(crdEditTKey), '" oninput="crdMetaEdited(\'tkey\', this.value)">\n    <button class="btn btn-secondary btn-sm btn-icon" onclick="crdTKeyStep(-1)" title="Down a semitone">\u2212</button>\n    <button class="btn btn-secondary btn-sm btn-icon" onclick="crdTKeyStep(1)" title="Up a semitone">+</button>\n    <button class="btn btn-secondary btn-sm btn-icon" onclick="crdTKeyReset()" title="Reset to this song\'s saved capo">\u21BA</button>\n    <button class="btn btn-secondary btn-sm crd-no-tmp" id="crd-store-btn" onclick="crdCommit()" title="Save the root key, playing key and capo" disabled>\u{1F4BE} Save</button></span><span class="crd-meta-grp">\n    <span class="kch" id="crd-capo-badge">').concat(esc(capoBadgeText(computeCapo(crdEditKey, crdEditTKey))), "</span>\n    ").concat(s.harp ? '<span class="kch harp">'.concat(esc(harpLabel(s)), "</span>") : "", "</span>\n  </div>");
   crdUpdateStoreBtn();
   crdUpdateMiniCapo();
+  crdRenderReq();
   document.getElementById("crd-body").innerHTML = withSpelling(crdEditTKey, () => renderCrdHTML(s.crd, crdChordsEff(s), !!s.lyricsOnly, s.hl));
   crdApplyFontSize();
   crdAutoMap = null;
@@ -8669,7 +8670,7 @@ async function fbBackupPush(cfg, quiet) {
   document.addEventListener("mouseup", onEnd);
   document.addEventListener("touchend", onEnd);
 })();
-const APP_BUILD = "2026-12-26 15:10";
+const APP_BUILD = "2026-12-26 15:12";
 document.getElementById("app-build").textContent = "Build " + APP_BUILD;
 const UG_TYPES = ["ukulele-chords", "bass-tabs", "drum-tabs", "power-tab", "chords", "tabs", "tab", "official", "pro"];
 function parseUGUrl(url) {
@@ -12798,7 +12799,36 @@ function liveReqByPerson(reqs) {
   const first = (g) => Math.min(...g.map((r) => r.at || 0));
   return [...m.entries()].map(([k, g]) => [k, g.sort((a, b) => (a.at || 0) - (b.at || 0))]).sort(([ka, a], [kb, b]) => !ka - !kb || b.length - a.length || first(a) - first(b)).map(([, g]) => g);
 }
+function liveWhoBy(list) {
+  const by = {};
+  list.filter((r) => r.songId && r.status !== "dismissed").sort((a, b) => (a.at || 0) - (b.at || 0)).forEach((r) => {
+    const m = by[r.songId] || (by[r.songId] = /* @__PURE__ */ new Map());
+    const name = r.name ? String(r.name).trim() : "", k = name.toLowerCase().replace(/\s+/g, " ");
+    const e = m.get(k) || { name, n: 0, friend: false, local: false };
+    e.n++;
+    if (liveIsFriend(r)) e.friend = true;
+    if (liveLocState(r) === "near") e.local = true;
+    m.set(k, e);
+  });
+  return by;
+}
+function liveWhoChips(m) {
+  return [...(m || /* @__PURE__ */ new Map()).entries()].filter(([k]) => k).map(([, e]) => '<span class="live-song-who'.concat(e.friend ? " friend" : "", '">').concat(e.local ? '<span title="In the audience">\u{1F4CD}</span>' : "").concat(esc(e.name)).concat(e.friend ? ' <span class="live-friend-tag" title="Opened a friends link">\u{1F46B}</span>' : "", "</span>")).join("");
+}
+function crdReqHtml(id, list) {
+  const m = liveWhoBy(list)[id];
+  if (!m) return "";
+  return "\u{1F64B} \xD7".concat([...m.values()].reduce((n, e) => n + e.n, 0), " ").concat(liveWhoChips(m));
+}
+function crdRenderReq() {
+  const el = document.getElementById("crd-req");
+  if (!el) return;
+  const html = liveRec && crdSongId ? crdReqHtml(crdSongId, liveReqList()) : "";
+  el.innerHTML = html;
+  el.style.display = html ? "" : "none";
+}
 function renderLiveLists() {
+  crdRenderReq();
   const reqEl = document.getElementById("live-reqs");
   const songEl = document.getElementById("live-songs");
   if (!reqEl && !songEl) return;
@@ -12854,22 +12884,10 @@ function renderLiveLists() {
   const playedIds = db.songs.filter((x) => played[fbKey(x.id)]).map((x) => x.id);
   const reqIds = list.filter((r) => r.songId && r.status !== "dismissed").map((r) => r.songId);
   const extra = [.../* @__PURE__ */ new Set([...Object.keys(counts), ...reqIds, ...Object.keys(likes), ...playedIds])].filter((id) => !inSet.has(id)).map((id) => db.songs.find((x) => x.id === id)).filter(Boolean).sort((a, b) => (counts[b.id] || 0) - (counts[a.id] || 0) || (likes[b.id] || 0) - (likes[a.id] || 0) || (played[fbKey(a.id)] || 0) - (played[fbKey(b.id)] || 0) || (a.title || "").localeCompare(b.title || ""));
-  const whoBy = {};
-  list.filter((r) => r.songId && r.status !== "dismissed").sort((a, b) => (a.at || 0) - (b.at || 0)).forEach((r) => {
-    const m = whoBy[r.songId] || (whoBy[r.songId] = /* @__PURE__ */ new Map());
-    const name = r.name && String(r.name).trim(), k = name ? name.toLowerCase().replace(/\s+/g, " ") : "";
-    const e = m.get(k) || { name, n: 0, friend: false };
-    e.n++;
-    if (liveIsFriend(r)) e.friend = true;
-    if (liveLocState(r) === "near") e.local = true;
-    m.set(k, e);
-  });
+  const whoBy = liveWhoBy(list);
   const whoHtml = (id) => {
-    const m = whoBy[id];
-    if (!m) return "";
-    const named = [...m.entries()].filter(([k]) => k).map(([, e]) => '<span class="live-song-who'.concat(e.friend ? " friend" : "", '">').concat(e.local ? '<span title="In the audience">\u{1F4CD}</span>' : "").concat(esc(e.name)).concat(e.friend ? ' <span class="live-friend-tag" title="Opened a friends link">\u{1F46B}</span>' : "", "</span>"));
-    if (!named.length) return "";
-    return '<span class="live-song-whos" title="Requested by">\u{1F64B} '.concat(named.join(""), "</span>");
+    const chips = liveWhoChips(whoBy[id]);
+    return chips ? '<span class="live-song-whos" title="Requested by">\u{1F64B} '.concat(chips, "</span>") : "";
   };
   const nowV = getLiveNow(), logPlayed = new Set(nowV.log.map((e) => e.id));
   if (nowV.open && nowV.hist[0]) logPlayed.delete(nowV.hist[0]);

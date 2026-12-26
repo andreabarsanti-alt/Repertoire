@@ -520,6 +520,18 @@ const TESTS = {
     const c = make(); c.setlists[0].items[0].collapsed = true;
     eq(app.syncDiff(base, c), [], 'folding a section isn\'t a change');
   },
+  'Reader: who requested the open song'(app, eq) {
+    const text = (id, l) => app.crdReqHtml(id, l).replace(/<[^>]*>/g, '|').replace(/\|+/g, '|');
+    const list = [
+      { songId: 'a1', name: 'Anna', at: 2, status: 'played' }, { songId: 'a1', name: 'Marco', at: 1 }, { songId: 'a1', name: ' marco ', at: 3 },
+      { songId: 'a1', at: 4 }, { songId: 'a1', name: 'Gone', at: 5, status: 'dismissed' },
+      { songId: 'b2', at: 1 }, { songId: 'c3', name: '<b>x</b>', at: 1 }, { text: 'a1', name: 'Free', at: 1 },
+    ];
+    eq(text('a1', list), '🙋 ×4 |Marco|Anna|', 'oldest first, one chip per name, dismissed left out');
+    eq(text('b2', list), '🙋 ×1 ', 'nameless: just the count');
+    eq(app.crdReqHtml('zz', list), '', 'not requested: nothing');
+    eq(app.crdReqHtml('c3', list).includes('<b>'), false, 'names are escaped');
+  },
   'Italian: patterns match whole messages, with singular and plural'(app, eq) {
     const it = app.trIt;
     eq([it('1 song'), it('12 songs'), it('⏱ 1 song · 3:30 · 2:00 left')], ['1 canzone', '12 canzoni', '⏱ 1 canzone · 3:30 · mancano 2:00'], 'counts');
