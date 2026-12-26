@@ -17,7 +17,7 @@ This file holds the current state and the rules. **How each part works is in `do
 
 ## Current state (2026-12-26)
 
-- **Version 3.2.0** (tag `v3.2.0`, 2026-12-06), plus the changes since on `main` (old iPads, Lead with scroll, Ready per band, song durations, auto-scroll timed from them). `main` = the live app.
+- **Version 3.2.0** (tag `v3.2.0`, 2026-12-06), plus the changes since on `main` (old iPads, Lead with scroll, Ready per band, song durations, auto-scroll timed from them, next song with the pedal). `main` = the live app.
 - **No `dev` any more** (Andrea, 2026-12-23): the `dev` branch (tag `archive/dev`) and the `dev/` test page were removed. The app's test-copy code (`IS_DEV_COPY`, `DATA_NS`) is still there but only switches on at a `/dev/` address.
 - **Repos**: the app is `andreabarsanti-alt/Repertoire` (public, Pages from `main`). The data is private: `repertoire-bands/Repertoire-data`, branch `data` (`songs.json`, `band_<band>.json`, live snapshots, Firebase backups). Each person's own files (`user_<band>_<login>.json`, `mine_<login>.json`, `proposals/<band>/…`) are in `repertoire-bands/Repertoire-personal`, branch `user/<login>`. Org teams: **leads** write both repos, **mates** only the personal one.
 - **Firebase** (project `two-of-us-live`, Realtime Database): `admins`, `members/<band>/<uid>`, `people/<uid>`, `gigs/<band>`, `follow/<band>`, `gfollow/<live|next>`. The rules are in `FIREBASE_SETUP.md`; Andrea pastes them in the console (a token can't publish them). Andrea is the admin.

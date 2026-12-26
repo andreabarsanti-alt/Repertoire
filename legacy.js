@@ -623,11 +623,11 @@ function mineChips(s) {
   }
   return parts.join("");
 }
-function songTitleLink(s, { cls = "", plainTag = "", wrap = "", crdStop = false, ugOnclick = "" } = {}) {
+function songTitleLink(s, { cls = "", plainTag = "", wrap = "", crdStop = false, ugOnclick = "", from = "", at = -1 } = {}) {
   const inner = wrap ? "<".concat(wrap, ' class="no-tr">').concat(esc(s.title), "</").concat(wrap, ">") : '<span class="no-tr">'.concat(esc(s.title), "</span>");
   if (s.crd) {
     const stop = crdStop ? "event.stopPropagation();" : "";
-    return '<a class="'.concat(cls ? cls + " " : "", 'crd-open" href="javascript:void(0)" onclick="').concat(stop, "openCrdReader(").concat(jsq(s.id), ')">').concat(inner, "</a>");
+    return '<a class="'.concat(cls ? cls + " " : "", 'crd-open" href="javascript:void(0)" onclick="').concat(stop, "openCrdReader(").concat(jsq(s.id)).concat(from ? ", crdListFrom('".concat(from, "', ").concat(jsq(s.id), ", ").concat(at, ")") : "", ')">').concat(inner, "</a>");
   }
   return plainTag ? "<".concat(plainTag).concat(cls ? ' class="'.concat(cls, '"') : "", ">").concat(inner, "</").concat(plainTag, ">") : inner;
 }
@@ -3669,13 +3669,80 @@ function rootFromPlayKey(tkeyStr, capo, oldRoot) {
 function sameCapo(a, b) {
   return (((parseInt(a, 10) || 0) - (parseInt(b, 10) || 0)) % 12 + 12) % 12 === 0;
 }
-function openCrdReader(id) {
+let crdList = null, crdLiveAt = null;
+function crdListFrom(from, id, at = -1) {
+  const set = from === "live" ? liveSetId() : activeSetId, sl = db.setlists.find((x) => x.id === set);
+  const ids = (from === "live" ? liveSetSongs(sl) : resolvePlayableSongs(sl)).map((s) => s.id);
+  if (!ids.length) return null;
+  let i = ids[at] === id ? at : ids.indexOf(id);
+  if (i < 0) {
+    const seen = liveRec ? getLiveNow().hist.find((x) => ids.includes(x)) : null;
+    i = (crdLiveAt && crdLiveAt.set === set ? Math.min(crdLiveAt.i, ids.length - 1) : ids.indexOf(seen)) + 0.5;
+  }
+  return { from, set, ids, i };
+}
+function crdListStep(ids, i, dir, ok) {
+  for (let j = dir > 0 ? Math.floor(i) + 1 : Math.ceil(i) - 1; j >= 0 && j < ids.length; j += dir) if (ok(ids[j])) return j;
+  return -1;
+}
+let crdPlayedAt = 0;
+function crdPlayedDur(ms) {
+  const s = ms / 1e3;
+  return s >= 60 && s <= 1200 ? durRound(s) : null;
+}
+function crdStoreDur() {
+  const s = crdAutoSong(), d = crdPlayedAt ? crdPlayedDur(Date.now() - crdPlayedAt) : null;
+  crdPlayedAt = 0;
+  if (!s || s.tmp || !d || d === s.dur) return "";
+  s.dur = d;
+  save();
+  if (!inlineEditId) renderSongs();
+  if (activeSetId && !slEditSongId) renderSetDetail();
+  renderLiveLists();
+  return "\u23F1 ".concat(s.title, ": ").concat(durFmt(d));
+}
+function crdGoSong(dir) {
+  const L = crdList, old = crdSongId, song = (id) => db.songs.find((x) => x.id === id);
+  const j = crdListStep(L.ids, L.i, dir, (id) => {
+    var _a2;
+    return !!((_a2 = song(id)) == null ? void 0 : _a2.crd);
+  });
+  if (j < 0 && dir < 0) return false;
+  const note = dir > 0 ? crdStoreDur() : "";
+  if (j < 0) {
+    toast((note ? note + " \xB7 " : "") + tr("Last song of the setlist"), 3e3);
+    return true;
+  }
+  const skipped = (dir > 0 ? L.ids.slice(Math.floor(L.i) + 1, j) : L.ids.slice(j + 1, Math.ceil(L.i))).map((id) => {
+    var _a2;
+    return (_a2 = song(id)) == null ? void 0 : _a2.title;
+  }).filter(Boolean);
+  if (dir > 0 && liveRec) liveAutoPlayed(old);
+  crdSongId = null;
+  openCrdReader(L.ids[j], { ...L, i: j });
+  const msg = [note, skipped.length ? tr("No chord sheet, skipped:") + " " + skipped.join(", ") : ""].filter(Boolean).join(" \xB7 ");
+  if (msg) toast(msg, 3500);
+  return true;
+}
+function crdAtBottom() {
+  const el = document.getElementById("crd-scroll");
+  if (!el || !crdSongId) return false;
+  if (crdAutoQ >= 1 && Math.abs(el.scrollTop - crdAutoPos) < 2) return true;
+  const at = crdJumpTarget !== null && performance.now() - crdJumpAt < 600 ? crdJumpTarget : el.scrollTop;
+  const pos = crdAutoTable(el).pos;
+  return at >= Math.min(pos[pos.length - 1], el.scrollHeight - el.clientHeight) - 24;
+}
+function openCrdReader(id, list) {
   var _a2, _b2;
   const s = db.songs.find((x) => x.id === id);
   if (!s || !s.crd) return;
   if (crdSongId === id && !document.getElementById("crd-reader").classList.contains("hidden")) return;
   (_b2 = (_a2 = document.activeElement) == null ? void 0 : _a2.blur) == null ? void 0 : _b2.call(_a2);
   crdSongId = id;
+  crdList = list || null;
+  crdPlayedAt = 0;
+  crdJumpTarget = null;
+  if (crdList && crdList.from === "live") crdLiveAt = { set: crdList.set, i: Math.floor(crdList.i) };
   document.getElementById("crd-reader").classList.toggle("crd-tmp", !!s.tmp);
   followLeadSend(s);
   gleadSend(s);
@@ -3749,6 +3816,8 @@ function closeCrdReader() {
     liveNowClose(crdSongId);
   }
   crdSongId = null;
+  crdList = null;
+  crdPlayedAt = 0;
   if (db.songs.some((s) => s.tmp)) db.songs = db.songs.filter((s) => !s.tmp);
 }
 function crdUpdateMiniCapo() {
@@ -4380,6 +4449,7 @@ function crdAutoStart() {
   crdAutoOn = true;
   crdAutoLast = 0;
   crdAutoHoldUntil = 0;
+  if (!crdPlayedAt) crdPlayedAt = Date.now();
   crdAutoUpdateUI();
   cancelAnimationFrame(crdAutoRaf);
   crdAutoRaf = requestAnimationFrame(crdAutoTick);
@@ -4582,6 +4652,11 @@ function crdPedalHoldStart() {
   clearTimeout(p.dblTimer);
   p.dblTimer = 0;
   p.holding = true;
+  if (crdList && crdAtBottom() && crdGoSong(p.dir)) {
+    crdPedal = p;
+    crdPedalKeepHold();
+    return;
+  }
   crdAutoForgetPause();
   crdPedalScrollStep();
   p.jumpTimer = setInterval(crdPedalScrollStep, CRD_HOLD_JUMP_MS);
@@ -4831,7 +4906,7 @@ function slRow(item, i, total, nested, num) {
   const s = resolveItemSong(item);
   if (!s) return "";
   if (slEditSongId === s.id) return slEditRow(s, i, nested);
-  const titleEl = songTitleLink(s, { cls: "sl-title", plainTag: "span", crdStop: true, ugOnclick: "event.stopPropagation()" });
+  const titleEl = songTitleLink(s, { cls: "sl-title", plainTag: "span", crdStop: true, ugOnclick: "event.stopPropagation()", from: "set", at: num - 1 });
   const badges = kchBadges(s);
   const altHtml = item.altSongId ? altRow(item, i) : '<button class="sl-alt-add" onclick="event.stopPropagation();openAltModal('.concat(i, ')">+ alternate</button>');
   const selected = i === selectedItemIdx;
@@ -5895,6 +5970,8 @@ const I18N_IT = (
     "Not found": "Non trovata",
     "Duration: type it as m:ss, e.g. 3:30": "Durata: scrivila come m:ss, es. 3:30",
     "Duration": "Durata",
+    "Last song of the setlist": "Ultima canzone della scaletta",
+    "No chord sheet, skipped:": "Senza spartito, saltate:",
     "\u23F1 {} songs \xB7 {}": "\u23F1 {} canzoni \xB7 {}",
     "\u23F1 {} song \xB7 {}": "\u23F1 {} canzone \xB7 {}",
     "\u23F1 {} songs \xB7 {} \xB7 {} left": "\u23F1 {} canzoni \xB7 {} \xB7 ne restano {}",
@@ -6863,7 +6940,7 @@ const I18N_IT = (
     "Fine serata is on: the audience page thanks people and lists tonight's songs. Tap to show the normal page again": "Fine serata \xE8 attiva: la pagina del pubblico ringrazia ed elenca le canzoni di stasera. Tocca per tornare alla pagina normale",
     "Requests open by themselves on \u25CF Start and close on \u25A0 Stop and \u{1F319} Fine serata; this switch overrides that, e.g. for a break": "Le richieste si aprono da sole con \u25CF Inizia e si chiudono con \u25A0 Stop e \u{1F319} Fine serata; questo box le forza, es. per una pausa",
     "App language (this device only)": "Lingua dell'app (solo questo dispositivo)",
-    "For a foot pedal that sends Up/Down keys. Off: the pedal scrolls the chord sheet. On: the chord reader auto-scrolls; a tap plays/pauses, a double press on Down/Up speeds up/slows down, holding a side scrolls": "Per un pedale che invia i tasti Su/Gi\xF9. Spento: il pedale scorre lo spartito. Acceso: il lettore scorre da solo; un tocco fa play/pausa, un doppio tocco su Gi\xF9/Su accelera/rallenta, tenere premuto un lato scorre",
+    "For a foot pedal that sends Up/Down keys. Off: the pedal scrolls the chord sheet. On: the chord reader auto-scrolls; a tap plays/pauses, a double press on Down/Up speeds up/slows down, holding a side scrolls, or at the bottom of a setlist song opens the next (Down) or previous (Up) one": "Per un pedale che invia i tasti Su/Gi\xF9. Spento: il pedale scorre lo spartito. Acceso: il lettore scorre da solo; un tocco fa play/pausa, un doppio tocco su Gi\xF9/Su accelera/rallenta, tenere premuto un lato scorre, o in fondo a una canzone della scaletta apre la successiva (Gi\xF9) o la precedente (Su)",
     "Ready to play: the audience can request it in Live on top of the setlist; filter by it in the Songs tab": "Pronta da suonare: il pubblico pu\xF2 richiederla in Live oltre alla scaletta; filtrabile nella scheda Canzoni",
     "In My songs: only you see it; propose it to the band later": "In Le mie canzoni: solo tu la vedi; proponila alla band pi\xF9 avanti",
     "Only you see it; can use My songs": "Solo tu la vedi; pu\xF2 usare Le mie canzoni",
@@ -7783,7 +7860,7 @@ async function doPull(cfg) {
   document.addEventListener("mouseup", onEnd);
   document.addEventListener("touchend", onEnd);
 })();
-const APP_BUILD = "2026-12-26 12:14";
+const APP_BUILD = "2026-12-26 14:00";
 document.getElementById("app-build").textContent = "Build " + APP_BUILD;
 const UG_TYPES = ["ukulele-chords", "bass-tabs", "drum-tabs", "power-tab", "chords", "tabs", "tab", "official", "pro"];
 function parseUGUrl(url) {
@@ -11924,7 +12001,7 @@ function renderLiveLists() {
   if (nowV.open && nowV.hist[0]) logPlayed.delete(nowV.hist[0]);
   const row = (s, num2) => {
     const isPlayed = pub ? !!played[fbKey(s.id)] : logPlayed.has(s.id);
-    return '<div class="live-song'.concat(isPlayed ? " played" : "", '">\n      <span class="live-song-num">').concat(num2, '</span>\n      <span class="live-song-title">').concat(songTitleLink(s), '<span class="live-song-kch">').concat(kchBadges(s), '</span></span>\n      <span class="live-song-dur">').concat(durCell(s), "</span>\n      ").concat(likes[s.id] ? '<span class="live-likes" title="Likes from the audience">\u2764 '.concat(likes[s.id], "</span>") : "", "\n      ").concat(counts[s.id] ? '<span class="live-count" title="Pending requests">\xD7'.concat(counts[s.id], "</span>") : "", "\n      ").concat(whoHtml(s.id), "\n      ").concat(pub ? '<button class="btn btn-secondary btn-sm btn-icon live-played-btn'.concat(isPlayed ? " on" : "", '" onclick="liveToggleSongPlayed(').concat(jsq(s.id), ')" title="').concat(isPlayed ? "Played \u2014 tap to undo" : "Mark played", '">\u2713</button>') : "", "\n    </div>");
+    return '<div class="live-song'.concat(isPlayed ? " played" : "", '">\n      <span class="live-song-num">').concat(num2, '</span>\n      <span class="live-song-title">').concat(songTitleLink(s, { from: "live" }), '<span class="live-song-kch">').concat(kchBadges(s), '</span></span>\n      <span class="live-song-dur">').concat(durCell(s), "</span>\n      ").concat(likes[s.id] ? '<span class="live-likes" title="Likes from the audience">\u2764 '.concat(likes[s.id], "</span>") : "", "\n      ").concat(counts[s.id] ? '<span class="live-count" title="Pending requests">\xD7'.concat(counts[s.id], "</span>") : "", "\n      ").concat(whoHtml(s.id), "\n      ").concat(pub ? '<button class="btn btn-secondary btn-sm btn-icon live-played-btn'.concat(isPlayed ? " on" : "", '" onclick="liveToggleSongPlayed(').concat(jsq(s.id), ')" title="').concat(isPlayed ? "Played \u2014 tap to undo" : "Mark played", '">\u2713</button>') : "", "\n    </div>");
   };
   let num = 0;
   const lRows = liveSetRows(sl), secTot = [];

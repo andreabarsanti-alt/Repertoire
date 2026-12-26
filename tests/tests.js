@@ -378,6 +378,18 @@ const TESTS = {
   'auto-scroll: the duration, or your own time'(app, eq) {
     eq([app.crdAutoSecs({}), app.crdAutoSecs({ dur: 240 }), app.crdAutoSecs({ dur: 240, autoSecs: 200 }), app.crdAutoSecs({ dur: 240, autoSpeed: 45 })], [210, 240, 200, 240], 'old levels ignored');
   },
+  'pedal: next and previous song of the list'(app, eq) {
+    if (!app.crdListStep) return;   // older build under test
+    const ids = ['a', 'b', 'c', 'd'], ok = id => id !== 'c', go = (i, dir) => app.crdListStep(ids, i, dir, ok);
+    eq([go(0, 1), go(1, 1), go(3, 1)], [1, 3, -1], 'next, past one with no sheet, none after the last');
+    eq([go(3, -1), go(1, -1), go(0, -1)], [1, 0, -1], 'previous');
+    eq([go(0.5, 1), go(0.5, -1), go(-0.5, 1), go(-0.5, -1)], [1, 0, 0, -1], 'from a song outside the list');
+  },
+  'pedal: the duration from first play to the long press'(app, eq) {
+    if (!app.crdPlayedDur) return;   // older build under test
+    eq([app.crdPlayedDur(200000), app.crdPlayedDur(221000), app.crdPlayedDur(221000 + 5000)], [210, 210, 240], 'half minutes');
+    eq([app.crdPlayedDur(20000), app.crdPlayedDur(1300000)], [null, null], 'too short or too long to be the song');
+  },
   'Admin likes & requests list: the current entries, with what removing it deletes'(app, eq) {
     if (!app.adminTotEntries) return;   // older build under test
     app.db = { songs: [{ id: 'a', title: 'A' }, { id: 'b', title: 'B' }], setlists: [] };

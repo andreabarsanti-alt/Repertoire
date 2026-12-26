@@ -1136,7 +1136,7 @@ label.cb.cb, span.cb.cb { display: inline-grid; }   /* over .fg label, .f-checks
     <label class="tune-toggle cb" title="Shows Capo as Transpose instead, for keyboard players — wraps fret counts over 6 down an octave (capo 7 → Transpose -5). Display only, doesn't change any saved data">
       <input type="checkbox" id="keyboard-mode-toggle" onchange="toggleKeyboardMode()"><span class="cb-on"><span class="t-long">Keyboard Mode</span><span class="t-short">Keys</span></span><span class="cb-off"><span class="t-long">Guitar Mode</span><span class="t-short">Guitar</span></span>
     </label>
-    <label class="tune-toggle cb" title="For a foot pedal that sends Up/Down keys. Off: the pedal scrolls the chord sheet. On: the chord reader auto-scrolls; a tap plays/pauses, a double press on Down/Up speeds up/slows down, holding a side scrolls">
+    <label class="tune-toggle cb" title="For a foot pedal that sends Up/Down keys. Off: the pedal scrolls the chord sheet. On: the chord reader auto-scrolls; a tap plays/pauses, a double press on Down/Up speeds up/slows down, holding a side scrolls, or at the bottom of a setlist song opens the next (Down) or previous (Up) one">
       <input type="checkbox" id="pedal-auto-toggle" onchange="togglePedalAutoMode()"><span class="cb-on"><span class="t-long">Pedal Auto-scroll</span><span class="t-short">Pedal auto</span></span><span class="cb-off"><span class="t-long">Pedal scrolls</span><span class="t-short">Pedal scroll</span></span>
     </label>
     </div>
@@ -2458,11 +2458,13 @@ function mineChips(s) {
 //   crdStop   - adds event.stopPropagation() before openCrdReader() on the CRD link
 //   ugOnclick - raw onclick attribute value for the UG link (e.g. to stopPropagation); omit for
 //               no onclick at all
-function songTitleLink(s, { cls = '', plainTag = '', wrap = '', crdStop = false, ugOnclick = '' } = {}) {
+//   from, at  - the list the song is opened from ('set' / 'live') and its place in the setlist's songs,
+//               for the pedal's next / previous song (crdListFrom)
+function songTitleLink(s, { cls = '', plainTag = '', wrap = '', crdStop = false, ugOnclick = '', from = '', at = -1 } = {}) {
   const inner = wrap ? `<${wrap} class="no-tr">${esc(s.title)}</${wrap}>` : `<span class="no-tr">${esc(s.title)}</span>`;
   if (s.crd) {
     const stop = crdStop ? 'event.stopPropagation();' : '';
-    return `<a class="${cls ? cls + ' ' : ''}crd-open" href="javascript:void(0)" onclick="${stop}openCrdReader(${jsq(s.id)})">${inner}</a>`;
+    return `<a class="${cls ? cls + ' ' : ''}crd-open" href="javascript:void(0)" onclick="${stop}openCrdReader(${jsq(s.id)}${from ? `, crdListFrom('${from}', ${jsq(s.id)}, ${at})` : ''})">${inner}</a>`;
   }
   return plainTag ? `<${plainTag}${cls ? ` class="${cls}"` : ''}>${inner}</${plainTag}>` : inner;
 }
@@ -5121,7 +5123,70 @@ function rootFromPlayKey(tkeyStr, capo, oldRoot) {
 // Two capo values are the same position if they're a whole octave apart (−3 and 9).
 function sameCapo(a, b) { return (((parseInt(a, 10) || 0) - (parseInt(b, 10) || 0)) % 12 + 12) % 12 === 0; }
 
-function openCrdReader(id) {
+// ── Next / previous song (Andrea, 2026-12-26) ──
+// A song opened from a setlist or from the Live tab remembers that list: { from, ids, i }. With the
+// sheet at the bottom, a long pedal press (crdPedalHoldStart) opens the next song (Down) or the
+// previous one (Up). Opened from anywhere else (Songs, requests, 📡 Follow) there's no list.
+let crdList = null, crdLiveAt = null;   // crdLiveAt = the last place in the Live setlist: { set, i }
+function crdListFrom(from, id, at = -1) {
+  const set = from === 'live' ? liveSetId() : activeSetId, sl = db.setlists.find(x => x.id === set);
+  const ids = (from === 'live' ? liveSetSongs(sl) : resolvePlayableSongs(sl)).map(s => s.id);
+  if (!ids.length) return null;
+  let i = ids[at] === id ? at : ids.indexOf(id);
+  if (i < 0) {   // Live: a song outside the setlist (a request) sits just after the last setlist song opened
+    const seen = liveRec ? getLiveNow().hist.find(x => ids.includes(x)) : null;
+    i = (crdLiveAt && crdLiveAt.set === set ? Math.min(crdLiveAt.i, ids.length - 1) : ids.indexOf(seen)) + 0.5;
+  }
+  return { from, set, ids, i };
+}
+// The next place (dir 1 / −1) in ids that ok() accepts, or −1.
+function crdListStep(ids, i, dir, ok) {
+  for (let j = dir > 0 ? Math.floor(i) + 1 : Math.ceil(i) - 1; j >= 0 && j < ids.length; j += dir) if (ok(ids[j])) return j;
+  return -1;
+}
+// When the open song was first played (auto-scroll started), for its duration.
+let crdPlayedAt = 0;
+// First play → long press, as a duration in half minutes; null when it can't be a whole song
+// (under 1 minute or over 20, the same limits as the web guess).
+function crdPlayedDur(ms) { const s = ms / 1000; return s >= 60 && s <= 1200 ? durRound(s) : null; }
+function crdStoreDur() {
+  const s = crdAutoSong(), d = crdPlayedAt ? crdPlayedDur(Date.now() - crdPlayedAt) : null;
+  crdPlayedAt = 0;
+  if (!s || s.tmp || !d || d === s.dur) return '';
+  s.dur = d; save();
+  if (!inlineEditId) renderSongs();                // an edit open behind the reader stays as typed
+  if (activeSetId && !slEditSongId) renderSetDetail();
+  renderLiveLists();
+  return `⏱ ${s.title}: ${durFmt(d)}`;
+}
+// Opens the next (dir 1) or previous (−1) song of the list. False when there's none before this one.
+function crdGoSong(dir) {
+  const L = crdList, old = crdSongId, song = id => db.songs.find(x => x.id === id);
+  const j = crdListStep(L.ids, L.i, dir, id => !!song(id)?.crd);
+  if (j < 0 && dir < 0) return false;
+  const note = dir > 0 ? crdStoreDur() : '';
+  if (j < 0) { toast((note ? note + ' · ' : '') + tr('Last song of the setlist'), 3000); return true; }
+  // Songs with no chord sheet can't be opened: say which were passed over.
+  const skipped = (dir > 0 ? L.ids.slice(Math.floor(L.i) + 1, j) : L.ids.slice(j + 1, Math.ceil(L.i))).map(id => song(id)?.title).filter(Boolean);
+  if (dir > 0 && liveRec) liveAutoPlayed(old);     // as when closing it; Now playing follows from the open below
+  crdSongId = null;                                // the same song twice in a row opens again from the top
+  openCrdReader(L.ids[j], { ...L, i: j });
+  const msg = [note, skipped.length ? tr('No chord sheet, skipped:') + ' ' + skipped.join(', ') : ''].filter(Boolean).join(' · ');
+  if (msg) toast(msg, 3500);
+  return true;
+}
+// At the bottom: as far down as auto-scroll takes the sheet (the last line in the upper half), or the
+// end of the pane. A jump still gliding there counts.
+function crdAtBottom() {
+  const el = document.getElementById('crd-scroll');
+  if (!el || !crdSongId) return false;
+  if (crdAutoQ >= 1 && Math.abs(el.scrollTop - crdAutoPos) < 2) return true;   // auto-scroll finished here
+  const at = crdJumpTarget !== null && performance.now() - crdJumpAt < 600 ? crdJumpTarget : el.scrollTop;
+  const pos = crdAutoTable(el).pos;
+  return at >= Math.min(pos[pos.length - 1], el.scrollHeight - el.clientHeight) - 24;
+}
+
+function openCrdReader(id, list) {
   const s = db.songs.find(x => x.id === id);
   if (!s || !s.crd) return;
   // Already open on this song (e.g. Enter/Space re-activating the still-focused title link behind
@@ -5129,6 +5194,8 @@ function openCrdReader(id) {
   if (crdSongId === id && !document.getElementById('crd-reader').classList.contains('hidden')) return;
   document.activeElement?.blur?.();                // so pedal/keyboard keys can't re-trigger that link
   crdSongId = id;
+  crdList = list || null; crdPlayedAt = 0; crdJumpTarget = null;
+  if (crdList && crdList.from === 'live') crdLiveAt = { set: crdList.set, i: Math.floor(crdList.i) };
   document.getElementById('crd-reader').classList.toggle('crd-tmp', !!s.tmp);   // a song shown from the global lead: no edit, highlight or save
   followLeadSend(s);                               // 📡 Lead: bandmates following open it too
   gleadSend(s);                                    // ⋯ Global lead: any following app opens it too
@@ -5225,7 +5292,7 @@ function closeCrdReader() {
     liveAutoPlayed(crdSongId);                     // closing a published song marks it played
     liveNowClose(crdSongId);                       // and moves it to "previous" in Now playing
   }
-  crdSongId = null;
+  crdSongId = null; crdList = null; crdPlayedAt = 0;
   if (db.songs.some(s => s.tmp)) db.songs = db.songs.filter(s => !s.tmp);   // a song shown from the global lead
 }
 
@@ -5865,6 +5932,7 @@ function crdAutoStart() {
   crdAutoResync(el);
   if (crdAutoQ >= 1) crdAutoQ = crdAutoFind(crdAutoTable(el), el.scrollTop);   // played to the end: from what's on screen
   crdAutoOn = true; crdAutoLast = 0; crdAutoHoldUntil = 0;
+  if (!crdPlayedAt) crdPlayedAt = Date.now();      // the song's duration runs from its first play
   crdAutoUpdateUI();
   cancelAnimationFrame(crdAutoRaf);
   crdAutoRaf = requestAnimationFrame(crdAutoTick);
@@ -5938,7 +6006,10 @@ function crdAutoTick(ts) {
 //     release, so the start of a repeat stream is never mistaken for one;
 //   - hold: scrolls the sheet like the arrow keys, Down forward / Up back, one Scroll % jump
 //     straight away and another every CRD_HOLD_JUMP_MS while held (auto-scroll pauses meanwhile
-//     and carries on from there shortly after the hold ends).
+//     and carries on from there shortly after the hold ends). A hold that starts with the sheet
+//     already at the bottom opens the next song instead (Down) or the previous one (Up), when the
+//     song was opened from a setlist or the Live tab; a hold that scrolls to the bottom just stops
+//     there, so it takes a release and a new hold.
 // Presses within CRD_CHAIN_MS of each other form one gesture.
 const CRD_PEDAL_KEYS = { ArrowUp: -1, PageUp: -1, ArrowDown: 1, PageDown: 1 };
 const CRD_HOLD_MS       = 350;
@@ -5994,7 +6065,8 @@ function crdPedalUp(key) {
   p.tapTimer = setTimeout(() => { if (crdPedal === p && !p.down) crdPedalTapFire(); }, CRD_DOUBLE_MS);
 }
 // Default: tap = play/pause (either side), double press = speed step; "Pedal tap = speed" in the ⋯ menu
-// (#pedal-tap-toggle, localStorage rep_pedal_tap_swap) swaps them. A hold always scrolls.
+// (#pedal-tap-toggle, localStorage rep_pedal_tap_swap) swaps them. A hold always scrolls
+// (or changes song, at the bottom).
 
 // Songs table: not-ready rows dark grey (default, Andrea 2026-12-05), or every row the same (⋯ menu).
 const READY_SWAP_KEY = 'rep_notready_grey';
@@ -6030,6 +6102,11 @@ function crdPedalHoldStart() {
   if (!p || p.holding) return;
   clearTimeout(p.holdTimer); clearTimeout(p.dblTimer); p.dblTimer = 0;
   p.holding = true;
+  if (crdList && crdAtBottom() && crdGoSong(p.dir)) {
+    crdPedal = p;                                  // opening a song drops the gesture: keep it, so the
+    crdPedalKeepHold();                            // rest of this hold does nothing in the new song
+    return;
+  }
   crdAutoForgetPause();
   crdPedalScrollStep();                            // one jump now…
   p.jumpTimer = setInterval(crdPedalScrollStep, CRD_HOLD_JUMP_MS);   // …and more while held
@@ -6380,7 +6457,7 @@ function slRow(item, i, total, nested, num) {
   const s = resolveItemSong(item);
   if (!s) return '';
   if (slEditSongId === s.id) return slEditRow(s, i, nested);
-  const titleEl = songTitleLink(s, { cls: 'sl-title', plainTag: 'span', crdStop: true, ugOnclick: 'event.stopPropagation()' });
+  const titleEl = songTitleLink(s, { cls: 'sl-title', plainTag: 'span', crdStop: true, ugOnclick: 'event.stopPropagation()', from: 'set', at: num - 1 });
   const badges = kchBadges(s);
   const altHtml = item.altSongId
     ? altRow(item, i)
@@ -7522,6 +7599,8 @@ const I18N_IT = /*I18N-DICT-START*/{
 "Not found": "Non trovata",
 "Duration: type it as m:ss, e.g. 3:30": "Durata: scrivila come m:ss, es. 3:30",
 "Duration": "Durata",
+"Last song of the setlist": "Ultima canzone della scaletta",
+"No chord sheet, skipped:": "Senza spartito, saltate:",
 "⏱ {} songs · {}": "⏱ {} canzoni · {}",
 "⏱ {} song · {}": "⏱ {} canzone · {}",
 "⏱ {} songs · {} · {} left": "⏱ {} canzoni · {} · ne restano {}",
@@ -8490,7 +8569,7 @@ const I18N_IT = /*I18N-DICT-START*/{
 "Fine serata is on: the audience page thanks people and lists tonight's songs. Tap to show the normal page again": "Fine serata è attiva: la pagina del pubblico ringrazia ed elenca le canzoni di stasera. Tocca per tornare alla pagina normale",
 "Requests open by themselves on ● Start and close on ■ Stop and 🌙 Fine serata; this switch overrides that, e.g. for a break": "Le richieste si aprono da sole con ● Inizia e si chiudono con ■ Stop e 🌙 Fine serata; questo box le forza, es. per una pausa",
 "App language (this device only)": "Lingua dell'app (solo questo dispositivo)",
-"For a foot pedal that sends Up/Down keys. Off: the pedal scrolls the chord sheet. On: the chord reader auto-scrolls; a tap plays/pauses, a double press on Down/Up speeds up/slows down, holding a side scrolls": "Per un pedale che invia i tasti Su/Giù. Spento: il pedale scorre lo spartito. Acceso: il lettore scorre da solo; un tocco fa play/pausa, un doppio tocco su Giù/Su accelera/rallenta, tenere premuto un lato scorre",
+"For a foot pedal that sends Up/Down keys. Off: the pedal scrolls the chord sheet. On: the chord reader auto-scrolls; a tap plays/pauses, a double press on Down/Up speeds up/slows down, holding a side scrolls, or at the bottom of a setlist song opens the next (Down) or previous (Up) one": "Per un pedale che invia i tasti Su/Giù. Spento: il pedale scorre lo spartito. Acceso: il lettore scorre da solo; un tocco fa play/pausa, un doppio tocco su Giù/Su accelera/rallenta, tenere premuto un lato scorre, o in fondo a una canzone della scaletta apre la successiva (Giù) o la precedente (Su)",
 "Ready to play: the audience can request it in Live on top of the setlist; filter by it in the Songs tab": "Pronta da suonare: il pubblico può richiederla in Live oltre alla scaletta; filtrabile nella scheda Canzoni",
 "In My songs: only you see it; propose it to the band later": "In Le mie canzoni: solo tu la vedi; proponila alla band più avanti",
 "Only you see it; can use My songs": "Solo tu la vedi; può usare Le mie canzoni",
@@ -9290,7 +9369,7 @@ async function doPull(cfg) {
 // ─────────────────────────────────────────
 // App build stamp (Italian time), shown at the bottom of the header ⋯ menu so a reload can be
 // checked against the latest deploy. Bump it in every commit that changes the app.
-const APP_BUILD = '2026-12-26 12:14';
+const APP_BUILD = '2026-12-26 14:00';
 document.getElementById('app-build').textContent = 'Build ' + APP_BUILD;
 
 const UG_TYPES = ['ukulele-chords','bass-tabs','drum-tabs','power-tab','chords','tabs','tab','official','pro'];
@@ -12753,7 +12832,7 @@ function renderLiveLists() {
     const isPlayed = pub ? !!played[fbKey(s.id)] : logPlayed.has(s.id);
     return `<div class="live-song${isPlayed ? ' played' : ''}">
       <span class="live-song-num">${num}</span>
-      <span class="live-song-title">${songTitleLink(s)}<span class="live-song-kch">${kchBadges(s)}</span></span>
+      <span class="live-song-title">${songTitleLink(s, { from: 'live' })}<span class="live-song-kch">${kchBadges(s)}</span></span>
       <span class="live-song-dur">${durCell(s)}</span>
       ${likes[s.id] ? `<span class="live-likes" title="Likes from the audience">❤ ${likes[s.id]}</span>` : ''}
       ${counts[s.id] ? `<span class="live-count" title="Pending requests">×${counts[s.id]}</span>` : ''}
@@ -12787,7 +12866,7 @@ boot();
 <script>
 // Old Safari (iOS 12/13) can't parse the script above (`?.`, `??`), so nothing in it ran:
 // load the converted copy instead. tools/build-legacy.mjs makes it and sets v (its hash).
-if (typeof boot !== 'function') document.write('<script src="legacy.js?v=caaf96d01b"><\/script>');
+if (typeof boot !== 'function') document.write('<script src="legacy.js?v=8950a37476"><\/script>');
 </script>
 
 <div id="print-area"></div>
