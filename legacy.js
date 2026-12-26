@@ -7447,9 +7447,8 @@ const I18N_IT = (
     "Default: {}": "Predefinito: {}",
     "Leave empty for the real link.": "Lascia vuoto per il link originale.",
     "1 poster per sheet.": "1 locandina per foglio.",
-    "{#} cards per sheet, cut along the dashed lines.{}": "{} biglietti per foglio, da tagliare lungo le linee tratteggiate.{}",
-    "{#} cards per sheet (landscape), cut along the dashed lines.{}": "{} biglietti per foglio (orizzontale), da tagliare lungo le linee tratteggiate.{}",
-    "No Instagram line at 8 (too small).": "Con 8 niente riga Instagram (troppo piccoli)."
+    "{#} cards per sheet, cut along the dashed lines.": "{} biglietti per foglio, da tagliare lungo le linee tratteggiate.",
+    "{#} cards per sheet (landscape), cut along the dashed lines.": "{} biglietti per foglio (orizzontale), da tagliare lungo le linee tratteggiate."
   }
 );
 const I18N_EXACT = /* @__PURE__ */ new Map(), I18N_PAT = [];
@@ -8807,7 +8806,7 @@ async function fbBackupPush(cfg, quiet) {
   document.addEventListener("mouseup", onEnd);
   document.addEventListener("touchend", onEnd);
 })();
-const APP_BUILD = "2026-12-26 16:16";
+const APP_BUILD = "2026-12-26 17:12";
 document.getElementById("app-build").textContent = "Build " + APP_BUILD;
 const UG_TYPES = ["ukulele-chords", "bass-tabs", "drum-tabs", "power-tab", "chords", "tabs", "tab", "official", "pro"];
 function parseUGUrl(url) {
@@ -12409,7 +12408,6 @@ function liveFillQr(elId) {
     el.textContent = "QR code needs an internet connection \u2014 share the link instead";
   });
 }
-const LIVE_INSTAGRAM = { two_of_us: "twoofus_7478" };
 const LIVE_QR_PER = [1, 2, 4, 6, 8];
 const LIVE_QR_PER_KEY = "rep_live_qr_per";
 function liveQrPer() {
@@ -12442,8 +12440,7 @@ function liveQrRender() {
   th.style.gridTemplateRows = "repeat(".concat(r, ",1fr)");
   th.classList.toggle("land", liveQrLandscape(n));
   th.innerHTML = "<i></i>".repeat(n);
-  const ig = LIVE_INSTAGRAM[LIVE_GIG];
-  document.getElementById("qrm-per-hint").textContent = (n === 1 ? "1 poster per sheet." : "".concat(n, " cards per sheet").concat(liveQrLandscape(n) ? " (landscape)" : "", ", cut along the dashed lines.")) + (ig && n >= 8 ? " No Instagram line at 8 (too small)." : "");
+  document.getElementById("qrm-per-hint").textContent = n === 1 ? "1 poster per sheet." : "".concat(n, " cards per sheet").concat(liveQrLandscape(n) ? " (landscape)" : "", ", cut along the dashed lines.");
 }
 function liveQrSetPer(n) {
   try {
@@ -12489,18 +12486,13 @@ function liveQrGrid(n) {
 function liveQrLandscape(n) {
   return n === 2;
 }
-function liveQrCardItems(n, url, name, ig) {
+function liveQrCardItems(n, url, name) {
   const s = { 1: 1.2, 2: 0.85, 4: 0.62, 6: 0.42, 8: 0.36 }[n] || 1;
   const it = [];
   if (name) it.push({ text: name, pt: 20 * s, gray: true, gap: 0 }, { gapAfter: 4 * s });
   ["Richiedi una canzone", "Guarda cosa suoniamo", "Dicci se ti \xE8 piaciuta"].forEach((t) => it.push({ text: t, pt: 34 * s, bold: true, lh: 1.25 }));
   it.push({ gapAfter: 3 * s }, { text: "Inquadra il QR code con la fotocamera del telefono", pt: 13 * s }, { gapAfter: 4 * s });
   it.push({ qr: 100 * s }, { gapAfter: 2 * s }, { text: url.replace(/^https?:\/\//, ""), pt: 10 * s, gray: true });
-  if (ig && n < 8) it.push(
-    { gapAfter: 8 * s },
-    { text: "Filmaci e taggaci!", pt: 22 * s, bold: true },
-    { text: "Instagram @".concat(ig), pt: 18 * s, link: "https://www.instagram.com/".concat(ig, "/") }
-  );
   return it;
 }
 const PT_MM = 25.4 / 72;
@@ -12514,20 +12506,19 @@ function liveQrPrint() {
     return;
   }
   const url = liveShareUrl();
-  const ig = LIVE_INSTAGRAM[LIVE_GIG] || "";
   const name = (getProfiles().find((p) => p.id === PROFILE) || {}).name || "";
   const n = liveQrPer();
   const file = "QR ".concat(name || "richieste", " - ").concat(n, " per A4");
   if (PRINT_STANDALONE) {
-    pdfShareFlow(() => buildQrCardsPdf(n, url, name, ig), pdfFileName(file));
+    pdfShareFlow(() => buildQrCardsPdf(n, url, name), pdfFileName(file));
     return;
   }
   const [c, r] = liveQrGrid(n);
-  const card = liveQrCardItems(n, url, name, ig).map((i) => {
+  const card = liveQrCardItems(n, url, name).map((i) => {
     if (i.gapAfter != null) return '<div style="height:'.concat(i.gapAfter.toFixed(2), 'mm"></div>');
     if (i.qr) return '<div class="qp-qr" style="width:'.concat(i.qr, "mm;height:").concat(i.qr, 'mm">').concat(qrSvg(url).replace("<svg", '<svg style="width:'.concat(i.qr, "mm;height:").concat(i.qr, 'mm"')), "</div>");
     const style = "font-size:".concat(i.pt.toFixed(2), "pt;line-height:").concat(i.lh || 1.2, ";").concat(i.bold ? "font-weight:700;" : "").concat(i.gray ? "color:#555;" : "", "white-space:nowrap");
-    return i.link ? '<div style="'.concat(style, '"><a href="').concat(esc(i.link), '" style="color:#000;text-decoration:none">').concat(esc(i.text), "</a></div>") : '<div style="'.concat(style, '">').concat(esc(i.text), "</div>");
+    return '<div style="'.concat(style, '">').concat(esc(i.text), "</div>");
   }).join("");
   document.getElementById("print-area").innerHTML = '<div class="qr-sheet n'.concat(n, '" style="grid-template-columns:repeat(').concat(c, ",1fr);grid-template-rows:repeat(").concat(r, ',1fr)">').concat('<div class="qr-card">'.concat(card, "</div>").repeat(n), "</div>");
   const prevTitle = document.title;
@@ -12544,7 +12535,7 @@ function liveQrPrint() {
   }, { once: true });
   window.print();
 }
-function buildQrCardsPdf(n, url, name, ig) {
+function buildQrCardsPdf(n, url, name) {
   const { jsPDF } = window.jspdf;
   const land = liveQrLandscape(n);
   const doc = new jsPDF({ unit: "mm", format: "a4", orientation: land ? "landscape" : "portrait" });
@@ -12553,7 +12544,7 @@ function buildQrCardsPdf(n, url, name, ig) {
   q.addData(url);
   q.make();
   const m = q.getModuleCount();
-  const items = liveQrCardItems(n, url, name, ig);
+  const items = liveQrCardItems(n, url, name);
   const total = items.reduce((t, i) => t + liveQrItemH(i), 0);
   if (n > 1) {
     doc.setDrawColor(170);
@@ -12586,10 +12577,6 @@ function buildQrCardsPdf(n, url, name, ig) {
         doc.setTextColor(i.gray ? 90 : 0);
         const base = y + h / 2 + pt * PT_MM * 0.35;
         doc.text(i.text, cx, base, { align: "center" });
-        if (i.link) {
-          const w = doc.getTextWidth(i.text);
-          doc.link(cx - w / 2, y, w, h, { url: i.link });
-        }
       }
       y += h;
     }

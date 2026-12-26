@@ -83,8 +83,6 @@ body {
   #print-area .qp-h { font-weight: 700; line-height: 1.25; }
   #print-area .qp-qr svg { display: block; }
   #print-area .qp-url { color: #555; }
-  #print-area .qp-ig { font-weight: 700; line-height: 1.4; }
-  #print-area .qp-ig a { color: #000; font-weight: 400; text-decoration: none; }
   @page { margin: 12mm 14mm; }
 }
 
@@ -9098,9 +9096,8 @@ const I18N_IT = /*I18N-DICT-START*/{
 "Default: {}": "Predefinito: {}",
 "Leave empty for the real link.": "Lascia vuoto per il link originale.",
 "1 poster per sheet.": "1 locandina per foglio.",
-"{#} cards per sheet, cut along the dashed lines.{}": "{} biglietti per foglio, da tagliare lungo le linee tratteggiate.{}",
-"{#} cards per sheet (landscape), cut along the dashed lines.{}": "{} biglietti per foglio (orizzontale), da tagliare lungo le linee tratteggiate.{}",
-"No Instagram line at 8 (too small).": "Con 8 niente riga Instagram (troppo piccoli).",
+"{#} cards per sheet, cut along the dashed lines.": "{} biglietti per foglio, da tagliare lungo le linee tratteggiate.",
+"{#} cards per sheet (landscape), cut along the dashed lines.": "{} biglietti per foglio (orizzontale), da tagliare lungo le linee tratteggiate.",
 }/*I18N-DICT-END*/;
 const I18N_EXACT = new Map(), I18N_PAT = [];
 (function i18nInit() {
@@ -10212,7 +10209,7 @@ async function fbBackupPush(cfg, quiet) {
 // ─────────────────────────────────────────
 // App build stamp (Italian time), shown at the bottom of the header ⋯ menu so a reload can be
 // checked against the latest deploy. Bump it in every commit that changes the app.
-const APP_BUILD = '2026-12-26 16:16';
+const APP_BUILD = '2026-12-26 17:12';
 document.getElementById('app-build').textContent = 'Build ' + APP_BUILD;
 
 const UG_TYPES = ['ukulele-chords','bass-tabs','drum-tabs','power-tab','chords','tabs','tab','official','pro'];
@@ -13054,8 +13051,6 @@ function liveFillQr(elId) {
   loadQrLib().then(() => { el.innerHTML = qrSvg(url); })
              .catch(() => { el.textContent = 'QR code needs an internet connection — share the link instead'; });
 }
-// Instagram handle per profile, printed on the QR cards ("Filmaci e taggaci"). Public anyway.
-const LIVE_INSTAGRAM = { two_of_us: 'twoofus_7478' };
 // "⤢ Show big" -> the Audience QR popup: the QR, the link (editable per profile), how many
 // cards per A4 sheet (device-local, LIVE_QR_PER_KEY) and 🖨 Print.
 const LIVE_QR_PER = [1, 2, 4, 6, 8];
@@ -13087,9 +13082,7 @@ function liveQrRender() {
   th.style.gridTemplateColumns = `repeat(${c},1fr)`; th.style.gridTemplateRows = `repeat(${r},1fr)`;
   th.classList.toggle('land', liveQrLandscape(n));
   th.innerHTML = '<i></i>'.repeat(n);
-  const ig = LIVE_INSTAGRAM[LIVE_GIG];
-  document.getElementById('qrm-per-hint').textContent = (n === 1 ? '1 poster per sheet.' : `${n} cards per sheet${liveQrLandscape(n) ? ' (landscape)' : ''}, cut along the dashed lines.`)
-    + (ig && n >= 8 ? ' No Instagram line at 8 (too small).' : '');
+  document.getElementById('qrm-per-hint').textContent = n === 1 ? '1 poster per sheet.' : `${n} cards per sheet${liveQrLandscape(n) ? ' (landscape)' : ''}, cut along the dashed lines.`;
 }
 function liveQrSetPer(n) {
   try { localStorage.setItem(LIVE_QR_PER_KEY, String(n)); } catch {}
@@ -13116,16 +13109,14 @@ function liveQrLinkDefault() {
 function liveQrGrid(n) { return { 1: [1, 1], 2: [2, 1], 4: [2, 2], 6: [2, 3], 8: [2, 4] }[n] || [1, 1]; }
 function liveQrLandscape(n) { return n === 2; }
 // One audience card, as data shared by the PDF and the in-page print: sizes in pt (text) and
-// mm (gaps, QR) at scale s; Italian like request.html. The Instagram line is left out at 8 per sheet.
-function liveQrCardItems(n, url, name, ig) {
+// mm (gaps, QR) at scale s; Italian like request.html.
+function liveQrCardItems(n, url, name) {
   const s = { 1: 1.2, 2: 0.85, 4: 0.62, 6: 0.42, 8: 0.36 }[n] || 1;
   const it = [];
   if (name) it.push({ text: name, pt: 20 * s, gray: true, gap: 0 }, { gapAfter: 4 * s });
   ['Richiedi una canzone', 'Guarda cosa suoniamo', 'Dicci se ti è piaciuta'].forEach(t => it.push({ text: t, pt: 34 * s, bold: true, lh: 1.25 }));
   it.push({ gapAfter: 3 * s }, { text: 'Inquadra il QR code con la fotocamera del telefono', pt: 13 * s }, { gapAfter: 4 * s });
   it.push({ qr: 100 * s }, { gapAfter: 2 * s }, { text: url.replace(/^https?:\/\//, ''), pt: 10 * s, gray: true });
-  if (ig && n < 8) it.push({ gapAfter: 8 * s }, { text: 'Filmaci e taggaci!', pt: 22 * s, bold: true },
-    { text: `Instagram @${ig}`, pt: 18 * s, link: `https://www.instagram.com/${ig}/` });
   return it;
 }
 const PT_MM = 25.4 / 72;
@@ -13138,17 +13129,16 @@ function liveQrPrint() {
     return;
   }
   const url = liveShareUrl();
-  const ig = LIVE_INSTAGRAM[LIVE_GIG] || '';
   const name = (getProfiles().find(p => p.id === PROFILE) || {}).name || '';
   const n = liveQrPer();
   const file = `QR ${name || 'richieste'} - ${n} per A4`;
-  if (PRINT_STANDALONE) { pdfShareFlow(() => buildQrCardsPdf(n, url, name, ig), pdfFileName(file)); return; }
+  if (PRINT_STANDALONE) { pdfShareFlow(() => buildQrCardsPdf(n, url, name), pdfFileName(file)); return; }
   const [c, r] = liveQrGrid(n);
-  const card = liveQrCardItems(n, url, name, ig).map(i => {
+  const card = liveQrCardItems(n, url, name).map(i => {
     if (i.gapAfter != null) return `<div style="height:${i.gapAfter.toFixed(2)}mm"></div>`;
     if (i.qr) return `<div class="qp-qr" style="width:${i.qr}mm;height:${i.qr}mm">${qrSvg(url).replace('<svg', `<svg style="width:${i.qr}mm;height:${i.qr}mm"`)}</div>`;
     const style = `font-size:${i.pt.toFixed(2)}pt;line-height:${i.lh || 1.2};${i.bold ? 'font-weight:700;' : ''}${i.gray ? 'color:#555;' : ''}white-space:nowrap`;
-    return i.link ? `<div style="${style}"><a href="${esc(i.link)}" style="color:#000;text-decoration:none">${esc(i.text)}</a></div>` : `<div style="${style}">${esc(i.text)}</div>`;
+    return `<div style="${style}">${esc(i.text)}</div>`;
   }).join('');
   document.getElementById('print-area').innerHTML = `<div class="qr-sheet n${n}" style="grid-template-columns:repeat(${c},1fr);grid-template-rows:repeat(${r},1fr)">${
     `<div class="qr-card">${card}</div>`.repeat(n)}</div>`;
@@ -13164,14 +13154,14 @@ function liveQrPrint() {
   window.addEventListener('afterprint', () => { document.title = prevTitle; pageStyle?.remove(); }, { once: true });
   window.print();
 }
-function buildQrCardsPdf(n, url, name, ig) {
+function buildQrCardsPdf(n, url, name) {
   const { jsPDF } = window.jspdf;
   const land = liveQrLandscape(n);
   const doc = new jsPDF({ unit: 'mm', format: 'a4', orientation: land ? 'landscape' : 'portrait' });
   const W = land ? 297 : 210, H = land ? 210 : 297, [cols, rows] = liveQrGrid(n), cw = W / cols, ch = H / rows;
   const q = qrcode(0, 'M'); q.addData(url); q.make();
   const m = q.getModuleCount();
-  const items = liveQrCardItems(n, url, name, ig);
+  const items = liveQrCardItems(n, url, name);
   const total = items.reduce((t, i) => t + liveQrItemH(i), 0);
   // Cut lines between cards (dashed, light grey); none for a single poster.
   if (n > 1) {
@@ -13201,7 +13191,6 @@ function buildQrCardsPdf(n, url, name, ig) {
         doc.setTextColor(i.gray ? 90 : 0);
         const base = y + h / 2 + pt * PT_MM * 0.35;
         doc.text(i.text, cx, base, { align: 'center' });
-        if (i.link) { const w = doc.getTextWidth(i.text); doc.link(cx - w / 2, y, w, h, { url: i.link }); }
       }
       y += h;
     }
@@ -13928,7 +13917,7 @@ boot();
 <script>
 // Old Safari (iOS 12/13) can't parse the script above (`?.`, `??`), so nothing in it ran:
 // load the converted copy instead. tools/build-legacy.mjs makes it and sets v (its hash).
-if (typeof boot !== 'function') document.write('<script src="legacy.js?v=cf6b3d384e"><\/script>');
+if (typeof boot !== 'function') document.write('<script src="legacy.js?v=a7d06874b9"><\/script>');
 </script>
 
 <div id="print-area"></div>

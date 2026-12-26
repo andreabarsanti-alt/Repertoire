@@ -24,7 +24,7 @@ The detailed plans of the finished phases were deleted on 2026-12-23; git histor
 None is scheduled.
 
 - **Admin tab**:
-  - Band details (audience name, Instagram, TinyURL), hardcoded today; would replace ✎ Edit profiles.
+  - Band details (audience name, TinyURL), hardcoded today; would replace ✎ Edit profiles.
   - People overview and remove a person everywhere.
   - Merge possible duplicate songs into one id.
   - Proposals of all bands in one list.
