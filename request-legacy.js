@@ -2,7 +2,6 @@
 "use strict";
 const params = new URLSearchParams(location.search);
 const GIG = (params.get("g") || "").trim();
-const INSTAGRAM = { two_of_us: "twoofus_7478" };
 const BAND_NAMES = { two_of_us: "Two of Us", loose_ends: "Loose Ends" };
 const GIG_NAME = BAND_NAMES[GIG] || GIG.replace(/[_-]+/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()).trim();
 function setBandTitle(name) {
@@ -11,14 +10,6 @@ function setBandTitle(name) {
   document.title = t;
 }
 setBandTitle();
-(() => {
-  const ig = INSTAGRAM[GIG];
-  if (!ig) return;
-  const a = document.getElementById("ig");
-  a.href = "https://www.instagram.com/".concat(ig, "/");
-  document.getElementById("ig-handle").textContent = "Instagram @".concat(ig);
-  a.classList.remove("hidden");
-})();
 const DB_BASE = (() => {
   const raw = (params.get("db") || "").trim().replace(/\/+$/, "");
   if (/^[a-z0-9-]+(\.[a-z0-9-]+)*\.(firebaseio\.com|firebasedatabase\.app)$/i.test(raw)) return "https://" + raw;
@@ -209,7 +200,7 @@ async function poll() {
       if (pid && !pastList().some((x) => x.id === pid) && pastForced !== pid) {
         pastForced = pid;
         loadPast(true);
-      } else if (pid) loadPast();
+      } else loadPast();
       loadPoster();
       checkMine();
       countLiveVisit(i.liveRound);
@@ -425,6 +416,10 @@ function groups() {
 function render() {
   document.getElementById("state-msg").classList.add("hidden");
   setBandTitle(info.title);
+  if (pastBrowsing()) {
+    renderPastBrowsing();
+    return;
+  }
   if (info.end) {
     renderEnd();
     return;
@@ -478,6 +473,10 @@ async function loadPoster() {
 }
 function renderGig() {
   const box = document.getElementById("gig");
+  if (pastBrowsing()) {
+    box.classList.add("hidden");
+    return;
+  }
   const place = (info.gigPlace || "").trim(), at = +info.gigAt || 0;
   const poster = !document.getElementById("poster").classList.contains("hidden");
   box.classList.toggle("has-poster", poster);
@@ -818,7 +817,7 @@ async function loadPast(force) {
     pastBusy = false;
   }
   if (!info) renderPast();
-  else if (info.open !== true || info.end) render();
+  else render();
 }
 function pastList() {
   return Object.entries(past || {}).filter(([, g]) => g && g.at).map(([id, g]) => ({ id, ...g, songs: (Array.isArray(g.songs) ? g.songs : Object.values(g.songs || {})).filter(Boolean) })).sort((a, b) => b.at - a.at);
@@ -854,8 +853,19 @@ function pastThumb(g) {
   return '<span class="th'.concat(img ? " img" : "", '" data-poster="').concat(esc(g.id), '">').concat(img ? '<img src="'.concat(img, '" alt="">') : "\u{1F3A4}", "</span>");
 }
 function pastSel() {
-  const m = /^#serata=(.+)$/.exec(location.hash);
+  const m = /^#serat[ae]=(.+)$/.exec(location.hash);
   return m ? decodeURIComponent(m[1]) : null;
+}
+function pastBrowsing() {
+  return !!info && !endHandedOver() && /^#serate(=|$)/.test(location.hash) && pastList().length > 0;
+}
+function renderPastBrowsing() {
+  ["end", "gig", "now", "mine"].forEach((id) => document.getElementById(id).classList.add("hidden"));
+  closeSheet("list-sheet");
+  renderPast();
+}
+function renderPastLink() {
+  document.getElementById("past-link").classList.toggle("hidden", !info || !!endHandedOver() || pastBrowsing() || !pastList().length);
 }
 function pLikes() {
   try {
@@ -899,7 +909,9 @@ async function togglePastLike(id, sid) {
 function renderPast() {
   const box = document.getElementById("past");
   const list = pastList();
-  const off = !info || !!endHandedOver();
+  const browsing = pastBrowsing();
+  const off = !info || !!endHandedOver() || browsing;
+  renderPastLink();
   if (!off) {
     box.classList.add("hidden");
     box.innerHTML = "";
@@ -915,13 +927,13 @@ function renderPast() {
   const sel = pastSel(), g = sel && list.find((x) => x.id === sel);
   if (!g) {
     document.getElementById("subtitle").textContent = "Le nostre ultime serate";
-    box.innerHTML = '<div class="off"><div class="big">\u{1F319}</div><h2>Nessuna serata in corso</h2><p>Le richieste si aprono quando suoniamo.'.concat(list.length ? " Intanto guarda cosa abbiamo suonato!" : "", '</p></div>\n        <button class="btn btn-secondary btn-wide" id="general-note-btn" onclick="openPastForm(null)">\u270E Scrivici qualcosa</button>') + (list.length ? '\n      <div class="sec-h">Serate passate</div>\n      '.concat(list.map((x) => '<button class="pg" onclick="location.hash='.concat(jsq("serata=" + encodeURIComponent(x.id)), '">').concat(pastThumb(x), '\n        <span class="tx">').concat(x.name ? "<b>".concat(esc(x.name), "</b><span>").concat(esc(pastDate(x.at)), "</span>") : "<b>".concat(esc(pastDate(x.at)), "</b>"), "<small>").concat(pastSub(x), '</small></span><span class="chev">\u203A</span></button>')).join("")) : "");
+    box.innerHTML = (browsing ? '<button class="back" onclick="location.hash=\'\'">\u2039 Indietro</button>' : '<div class="off"><div class="big">\u{1F319}</div><h2>Nessuna serata in corso</h2><p>Le richieste si aprono quando suoniamo.'.concat(list.length ? " Intanto guarda cosa abbiamo suonato!" : "", '</p></div>\n        <button class="btn btn-secondary btn-wide" id="general-note-btn" onclick="openPastForm(null)">\u270E Scrivici qualcosa</button>')) + (list.length ? '\n      <div class="sec-h">Serate passate</div>\n      '.concat(list.map((x) => '<button class="pg" onclick="location.hash='.concat(jsq((browsing ? "serate=" : "serata=") + encodeURIComponent(x.id)), '">').concat(pastThumb(x), '\n        <span class="tx">').concat(x.name ? "<b>".concat(esc(x.name), "</b><span>").concat(esc(pastDate(x.at)), "</span>") : "<b>".concat(esc(pastDate(x.at)), "</b>"), "<small>").concat(pastSub(x), '</small></span><span class="chev">\u203A</span></button>')).join("")) : "");
     list.forEach(loadPastPoster);
     return;
   }
   const showSongs = !g.hideSongs && g.songs.length;
   document.getElementById("subtitle").textContent = showSongs ? "Metti un \u2764 alle canzoni che ti sono piaciute" : "Com\u2019\xE8 andata? Scrivici qualcosa";
-  box.innerHTML = '<button class="back" onclick="location.hash=\'\'">\u2039 Serate passate</button>\n    <div class="gig past-gig">'.concat(pastThumb(g), '<span class="gig-text">').concat(g.name ? "<b>".concat(esc(g.name), "</b><span>").concat(esc(pastDate(g.at)), "</span>") : "<b>".concat(esc(pastDate(g.at)), "</b>")).concat(showSongs ? '<span class="dim">'.concat(g.songs.length, " ").concat(g.songs.length === 1 ? "canzone suonata" : "canzoni suonate", "</span>") : "", '</span></div>\n    <button class="btn btn-secondary btn-wide" id="past-note-btn" onclick="openPastForm(').concat(jsq(g.id), ')">\u270E Com\u2019\xE8 andata? Scrivici qualcosa</button>\n    ').concat(showSongs ? '<p class="or-pick">o metti un \u2764 alle canzoni che ti sono piaciute</p>' : "", "\n    ").concat((showSongs ? g.songs : []).map((s, i) => {
+  box.innerHTML = '<button class="back" onclick="location.hash=\''.concat(browsing ? "serate" : "", '\'">\u2039 Serate passate</button>\n    <div class="gig past-gig">').concat(pastThumb(g), '<span class="gig-text">').concat(g.name ? "<b>".concat(esc(g.name), "</b><span>").concat(esc(pastDate(g.at)), "</span>") : "<b>".concat(esc(pastDate(g.at)), "</b>")).concat(showSongs ? '<span class="dim">'.concat(g.songs.length, " ").concat(g.songs.length === 1 ? "canzone suonata" : "canzoni suonate", "</span>") : "", '</span></div>\n    <button class="btn btn-secondary btn-wide" id="past-note-btn" onclick="openPastForm(').concat(jsq(g.id), ')">\u270E Com\u2019\xE8 andata? Scrivici qualcosa</button>\n    ').concat(showSongs ? '<p class="or-pick">o metti un \u2764 alle canzoni che ti sono piaciute</p>' : "", "\n    ").concat((showSongs ? g.songs : []).map((s, i) => {
     const on = pLiked(g.id, s.id);
     return '<button class="song" onclick="togglePastLike('.concat(jsq(g.id), ", ").concat(jsq(s.id), ')" aria-pressed="').concat(on, '"><span class="num">').concat(i + 1, '</span><span class="song-title">').concat(esc(s.t), '</span><span class="heart mini').concat(on ? " on" : "", '" aria-hidden="true">').concat(on ? "\u2764" : "\u2661", "</span></button>");
   }).join(""));
@@ -963,6 +975,7 @@ function renderEnd() {
     return;
   }
   document.getElementById("end").classList.remove("hidden");
+  renderPastLink();
   renderGig();
   const songs2 = (Array.isArray(info.end.songs) ? info.end.songs : Object.values(info.end.songs || {})).filter((s) => s && s.id);
   document.getElementById("subtitle").textContent = songs2.length ? "Metti un \u2764 alle canzoni che ti sono piaciute" : "Com\u2019\xE8 andata? Scrivici qualcosa";
@@ -975,8 +988,7 @@ function renderEnd() {
 }
 addEventListener("hashchange", () => {
   if (!info) renderPast();
-  else if (info.open !== true || info.end) render();
-  else return;
+  else render();
   scrollTo(0, 0);
 });
 let pastFormId = null;
@@ -1054,7 +1066,6 @@ const RQ_EN = {
   "Metti un \u2764 alle canzoni che ti sono piaciute": "Give a \u2764 to the songs you liked",
   "\xC8 tutto per stasera, grazie!": "That's all for tonight, thank you!",
   "Speriamo ti sia piaciuta la serata": "We hope you enjoyed the night",
-  "Filmaci e taggaci!": "Film us and tag us!",
   "Caricamento\u2026": "Loading\u2026",
   "Le richieste sono chiuse in questo momento \u2014 puoi comunque dare un'occhiata": "Requests are closed right now \u2014 you can still have a look",
   "Le richieste sono chiuse in questo momento": "Requests are closed right now",
@@ -1120,6 +1131,8 @@ const RQ_EN = {
   "Le richieste si aprono quando suoniamo.": "Requests open when we play.",
   "Le richieste si aprono quando suoniamo. Intanto guarda cosa abbiamo suonato!": "Requests open when we play. Meanwhile, see what we played!",
   "Serate passate": "Past nights",
+  "Guarda cosa abbiamo suonato": "See what we played",
+  "\u2039 Indietro": "\u2039 Back",
   "\u2039 Serate passate": "\u2039 Past nights",
   "1 canzone suonata": "1 song played",
   "1 canzone": "1 song",
@@ -1240,7 +1253,8 @@ function setLang(lang, init) {
     }
   }
   if (!init) try {
-    if (info) renderGig();
+    if (pastBrowsing()) renderPast();
+    else if (info) renderGig();
     else if (!document.getElementById("past").classList.contains("hidden")) renderPast();
   } catch {
   }

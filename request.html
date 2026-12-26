@@ -172,16 +172,16 @@ textarea.fi { resize: vertical; min-height: 70px; }
 .heart.mini { width: 42px; min-height: 36px; display: inline-flex; align-items: center; justify-content: center; font-size: 1.1rem; margin: -6px -4px -6px 0; }
 .heart.on { color: #ff4f8b; border-color: rgba(255,79,139,.5); background: rgba(255,79,139,.1); }
 .heart:active { transform: scale(.9); }
-.ig {
+.past-link {
   display: flex; align-items: center; justify-content: center; gap: 12px; margin: 0 0 14px;
   padding: 14px 16px; border-radius: 14px; text-decoration: none; color: #fff;
   background: linear-gradient(135deg, #f58529, #dd2a7b 50%, #8134af);
   box-shadow: 0 6px 18px rgba(0,0,0,.45);
 }
-.ig-icon { font-size: 1.8rem; line-height: 1; }
-.ig-text { display: flex; flex-direction: column; text-align: left; }
-.ig-text b { font-size: 1.05rem; }
-.ig-text span { font-size: 0.9rem; opacity: .95; }
+.past-link-ico { font-size: 1.8rem; line-height: 1; }
+.past-link-text { display: flex; flex-direction: column; text-align: left; }
+.past-link-text b { font-size: 1.05rem; }
+.past-link-text span { font-size: 0.9rem; opacity: .95; }
 .off { text-align: center; padding: 18px 14px; border-radius: 14px; background: var(--surface); border: 1px solid var(--border); margin-bottom: 6px; }
 .off .big { font-size: 1.8rem; }
 .off h2 { font-size: 1.05rem; margin: 4px 0 2px; }
@@ -226,9 +226,9 @@ textarea.fi { resize: vertical; min-height: 70px; }
   </div>
   <div id="now" class="now hidden"></div>
   <div id="mine" class="mine hidden"></div>
-  <a id="ig" class="ig hidden" target="_blank" rel="noopener">
-    <span class="ig-icon">📸</span>
-    <span class="ig-text"><b>Filmaci e taggaci!</b><span id="ig-handle"></span></span>
+  <a id="past-link" class="past-link hidden" href="#serate">
+    <span class="past-link-ico" aria-hidden="true">🎶</span>
+    <span class="past-link-text"><b>Serate passate</b><span>Guarda cosa abbiamo suonato</span></span>
   </a>
 
   <div id="past" class="hidden"></div>
@@ -267,8 +267,6 @@ textarea.fi { resize: vertical; min-height: 70px; }
 // ── Where to read/write: ?db=<host>&g=<gig> ──
 const params = new URLSearchParams(location.search);
 const GIG = (params.get('g') || '').trim();
-// Instagram handle per gig (profile), shown as a "Filmaci e taggaci!" link card.
-const INSTAGRAM = { two_of_us: 'twoofus_7478' };
 // Page heading and tab title = the profile's name (Andrea): info.title / a past gig's band when loaded,
 // else a known name for the link's profile, else the profile id prettified ("loose_ends" → "Loose Ends").
 const BAND_NAMES = { two_of_us: 'Two of Us', loose_ends: 'Loose Ends' };
@@ -279,14 +277,6 @@ function setBandTitle(name) {
   document.title = t;
 }
 setBandTitle();
-(() => {
-  const ig = INSTAGRAM[GIG];
-  if (!ig) return;
-  const a = document.getElementById('ig');
-  a.href = `https://www.instagram.com/${ig}/`;
-  document.getElementById('ig-handle').textContent = `Instagram @${ig}`;
-  a.classList.remove('hidden');
-})();
 const DB_BASE = (() => {
   const raw = (params.get('db') || '').trim().replace(/\/+$/, '');
   // Only a Firebase Realtime Database host (or a local test server) — never an arbitrary site.
@@ -435,7 +425,7 @@ async function poll() {
       // 🌙 Fine serata handed over to a past gig: make sure that gig is loaded (once forced).
       const pid = i.end?.pastId;
       if (pid && !pastList().some(x => x.id === pid) && pastForced !== pid) { pastForced = pid; loadPast(true); }
-      else if (pid) loadPast();
+      else loadPast();       // for the Serate passate link (at most every PAST_MS)
       loadPoster();
       checkMine();
       countLiveVisit(i.liveRound);
@@ -609,6 +599,7 @@ function groups() {
 function render() {
   document.getElementById('state-msg').classList.add('hidden');
   setBandTitle(info.title);
+  if (pastBrowsing()) { renderPastBrowsing(); return; }
   if (info.end) { renderEnd(); return; }
   document.getElementById('end').classList.add('hidden');
   // Audience states (Phase 2, Andrea 2026-11-29): published = the songs, a ❤ on every song and
@@ -661,6 +652,7 @@ async function loadPoster() {
 }
 function renderGig() {
   const box = document.getElementById('gig');
+  if (pastBrowsing()) { box.classList.add('hidden'); return; }
   const place = (info.gigPlace || '').trim(), at = +info.gigAt || 0;
   const poster = !document.getElementById('poster').classList.contains('hidden');
   box.classList.toggle('has-poster', poster);
@@ -960,7 +952,7 @@ async function loadPast(force) {
   try { past = (await getJSON('past')) || {}; pastAt = Date.now(); }
   catch { if (!past) past = {}; }   // older rules refuse it: just no past gigs
   finally { pastBusy = false; }
-  if (!info) renderPast(); else if (info.open !== true || info.end) render();
+  if (!info) renderPast(); else render();
 }
 function pastList() {
   return Object.entries(past || {}).filter(([, g]) => g && g.at)
@@ -993,7 +985,20 @@ function pastThumb(g) {
   const img = pastPosters[g.id]?.img;
   return `<span class="th${img ? ' img' : ''}" data-poster="${esc(g.id)}">${img ? `<img src="${img}" alt="">` : '🎤'}</span>`;
 }
-function pastSel() { const m = /^#serata=(.+)$/.exec(location.hash); return m ? decodeURIComponent(m[1]) : null; }
+function pastSel() { const m = /^#serat[ae]=(.+)$/.exec(location.hash); return m ? decodeURIComponent(m[1]) : null; }
+// The Serate passate link (Andrea, 2026-12-26): while something is published, #serate shows the past
+// gigs instead of the live page and #serate=<id> one of them. A plain #serata=<id> doesn't: it can be
+// left over from before the band published, and must not hide the live page.
+function pastBrowsing() { return !!info && !endHandedOver() && /^#serate(=|$)/.test(location.hash) && pastList().length > 0; }
+function renderPastBrowsing() {
+  ['end', 'gig', 'now', 'mine'].forEach(id => document.getElementById(id).classList.add('hidden'));
+  closeSheet('list-sheet');
+  renderPast();
+}
+// Hidden when there are no past gigs, or when the page already shows them.
+function renderPastLink() {
+  document.getElementById('past-link').classList.toggle('hidden', !info || !!endHandedOver() || pastBrowsing() || !pastList().length);
+}
 function pLikes() { try { return JSON.parse(localStorage.getItem(PLIKES_KEY) || '{}') || {}; } catch { return {}; } }
 function pLiked(id, sid) { return (pLikes()[id] || []).includes(sid); }
 const pLikeBusy = new Set();
@@ -1016,7 +1021,9 @@ async function togglePastLike(id, sid) {
 function renderPast() {
   const box = document.getElementById('past');
   const list = pastList();
-  const off = !info || !!endHandedOver();          // nothing published, or Fine serata handed over to a past gig
+  const browsing = pastBrowsing();
+  const off = !info || !!endHandedOver() || browsing;   // nothing published, Fine serata handed over to a past gig, or the Serate passate link
+  renderPastLink();
   if (!off) { box.classList.add('hidden'); box.innerHTML = ''; return; }
   document.getElementById('state-msg').classList.add('hidden');
   document.getElementById('main').classList.add('hidden');
@@ -1028,18 +1035,18 @@ function renderPast() {
   const sel = pastSel(), g = sel && list.find(x => x.id === sel);
   if (!g) {
     document.getElementById('subtitle').textContent = 'Le nostre ultime serate';
-    box.innerHTML = `<div class="off"><div class="big">🌙</div><h2>Nessuna serata in corso</h2><p>Le richieste si aprono quando suoniamo.${list.length ? ' Intanto guarda cosa abbiamo suonato!' : ''}</p></div>
-        <button class="btn btn-secondary btn-wide" id="general-note-btn" onclick="openPastForm(null)">✎ Scrivici qualcosa</button>`
+    box.innerHTML = (browsing ? `<button class="back" onclick="location.hash=''">‹ Indietro</button>` : `<div class="off"><div class="big">🌙</div><h2>Nessuna serata in corso</h2><p>Le richieste si aprono quando suoniamo.${list.length ? ' Intanto guarda cosa abbiamo suonato!' : ''}</p></div>
+        <button class="btn btn-secondary btn-wide" id="general-note-btn" onclick="openPastForm(null)">✎ Scrivici qualcosa</button>`)
       + (list.length ? `
       <div class="sec-h">Serate passate</div>
-      ${list.map(x => `<button class="pg" onclick="location.hash=${jsq('serata=' + encodeURIComponent(x.id))}">${pastThumb(x)}
+      ${list.map(x => `<button class="pg" onclick="location.hash=${jsq((browsing ? 'serate=' : 'serata=') + encodeURIComponent(x.id))}">${pastThumb(x)}
         <span class="tx">${x.name ? `<b>${esc(x.name)}</b><span>${esc(pastDate(x.at))}</span>` : `<b>${esc(pastDate(x.at))}</b>`}<small>${pastSub(x)}</small></span><span class="chev">›</span></button>`).join('')}` : '');
     list.forEach(loadPastPoster);
     return;
   }
   const showSongs = !g.hideSongs && g.songs.length;
   document.getElementById('subtitle').textContent = showSongs ? 'Metti un ❤ alle canzoni che ti sono piaciute' : 'Com’è andata? Scrivici qualcosa';
-  box.innerHTML = `<button class="back" onclick="location.hash=''">‹ Serate passate</button>
+  box.innerHTML = `<button class="back" onclick="location.hash='${browsing ? 'serate' : ''}'">‹ Serate passate</button>
     <div class="gig past-gig">${pastThumb(g)}<span class="gig-text">${g.name ? `<b>${esc(g.name)}</b><span>${esc(pastDate(g.at))}</span>` : `<b>${esc(pastDate(g.at))}</b>`}${showSongs ? `<span class="dim">${g.songs.length} ${g.songs.length === 1 ? 'canzone suonata' : 'canzoni suonate'}</span>` : ''}</span></div>
     <button class="btn btn-secondary btn-wide" id="past-note-btn" onclick="openPastForm(${jsq(g.id)})">✎ Com’è andata? Scrivici qualcosa</button>
     ${showSongs ? '<p class="or-pick">o metti un ❤ alle canzoni che ti sono piaciute</p>' : ''}
@@ -1080,6 +1087,7 @@ function renderEnd() {
     return;
   }
   document.getElementById('end').classList.remove('hidden');
+  renderPastLink();
   renderGig();
   const songs = (Array.isArray(info.end.songs) ? info.end.songs : Object.values(info.end.songs || {})).filter(s => s && s.id);
   document.getElementById('subtitle').textContent = songs.length ? 'Metti un ❤ alle canzoni che ti sono piaciute' : 'Com’è andata? Scrivici qualcosa';
@@ -1091,7 +1099,7 @@ function renderEnd() {
       return `<button class="song" onclick="toggleLike(${jsq(s.id)}, event)" aria-pressed="${on}"><span class="num">${i + 1}</span><span class="song-title">${esc(s.t)}${artistEl(s)}</span><span class="heart mini${on ? ' on' : ''}" aria-hidden="true">${on ? '❤' : '♡'}</span></button>`; }).join('')}`;
 }
 addEventListener('hashchange', () => {
-  if (!info) renderPast(); else if (info.open !== true || info.end) render(); else return;
+  if (!info) renderPast(); else render();
   scrollTo(0, 0);
 });
 let pastFormId = null;
@@ -1162,7 +1170,6 @@ const RQ_EN = {
   'Metti un ❤ alle canzoni che ti sono piaciute': 'Give a ❤ to the songs you liked',
   'È tutto per stasera, grazie!': "That's all for tonight, thank you!",
   'Speriamo ti sia piaciuta la serata': 'We hope you enjoyed the night',
-  'Filmaci e taggaci!': 'Film us and tag us!',
   'Caricamento…': 'Loading…',
   'Le richieste sono chiuse in questo momento — puoi comunque dare un\'occhiata': 'Requests are closed right now — you can still have a look',
   'Le richieste sono chiuse in questo momento': 'Requests are closed right now',
@@ -1228,6 +1235,8 @@ const RQ_EN = {
   'Le richieste si aprono quando suoniamo.': 'Requests open when we play.',
   'Le richieste si aprono quando suoniamo. Intanto guarda cosa abbiamo suonato!': 'Requests open when we play. Meanwhile, see what we played!',
   'Serate passate': 'Past nights',
+  'Guarda cosa abbiamo suonato': 'See what we played',
+  '‹ Indietro': '‹ Back',
   '‹ Serate passate': '‹ Past nights',
   '1 canzone suonata': '1 song played',
   '1 canzone': '1 song',
@@ -1327,7 +1336,7 @@ function setLang(lang, init) {
       rqOrig.delete(n);
     }
   }
-  if (!init) try { if (info) renderGig(); else if (!document.getElementById('past').classList.contains('hidden')) renderPast(); } catch {}   // dates in the new language
+  if (!init) try { if (pastBrowsing()) renderPast(); else if (info) renderGig(); else if (!document.getElementById('past').classList.contains('hidden')) renderPast(); } catch {}   // dates in the new language
 }
 setLang(rqLang, true);
 
@@ -1337,7 +1346,7 @@ else { poll(); countVisit(); }
 <script>
 // Old Safari (iOS 12/13) can't parse the script above (`?.`, `??`), so nothing in it ran:
 // load the converted copy instead. tools/build-legacy.mjs makes it and sets v (its hash).
-if (typeof render !== 'function') document.write('<script src="request-legacy.js?v=b2b83edb97"><\/script>');
+if (typeof render !== 'function') document.write('<script src="request-legacy.js?v=dea73d804b"><\/script>');
 </script>
 </body>
 </html>
