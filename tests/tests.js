@@ -550,6 +550,12 @@ const TESTS = {
     const keep = app.db.songs;
     app.db.songs = [{ id: 'z', title: 'Zeta' }, { id: 'a1', title: 'Alpha' }, { id: 'm', title: 'Mid' }, { id: 't', title: 'T', tryOut: true }, { id: 'h', title: 'H', hidden: true }, { id: 'p', title: 'P' }, { id: 'u', title: 'U', mine: true }];
     eq([app.liveMoreSongs({ items: [song('a1')] }, id => id === 'p').map(s => s.id), app.liveMoreSongs(undefined, () => false).map(s => s.id)], [['m', 'z'], ['a1', 'm', 'p', 'z']], 'More: Ready, not in the setlist, not played, by title');
+    const set = (type, liveType, ...ids) => ({ type, liveType, items: ids.map(song) });
+    app.db.songs = ['a', 'b', 'c', 'd', 'e', 'f'].map(id => ({ id, title: id }));
+    app.db.setlists = [set('live', 'gig', 'd'), set('live', 'rehearsal', 'e', 'e'), set('generic', undefined, 'e', 'b'), set('live', 'soundcheck', 'e')];
+    const more = (reqs, likes) => app.liveMoreSongs(undefined, () => false, reqs, likes).map(s => s.id).join('');
+    eq(more([{ songId: 'f' }, { songId: 'a', status: 'dismissed' }, { text: 'x' }], { c: 3, a: 1 }), 'fcadeb', 'More: requests, likes, gig/showcase setlists, all setlists');
+    eq(more(), 'debacf', 'then title');
     app.db.songs = keep;
     const kinds = items => { app.sectionReqsClose(items); return items.map(x => x.songId || (x.type === 'section' ? (x.reqs ? 'R' : 'S') : '/')).join(' '); }, end = { type: 'section-end' };
     eq([kinds([sec(true), song('a1'), song('b2')]), kinds([sec(true), song('a1'), end, song('b2')]), kinds([sec(true), end, song('a1')]), kinds([sec(true), sec(), song('a1')]), kinds([sec(true)])],

@@ -10212,7 +10212,7 @@ async function fbBackupPush(cfg, quiet) {
 // ─────────────────────────────────────────
 // App build stamp (Italian time), shown at the bottom of the header ⋯ menu so a reload can be
 // checked against the latest deploy. Bump it in every commit that changes the app.
-const APP_BUILD = '2026-12-26 16:13';
+const APP_BUILD = '2026-12-26 16:16';
 document.getElementById('app-build').textContent = 'Build ' + APP_BUILD;
 
 const UG_TYPES = ['ukulele-chords','bass-tabs','drum-tabs','power-tab','chords','tabs','tab','official','pro'];
@@ -11253,11 +11253,19 @@ function liveReqPlanned(list, inSet, isPlayed) {
   return [...g.filter(x => !done(x)), ...g.filter(done)];
 }
 // ✨ More (Andrea, 2026-12-26): at the end of the Live tab, every Ready song not in the setlist and not
-// played yet, by title. Worked out here, never part of the setlist.
-function liveMoreSongs(sl, isPlayed) {
+// played yet: most requested tonight first, then most liked, in most gig/showcase setlists, in most
+// setlists, by title. Worked out here, never part of the setlist.
+function liveMoreSongs(sl, isPlayed, reqs = [], likes = {}) {
+  const nReq = {}, nGig = {}, nSet = {}, add = (o, id) => { o[id] = (o[id] || 0) + 1; };
+  reqs.forEach(r => { if (r.songId && r.status !== 'dismissed') add(nReq, r.songId); });
+  db.setlists.forEach(x => {
+    const gig = x.type === 'live' && ['gig', 'showcase'].includes(liveKindOf(x));
+    setlistSongIds(x).forEach(id => { add(nSet, id); if (gig) add(nGig, id); });
+  });
+  const by = o => (a, b) => (o[b.id] || 0) - (o[a.id] || 0), order = [nReq, likes, nGig, nSet].map(by);
   const inSet = new Set(liveSetSongs(sl).map(s => s.id));
   return db.songs.filter(s => !s.tryOut && !s.hidden && !s.mine && !s.tmp && !inSet.has(s.id) && !isPlayed(s.id))
-    .sort((a, b) => (a.title || '').localeCompare(b.title || ''));
+    .sort((a, b) => order.reduce((d, f) => d || f(a, b), 0) || (a.title || '').localeCompare(b.title || ''));
 }
 const LIVE_MORE_KEY = 'rep_live_more_closed';   // folded or not, per device; open at first
 function liveMoreOpen() { try { return localStorage.getItem(LIVE_MORE_KEY) !== '1'; } catch { return true; } }
@@ -13902,7 +13910,7 @@ function renderLiveLists() {
   const moved = !!liveRec && lRows.some(r => r.reqs);
   const inSec = new Set(moved ? [...waiting, ...served].map(g => g.reqs[0].songId).filter(Boolean) : []);
   const under = extra.filter(s => !inSec.has(s.id)).map(s => row(s, '+')).join('') + (moved ? '' : [...waiting, ...served].filter(g => !g.reqs[0].songId).map(textRow).join(''));
-  const more = liveMoreSongs(sl, playedTest), mOpen = liveMoreOpen();
+  const more = liveMoreSongs(sl, playedTest, list, likes), mOpen = liveMoreOpen();
   const moreHtml = more.length ? `<div class="live-reqsec" id="live-more"><div class="live-sec-h live-more-h" onclick="liveMoreToggle(${!mOpen})" title="Ready songs not in the setlist and not played yet">${mOpen ? '▾' : '▸'} <span>✨ More</span><span class="live-sec-dur">${more.length}</span></div>${mOpen ? more.map(s => row(s, '+')).join('') : ''}</div>` : '';
   songEl.innerHTML = totLine + (setSongs.length || setRows ? setRows : `<div class="empty" style="padding:24px 10px">${sl ? 'This setlist has no songs' : 'No setlist — the audience sees every ready song'}</div>`) +
     (moved ? '' : plannedHtml()) +
@@ -13920,7 +13928,7 @@ boot();
 <script>
 // Old Safari (iOS 12/13) can't parse the script above (`?.`, `??`), so nothing in it ran:
 // load the converted copy instead. tools/build-legacy.mjs makes it and sets v (its hash).
-if (typeof boot !== 'function') document.write('<script src="legacy.js?v=2fe08383fd"><\/script>');
+if (typeof boot !== 'function') document.write('<script src="legacy.js?v=cf6b3d384e"><\/script>');
 </script>
 
 <div id="print-area"></div>

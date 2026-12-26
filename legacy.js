@@ -8807,7 +8807,7 @@ async function fbBackupPush(cfg, quiet) {
   document.addEventListener("mouseup", onEnd);
   document.addEventListener("touchend", onEnd);
 })();
-const APP_BUILD = "2026-12-26 16:13";
+const APP_BUILD = "2026-12-26 16:16";
 document.getElementById("app-build").textContent = "Build " + APP_BUILD;
 const UG_TYPES = ["ukulele-chords", "bass-tabs", "drum-tabs", "power-tab", "chords", "tabs", "tab", "official", "pro"];
 function parseUGUrl(url) {
@@ -10097,9 +10097,23 @@ function liveReqPlanned(list, inSet, isPlayed) {
   const g = liveReqGroup(list.filter((r) => r.status !== "dismissed" && r.songId && inSet.has(r.songId)), false), done = (x) => isPlayed(x.reqs[0].songId);
   return [...g.filter((x) => !done(x)), ...g.filter(done)];
 }
-function liveMoreSongs(sl, isPlayed) {
+function liveMoreSongs(sl, isPlayed, reqs = [], likes = {}) {
+  const nReq = {}, nGig = {}, nSet = {}, add = (o, id) => {
+    o[id] = (o[id] || 0) + 1;
+  };
+  reqs.forEach((r) => {
+    if (r.songId && r.status !== "dismissed") add(nReq, r.songId);
+  });
+  db.setlists.forEach((x) => {
+    const gig = x.type === "live" && ["gig", "showcase"].includes(liveKindOf(x));
+    setlistSongIds(x).forEach((id) => {
+      add(nSet, id);
+      if (gig) add(nGig, id);
+    });
+  });
+  const by = (o) => (a, b) => (o[b.id] || 0) - (o[a.id] || 0), order = [nReq, likes, nGig, nSet].map(by);
   const inSet = new Set(liveSetSongs(sl).map((s) => s.id));
-  return db.songs.filter((s) => !s.tryOut && !s.hidden && !s.mine && !s.tmp && !inSet.has(s.id) && !isPlayed(s.id)).sort((a, b) => (a.title || "").localeCompare(b.title || ""));
+  return db.songs.filter((s) => !s.tryOut && !s.hidden && !s.mine && !s.tmp && !inSet.has(s.id) && !isPlayed(s.id)).sort((a, b) => order.reduce((d, f) => d || f(a, b), 0) || (a.title || "").localeCompare(b.title || ""));
 }
 const LIVE_MORE_KEY = "rep_live_more_closed";
 function liveMoreOpen() {
@@ -13161,7 +13175,7 @@ function renderLiveLists() {
   const moved = !!liveRec && lRows.some((r) => r.reqs);
   const inSec = new Set(moved ? [...waiting, ...served].map((g) => g.reqs[0].songId).filter(Boolean) : []);
   const under = extra.filter((s) => !inSec.has(s.id)).map((s) => row(s, "+")).join("") + (moved ? "" : [...waiting, ...served].filter((g) => !g.reqs[0].songId).map(textRow).join(""));
-  const more = liveMoreSongs(sl, playedTest), mOpen = liveMoreOpen();
+  const more = liveMoreSongs(sl, playedTest, list, likes), mOpen = liveMoreOpen();
   const moreHtml = more.length ? '<div class="live-reqsec" id="live-more"><div class="live-sec-h live-more-h" onclick="liveMoreToggle('.concat(!mOpen, ')" title="Ready songs not in the setlist and not played yet">').concat(mOpen ? "\u25BE" : "\u25B8", ' <span>\u2728 More</span><span class="live-sec-dur">').concat(more.length, "</span></div>").concat(mOpen ? more.map((s) => row(s, "+")).join("") : "", "</div>") : "";
   songEl.innerHTML = totLine + (setSongs.length || setRows ? setRows : '<div class="empty" style="padding:24px 10px">'.concat(sl ? "This setlist has no songs" : "No setlist \u2014 the audience sees every ready song", "</div>")) + (moved ? "" : plannedHtml()) + (under ? '<div class="live-extra-h">Requested, liked or played'.concat(sl ? ", not in this setlist" : "", "</div>") + under : "") + moreHtml;
 }
