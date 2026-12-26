@@ -8,7 +8,7 @@ const fixture = () => ({
   band: { tuneUp: true, rev: 5, members: { me: 'lead' }, name: 'Test Band',
     songs: { a1: { key: 'G', harp: 'C' }, b2: { key: 'F' } },
     setlists: [{ id: 'sl1', name: 'Gig', type: 'generic', items: [{ type: 'section', name: 'Set 1' }, { type: 'song', songId: 'a1' }, { type: 'song', songId: 'b2' }] }] },
-  user: { songs: { a1: { capo: '2', autoSpeed: 30 }, b2: { capo: '1' } }, settings: {}, setlists: [] },
+  user: { songs: { a1: { capo: '2', autoSecs: 200 }, b2: { capo: '1' } }, settings: {}, setlists: [] },
 });
 const clone = x => JSON.parse(JSON.stringify(x));
 const BAD = /(^|[^A-Za-z])(E#|Fb|Cb|B#)(?![A-Za-z#b])/;
@@ -156,16 +156,16 @@ const TESTS = {
     const f = fixture();
     app.db = app.composeDb(clone(f.cat), clone(f.band), clone(f.user), null);
     const s = app.db.songs.find(x => x.id === 'a1');
-    app.songMoveToMine(s); s.autoSpeed = 50;
+    app.songMoveToMine(s); s.autoSecs = 250;
     eq(app.db.songs.filter(x => x.id === 'a1').length, 1, 'one song, same id');
     const out = app.decomposeDb(app.db, clone(f.cat), clone(f.band), clone(f.user), 'me');
     eq(out.band.songs.a1, undefined, 'out of the band');
-    eq(JSON.stringify(out.mine.songs.a1), JSON.stringify({ ref: true, key: 'G', harp: 'C', capo: '2', autoSpeed: 50, ...(app.mineBandOf ? { band: 'two_of_us' } : {}) }), 'mine file: a reference with your fields');
+    eq(JSON.stringify(out.mine.songs.a1), JSON.stringify({ ref: true, key: 'G', harp: 'C', capo: '2', autoSecs: 250, ...(app.mineBandOf ? { band: 'two_of_us' } : {}) }), 'mine file: a reference with your fields');
     eq(out.cat.songs.a1.crd, f.cat.songs.a1.crd, 'catalogue untouched');
     eq(Object.keys(out.cat.songs).length, 3, 'no new song');
     const d2 = app.composeDb(out.cat, out.band, out.user, out.mine);
     const s2 = d2.songs.filter(x => x.id === 'a1');
-    eq(s2.length === 1 && s2[0].mine && s2[0].ref && !s2[0].hidden && s2[0].autoSpeed === 50, true, 'read back: yours, visible');
+    eq(s2.length === 1 && s2[0].mine && s2[0].ref && !s2[0].hidden && s2[0].autoSecs === 250, true, 'read back: yours, visible');
     const d3 = app.composeDb(out.cat, out.band, out.user, null);
     eq(d3.songs.some(x => x.id === 'a1'), false, 'others: not in the band (the catalogue keeps it)');
   },
@@ -353,15 +353,30 @@ const TESTS = {
     eq(over(lines[0], lines[1]).concat(over(lines[2], lines[3])), over(c, l), 'chords over the same words');
     eq(app.crdFixAllFlags('!Solo: G    C    D    G    Em    C    D    G    Am', 'G').split('\n').every(x => x.startsWith('!')), true, '! kept on both halves');
   },
-  'reviewer: scroll speed guess'(app, eq) {
-    const sheet = n => Array.from({ length: n }, () => 'G  C\nla la').join('\n');
-    eq(app.crdSongUnits(sheet(10)), 10, 'pairs count as lines');
-    eq(app.crdSongUnits('G  C  D  Em\n\nG\nla (x2)'), 2 + 2, 'chord bars and repeats');
-    eq(app.crdGuessSpeed(sheet(40), 4), 20, '40 lines × 4 s = 160 s → 3150/160 ≈ 20');
-    eq(app.crdGuessSpeed(sheet(2), 4), null, 'too short to guess');
-    const songs = [10, 20, 30, 40, 50].map(n => ({ crd: sheet(n), autoSpeed: 3150 / (n * 6) }));
-    eq(Math.round(app.crdSpeedCalib(songs)), 6, 'learned seconds per line');
-    eq(app.crdSpeedCalib(songs.slice(0, 3)), 4, 'default until 5 songs');
+  'auto-scroll: time per line'(app, eq) {
+    const rows = (x, lo) => app.crdPlayRows(x, lo).map(r => [r.i, r.n, r.u]);
+    eq(rows('[Verse]\nG  C\nla la\n\nG  C  D  Em\nla (x2)'), [[1, 2, 1], [4, 2, 2]], 'pairs, repeats; labels and blanks take no time');
+    eq(rows('G  C  D  Em\n\nla la'), [[0, 1, 2], [2, 1, 1]], 'a lone chord line counts half per chord');
+    eq(rows('G  C  D  Em\n\nG\nla la', true), [[0, 0, 2], [1, 1, 1]], 'lyrics only: hidden chords still take their time');
+  },
+  'auto-scroll: the line being played stays in the upper half'(app, eq) {
+    let seed = 7; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+    for (let n = 0; n < 60; n++) {
+      const rows = []; let y = 20;
+      for (let k = 0; k < 6 + n; k++) { const h = rnd() < 0.7 ? 82 : 41; rows.push({ top: y, bottom: y + h, u: rnd() < 0.2 ? 4 : 1 }); y += h + (rnd() < 0.2 ? 41 : 0); }
+      const secs = 60 + n * 5, limit = 400, pos = app.crdTimetable(rows, secs, limit), U = rows.reduce((a, r) => a + r.u, 0);
+      let bad = 0, back = 0;
+      pos.forEach((s, i) => {
+        const u = U * i / (pos.length - 1); let k = 0, b = 0;
+        while (k < rows.length - 1 && u >= b + rows[k].u) b += rows[k++].u;
+        if (rows[k].top < s - 0.01 || rows[k].bottom > s + limit + 0.01) bad++;
+        if (i && s < pos[i - 1]) back++;
+      });
+      eq([pos[0], bad, back], [0, 0, 0], 'sheet ' + n);
+    }
+  },
+  'auto-scroll: the duration, or your own time'(app, eq) {
+    eq([app.crdAutoSecs({}), app.crdAutoSecs({ dur: 240 }), app.crdAutoSecs({ dur: 240, autoSecs: 200 }), app.crdAutoSecs({ dur: 240, autoSpeed: 45 })], [210, 240, 200, 240], 'old levels ignored');
   },
   'Admin likes & requests list: the current entries, with what removing it deletes'(app, eq) {
     if (!app.adminTotEntries) return;   // older build under test

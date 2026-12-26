@@ -287,15 +287,12 @@ async function boot() {
           dirty = true;
         }
       });
-      if (localStorage.getItem("rep_speed30_" + PROFILE) !== "1") {
-        db.songs.forEach((s) => {
-          if (s.autoSpeed !== 30) {
-            s.autoSpeed = 30;
-            dirty = true;
-          }
-        });
-        localStorage.setItem("rep_speed30_" + PROFILE, "1");
-      }
+      db.songs.forEach((s) => {
+        if ("autoSpeed" in s) {
+          delete s.autoSpeed;
+          dirty = true;
+        }
+      });
       if (migrateAll()) dirty = true;
       if (dirty) save();
     } catch (e) {
@@ -2204,22 +2201,16 @@ function adminReviewScan() {
     if (changed || flags.length) rows.push({ id, title: c.title || id, fixed: changed ? a.text : null, sum: changed ? crdFixSummary(a.notes) || "tidied spacing" : "", flags });
   }
   rows.sort((a, b) => a.title.localeCompare(b.title));
-  const spl = crdSpeedCalib(db.songs);
-  const speeds = db.songs.filter((s) => s.crd && (s.autoSpeed == null || s.autoSpeed === CRD_AUTO_SPEED_DEFAULT)).map((s) => {
-    var _a3;
-    return { id: s.id, title: s.title, now: (_a3 = s.autoSpeed) != null ? _a3 : CRD_AUTO_SPEED_DEFAULT, guess: crdGuessSpeed(s.crd, spl) };
-  }).filter((x) => x.guess && x.guess !== x.now).sort((a, b) => a.title.localeCompare(b.title));
-  adminReview = { rows, speeds, spl, learned: spl !== CRD_SECS_PER_LINE };
+  adminReview = { rows };
   renderAdminTab();
 }
 function adminReviewHtml() {
   const r = adminReview;
   const head = '<div class="adm-sec-h">\u{1F50D} Review chord sheets <button class="btn btn-secondary btn-sm" onclick="adminReviewScan()">'.concat(r ? "\u21BB Scan again" : "Scan", "</button></div>");
-  if (!r) return '<div class="adm-sec">'.concat(head, '<div class="adm-dim">Checks every sheet in songs.json (labels, UG header lines, spelling, spacing, tab blocks, wide lines, key) and guesses scroll speeds. Nothing changes until you fix.</div></div>');
+  if (!r) return '<div class="adm-sec">'.concat(head, '<div class="adm-dim">Checks every sheet in songs.json (labels, UG header lines, spelling, spacing, tab blocks, wide lines, key). Nothing changes until you fix.</div></div>');
   const nFix = r.rows.filter((x) => x.fixed).length;
   const rows = r.rows.slice(0, 200).map((x) => '<div class="adm-song"><span class="adm-song-t">'.concat(esc(x.title), "<small>").concat(esc(x.sum), '</small></span>\n      <span class="adm-dim">').concat(x.flags.map((f) => esc(f.type === "key" ? f.msg : CRD_FLAG_SHORT[f.type])).join(" \xB7 "), "</span></div>")).join("");
-  const sp = r.speeds.slice(0, 200).map((x) => '<div class="adm-song"><span class="adm-song-t">'.concat(esc(x.title), '</span><span class="adm-dim">').concat(x.now, " \u2192 ").concat(x.guess, "</span></div>")).join("");
-  return '<div class="adm-sec">'.concat(head, '\n    <div class="adm-member"><b>').concat(r.rows.length, '</b>&nbsp;<span class="adm-dim">songs with something to fix or check \xB7 ').concat(nFix, " can be tidied</span>\n      ").concat(nFix ? '<button class="btn btn-primary btn-sm" onclick="adminReviewFixAll()">Fix all ('.concat(nFix, ")</button>") : "", "</div>\n    ").concat(rows || '<div class="adm-dim">Every sheet looks fine</div>').concat(r.rows.length > 200 ? '<div class="adm-dim">\u2026 '.concat(r.rows.length - 200, " more</div>") : "", '\n    <div class="adm-dim">Fix all only makes the safe fixes. Flagged lines are fixed per song: \u270E \u2192 \u2922 Full editor \u2192 \u{1F50D} Review.</div>\n    <div class="adm-sec-h" style="margin-top:12px">\u23E9 Scroll speed guesses <span class="adm-dim">').concat(esc(adminBandName(PROFILE)), " \xB7 your own speeds \xB7 ").concat(Math.round(r.spl * 10) / 10, " s per line").concat(r.learned ? ", learned from your speeds" : "", "</span>\n      ").concat(r.speeds.length ? '<button class="btn btn-primary btn-sm" onclick="adminApplySpeeds()">Apply guesses ('.concat(r.speeds.length, ")</button>") : "", "</div>\n    ").concat(sp || '<div class="adm-dim">No song without a speed of its own needs one</div>', "</div>");
+  return '<div class="adm-sec">'.concat(head, '\n    <div class="adm-member"><b>').concat(r.rows.length, '</b>&nbsp;<span class="adm-dim">songs with something to fix or check \xB7 ').concat(nFix, " can be tidied</span>\n      ").concat(nFix ? '<button class="btn btn-primary btn-sm" onclick="adminReviewFixAll()">Fix all ('.concat(nFix, ")</button>") : "", "</div>\n    ").concat(rows || '<div class="adm-dim">Every sheet looks fine</div>').concat(r.rows.length > 200 ? '<div class="adm-dim">\u2026 '.concat(r.rows.length - 200, " more</div>") : "", '\n    <div class="adm-dim">Fix all only makes the safe fixes. Flagged lines are fixed per song: \u270E \u2192 \u2922 Full editor \u2192 \u{1F50D} Review.</div></div>');
 }
 async function adminReviewFixAll() {
   const fix = adminReview.rows.filter((x) => x.fixed);
@@ -2246,18 +2237,6 @@ async function adminReviewFixAll() {
   toast("".concat(fix.length, " sheet").concat(fix.length === 1 ? "" : "s", " tidied in songs.json"));
   adminReview = null;
   await adminLoad();
-  adminReviewScan();
-}
-function adminApplySpeeds() {
-  const list = adminReview.speeds;
-  if (!list.length || !confirm("Set the guessed scroll speed on ".concat(list.length, " song").concat(list.length === 1 ? "" : "s", " of ").concat(adminBandName(PROFILE), "? Only your own copy, only songs with no speed of their own. They go out with your next \u2B06 Push."))) return;
-  list.forEach((x) => {
-    const s = db.songs.find((y) => y.id === x.id);
-    if (s) s.autoSpeed = x.guess;
-  });
-  save();
-  renderAll();
-  toast("Scroll speed set on ".concat(list.length, " song").concat(list.length === 1 ? "" : "s"));
   adminReviewScan();
 }
 function adminSearch(v) {
@@ -3115,39 +3094,55 @@ function crdFixAllFlags(text, key) {
   }
   return text;
 }
-function crdSongUnits(text) {
-  const lines = String(text || "").split("\n");
+function crdPlayRows(text, lyricsOnly) {
+  const lines = normalizeChordSpacing(String(text || "")).split("\n"), rows = [];
   const rep = (l) => {
     const m = l.match(/(?:^|[\s(])(?:[x×](\d)|(\d)[x×])(?=$|[\s)])/i);
-    return m ? +(m[1] || m[2]) : 1;
+    return m ? +(m[1] || m[2]) || 1 : 1;
   };
-  let u = 0;
+  const shown = (l) => !lyricsOnly || !l.trim() || !!lyricsOnlyText(l) ? 1 : 0;
+  let at = 0;
   for (let i = 0; i < lines.length; i++) {
-    const l = lines[i];
-    if (!l.trim() || crdLabelLine(l) || CRD_TAB_RE.test(l)) continue;
+    const l = lines[i], n0 = shown(l);
+    if (!l.trim() || crdLabelLine(l) || CRD_TAB_RE.test(l)) {
+      at += n0;
+      continue;
+    }
     if (crdIsChord(l)) {
       const n = lines[i + 1];
       if (n !== void 0 && n.trim() && !crdIsChord(n) && !crdLabelLine(n)) {
-        u += Math.max(rep(l), rep(n));
+        const k = n0 + shown(n);
+        rows.push({ i: at, n: k, u: Math.max(rep(l), rep(n)) });
+        at += k;
         i++;
         continue;
       }
       const chords = l.replace(CHORD_PRAGMA_RE, " ").trim().split(/\s+/).filter((t) => CHORD_RE.test(tokenParts(t).core)).length;
-      u += Math.max(0.5, chords / 2) * rep(l);
-    } else u += rep(l);
+      rows.push({ i: at, n: n0, u: Math.max(0.5, chords / 2) * rep(l) });
+    } else rows.push({ i: at, n: n0, u: rep(l) });
+    at += n0;
   }
-  return u;
+  return rows;
 }
-const CRD_SECS_PER_LINE = 4;
-function crdSpeedCalib(songs) {
-  const k = (songs || []).filter((s) => s.crd && typeof s.autoSpeed === "number" && s.autoSpeed !== CRD_AUTO_SPEED_DEFAULT).map((s) => ({ u: crdSongUnits(s.crd), sp: s.autoSpeed })).filter((x) => x.u >= 4).map((x) => CRD_AUTO_FULL_SECS_AT_15 * 15 / x.sp / x.u).sort((a, b) => a - b);
-  return k.length >= 5 ? k[k.length >> 1] : CRD_SECS_PER_LINE;
-}
-function crdGuessSpeed(text, secsPerLine) {
-  const u = crdSongUnits(text);
-  if (u < 4) return null;
-  const lvl = CRD_AUTO_FULL_SECS_AT_15 * 15 / (u * (secsPerLine || CRD_SECS_PER_LINE));
-  return Math.min(CRD_AUTO_SPEED_MAX, Math.max(CRD_AUTO_SPEED_MIN, Math.round(lvl / CRD_AUTO_SPEED_STEP) * CRD_AUTO_SPEED_STEP));
+const CRD_AUTO_SMOOTH = 8;
+function crdTimetable(rows, secs, limit) {
+  const N = Math.max(2, Math.round(secs * 2)), U = rows.reduce((a, r) => a + r.u, 0);
+  const y = [], cur = [], sum = [0], out = [];
+  for (let i = 0, k = 0, before = 0; i <= N; i++) {
+    const u = U * i / N;
+    while (k < rows.length - 1 && u >= before + rows[k].u) before += rows[k++].u;
+    const r = rows[k], next = rows[k + 1] ? Math.max(r.top, rows[k + 1].top) : r.bottom;
+    y.push(r.top + (next - r.top) * Math.max(0, Math.min(1, (u - before) / r.u)));
+    cur.push(r);
+    sum.push(sum[i] + y[i]);
+  }
+  for (let i = 0; i <= N; i++) {
+    const w = Math.min(CRD_AUTO_SMOOTH * 2, i, N - i);
+    const avg = (sum[i + w + 1] - sum[i - w]) / (2 * w + 1), r = cur[i];
+    const s = Math.min(r.top, Math.max(r.bottom - limit, avg - limit * 0.6));
+    out.push(Math.max(0, s, i ? out[i - 1] : 0));
+  }
+  return out;
 }
 function renderCrdHTML(text, semis, lyricsOnly, hl) {
   if (lyricsOnly) text = lyricsOnlyText(text);
@@ -3695,8 +3690,9 @@ function openCrdReader(id) {
   crdUpdateScrollPctLabel();
   crdAutoStop();
   crdAutoPaused = null;
-  if (s.autoSpeed) crdAutoSpeed = crdSnapSpeed(s.autoSpeed);
-  else crdAutoSpeed = CRD_AUTO_SPEED_DEFAULT;
+  crdAutoQ = 0;
+  crdAutoPos = 0;
+  crdAutoMap = null;
   crdPedalCancel();
   crdApplyAutoMode();
   openModal("crd-reader");
@@ -3713,6 +3709,7 @@ function renderCrdBody() {
   crdUpdateMiniCapo();
   document.getElementById("crd-body").innerHTML = withSpelling(crdEditTKey, () => renderCrdHTML(s.crd, crdChordsEff(s), !!s.lyricsOnly, s.hl));
   crdApplyFontSize();
+  crdAutoMap = null;
 }
 function crdMetaEdited(field, value) {
   if (field === "key") crdEditKey = value;
@@ -4203,13 +4200,11 @@ function crdReviewSet(t) {
   renderCrdReview();
 }
 function renderCrdReview() {
-  var _a2;
   const text = document.getElementById("crd-editor-textarea").value, key = crdEditorSheetKey();
   const auto = crdAutoFix(text), sum = auto.text !== text ? crdFixSummary(auto.notes) || "tidied spacing" : "";
   const flags = crdReviewFlagsNow = crdReviewFlags(text, key);
-  const s = crdEditorSong(), guess = crdGuessSpeed(text, crdSpeedCalib(db.songs)), now = s ? (_a2 = s.autoSpeed) != null ? _a2 : CRD_AUTO_SPEED_DEFAULT : null;
   const whole = (f) => f.type === "empty" || f.type === "nochords" || f.type === "key";
-  document.getElementById("crd-review-body").innerHTML = '<div class="rv-row"><span>\u{1F9F9} '.concat(sum ? esc(sum[0].toUpperCase() + sum.slice(1)) : "Nothing to tidy", "</span>").concat(sum ? '<button class="btn btn-secondary btn-sm" onclick="crdReviewAuto()">Fix</button>' : "", "</div>") + flags.map((f, i) => '<div class="rv-row"><span>'.concat(CRD_FLAG_ICON[f.type] || "\u2022", " ").concat(whole(f) ? "" : "Line ".concat(f.line + 1, ": ")).concat(esc(f.msg), "</span>").concat(f.fix ? '<button class="btn btn-secondary btn-sm" onclick="crdReviewFix('.concat(i, ')">').concat(CRD_FIX_LABEL[f.type], "</button>") : "", "</div>")).join("") + (guess ? '<div class="rv-row"><span>\u23E9 Guessed scroll speed '.concat(guess).concat(s ? " (now ".concat(now, ")") : " (save the song first to use it)", "</span>").concat(s && guess !== now ? '<button class="btn btn-secondary btn-sm" onclick="crdReviewUseSpeed('.concat(guess, ')">Use</button>') : "", "</div>") : "");
+  document.getElementById("crd-review-body").innerHTML = '<div class="rv-row"><span>\u{1F9F9} '.concat(sum ? esc(sum[0].toUpperCase() + sum.slice(1)) : "Nothing to tidy", "</span>").concat(sum ? '<button class="btn btn-secondary btn-sm" onclick="crdReviewAuto()">Fix</button>' : "", "</div>") + flags.map((f, i) => '<div class="rv-row"><span>'.concat(CRD_FLAG_ICON[f.type] || "\u2022", " ").concat(whole(f) ? "" : "Line ".concat(f.line + 1, ": ")).concat(esc(f.msg), "</span>").concat(f.fix ? '<button class="btn btn-secondary btn-sm" onclick="crdReviewFix('.concat(i, ')">').concat(CRD_FIX_LABEL[f.type], "</button>") : "", "</div>")).join("");
   document.getElementById("crd-review-all").disabled = !sum && !flags.some((f) => f.fix);
 }
 function crdReviewAuto() {
@@ -4227,14 +4222,6 @@ function crdReviewFix(i) {
 function crdReviewFixAll() {
   crdReviewAuto();
   crdReviewSet(crdFixAllFlags(document.getElementById("crd-editor-textarea").value, crdEditorSheetKey()));
-}
-function crdReviewUseSpeed(v) {
-  const s = crdEditorSong();
-  if (!s) return;
-  s.autoSpeed = v;
-  save();
-  renderCrdReview();
-  toast("Scroll speed ".concat(v, ' for "').concat(s.title, '" (your own; goes out with \u2B06 Push)'));
 }
 function crdScrollStep() {
   const el = document.getElementById("crd-scroll");
@@ -4263,35 +4250,115 @@ function crdUpdateScrollPctLabel() {
   const el = document.getElementById("crd-scroll-pct-label");
   if (el) el.textContent = crdScrollPct + "%";
 }
-const CRD_AUTO_FULL_SECS_AT_15 = 210;
-const CRD_AUTO_SPEED_STEP = 5, CRD_AUTO_SPEED_MIN = 5, CRD_AUTO_SPEED_MAX = 60;
-function crdSnapSpeed(v) {
-  return Math.max(CRD_AUTO_SPEED_MIN, Math.min(
-    CRD_AUTO_SPEED_MAX,
-    Math.round((parseInt(v, 10) || CRD_AUTO_SPEED_DEFAULT) / CRD_AUTO_SPEED_STEP) * CRD_AUTO_SPEED_STEP
-  ));
+const CRD_AUTO_STEP = 10, CRD_AUTO_MIN = 30, CRD_AUTO_MAX = 1800;
+function crdAutoSecs(s) {
+  return s && s.autoSecs > 0 ? Math.max(CRD_AUTO_MIN, Math.min(CRD_AUTO_MAX, +s.autoSecs)) : durOf(s);
 }
-const CRD_AUTO_SPEED_DEFAULT = 30;
-let crdAutoSpeed = CRD_AUTO_SPEED_DEFAULT;
+function crdAutoSong() {
+  return crdSongId && db.songs.find((x) => x.id === crdSongId) || null;
+}
+let crdAutoQ = 0, crdAutoMap = null, crdAutoShown = "";
+function crdMeasureRows(s, el) {
+  const body = document.getElementById("crd-body"), zero = el.getBoundingClientRect().top - el.scrollTop;
+  const w = document.createTreeWalker(
+    body,
+    4
+    /* text */
+  ), at = [[null, 0]];
+  let n, first = null, last = null;
+  while (n = w.nextNode()) {
+    if (!first) {
+      first = n;
+      at[0] = [n, 0];
+    }
+    last = n;
+    for (let k = n.data.indexOf("\n"); k >= 0; k = n.data.indexOf("\n", k + 1)) at.push([n, k + 1]);
+  }
+  const rows = [];
+  if (first) {
+    let y = null;
+    for (const r of crdPlayRows(s.crd, !!s.lyricsOnly)) {
+      if (!r.n) {
+        rows.push({ top: y, bottom: y, u: r.u });
+        continue;
+      }
+      if (r.i + r.n > at.length) {
+        rows.length = 0;
+        break;
+      }
+      const rg = document.createRange(), e = at[r.i + r.n];
+      rg.setStart(at[r.i][0], at[r.i][1]);
+      if (e) {
+        if (e[1] > 0) rg.setEnd(e[0], e[1] - 1);
+        else rg.setEndBefore(e[0]);
+      } else rg.setEnd(last, last.data.length);
+      const b = rg.getBoundingClientRect();
+      rows.push({ top: b.top - zero, bottom: b.bottom - zero, u: r.u });
+      y = b.bottom - zero;
+    }
+  }
+  const seen = rows.find((r) => r.top !== null);
+  if (seen) {
+    rows.forEach((r) => {
+      if (r.top === null) r.top = r.bottom = seen.top;
+    });
+    return rows;
+  }
+  const h = body.offsetHeight - (parseFloat(getComputedStyle(body).paddingBottom) || 0);
+  return Array.from({ length: 40 }, (_, i) => ({ top: h * i / 40, bottom: h * (i + 1) / 40, u: 1 }));
+}
+function crdAutoTable(el) {
+  const s = crdAutoSong(), secs = crdAutoSecs(s), top = el.getBoundingClientRect().top;
+  const key = [crdSongId, secs, el.scrollHeight, el.clientHeight, el.clientWidth, window.innerHeight, Math.round(top)].join();
+  if (!crdAutoMap || crdAutoMap.key !== key) {
+    const limit = Math.max(el.clientHeight * 0.2, window.innerHeight / 2 - top);
+    crdAutoMap = { key, secs, pos: crdTimetable(crdMeasureRows(s, el), secs, limit) };
+  }
+  return crdAutoMap;
+}
+function crdAutoAt(map, q) {
+  const p = map.pos, x = Math.max(0, Math.min(1, q)) * (p.length - 1), i = Math.min(p.length - 2, Math.floor(x));
+  return p[i] + (p[i + 1] - p[i]) * (x - i);
+}
+function crdAutoFind(map, top) {
+  const p = map.pos;
+  if (top <= 1) return 0;
+  let i = p.findIndex((v) => v >= top);
+  if (i < 0) return 1;
+  return (i ? i - 1 + (top - p[i - 1]) / (p[i] - p[i - 1]) : 0) / (p.length - 1);
+}
+function crdAutoResync(el) {
+  if (Math.abs(el.scrollTop - crdAutoPos) >= 2) {
+    crdAutoPos = el.scrollTop;
+    crdAutoQ = crdAutoFind(crdAutoTable(el), crdAutoPos);
+  }
+}
 let crdAutoOn = false, crdAutoRaf = 0, crdAutoLast = 0, crdAutoPos = 0, crdAutoHoldUntil = 0, crdAutoTouching = false;
 let crdAutoPaused = null;
 function crdAutoForgetPause() {
   crdAutoPaused = null;
 }
+function crdAutoBadge(secs) {
+  return "".concat(crdAutoOn ? "\u25B6" : "\u23F8", " ").concat(durFmt(Math.floor(crdAutoQ * secs + 0.01)), " / ").concat(durFmt(secs));
+}
 function crdAutoUpdateUI() {
   const btn = document.getElementById("crd-auto-btn");
   const lab = document.getElementById("crd-auto-speed-label");
-  if (lab) lab.textContent = crdAutoSpeed;
+  const s = crdAutoSong(), secs = crdAutoSecs(s);
+  if (lab) lab.textContent = durFmt(secs);
+  const rs = document.getElementById("crd-auto-reset");
+  if (rs) rs.style.display = s && s.autoSecs > 0 ? "" : "none";
   const badge = document.getElementById("crd-auto-badge");
   if (badge) {
     badge.style.display = pedalAutoMode ? "" : "none";
     badge.classList.toggle("on", crdAutoOn);
-    badge.textContent = crdAutoOn ? "\u25B6 Auto ".concat(crdAutoSpeed) : "\u23F8 Paused ".concat(crdAutoSpeed);
+    badge.textContent = crdAutoShown = crdAutoBadge(secs);
   }
 }
 function crdApplyAutoMode() {
   const g = document.getElementById("crd-auto-group");
   if (g) g.style.display = pedalAutoMode ? "" : "none";
+  document.getElementById("crd-reader").classList.toggle("crd-autopad", pedalAutoMode);
   crdAutoUpdateUI();
 }
 function togglePedalAutoMode() {
@@ -4308,8 +4375,9 @@ function crdAutoStart() {
   const pz = crdAutoPaused;
   if (pz && pz.id === crdSongId && el.scrollTop < 2 && pz.pos > 2) el.scrollTop = pz.pos;
   crdAutoPaused = null;
+  crdAutoResync(el);
+  if (crdAutoQ >= 1) crdAutoQ = crdAutoFind(crdAutoTable(el), el.scrollTop);
   crdAutoOn = true;
-  crdAutoPos = el.scrollTop;
   crdAutoLast = 0;
   crdAutoHoldUntil = 0;
   crdAutoUpdateUI();
@@ -4330,14 +4398,22 @@ function crdAutoNudge() {
   crdAutoHoldUntil = performance.now() + 1500;
 }
 function crdAutoSpeedStep(dir) {
-  const st = CRD_AUTO_SPEED_STEP;
-  const next = dir > 0 ? Math.floor(crdAutoSpeed / st) * st + st : Math.ceil(crdAutoSpeed / st) * st - st;
-  crdAutoSpeed = Math.max(CRD_AUTO_SPEED_MIN, Math.min(CRD_AUTO_SPEED_MAX, next));
-  const s = crdSongId && db.songs.find((x) => x.id === crdSongId);
-  if (s && s.autoSpeed !== crdAutoSpeed) {
-    s.autoSpeed = crdAutoSpeed;
-    save();
-  }
+  const s = crdAutoSong();
+  if (!s) return;
+  const st = CRD_AUTO_STEP, now = crdAutoSecs(s);
+  const next = Math.max(CRD_AUTO_MIN, Math.min(CRD_AUTO_MAX, dir > 0 ? Math.ceil(now / st) * st - st : Math.floor(now / st) * st + st));
+  if (next === now) return;
+  if (next === durOf(s)) delete s.autoSecs;
+  else s.autoSecs = next;
+  save();
+  crdAutoUpdateUI();
+}
+function crdAutoSpeedReset() {
+  const s = crdAutoSong();
+  if (!s || !(s.autoSecs > 0)) return;
+  if (!confirm("Drop your own scroll time ".concat(durFmt(crdAutoSecs(s)), " and use the song's duration (").concat(durFmt(durOf(s)), ")?"))) return;
+  delete s.autoSecs;
+  save();
   crdAutoUpdateUI();
 }
 function crdAutoTick(ts) {
@@ -4349,17 +4425,17 @@ function crdAutoTick(ts) {
   }
   const dt = crdAutoLast ? Math.min(ts - crdAutoLast, 100) : 0;
   crdAutoLast = ts;
-  if (crdAutoTouching || ts < crdAutoHoldUntil) {
-    crdAutoPos = el.scrollTop;
-  } else {
-    const max = el.scrollHeight - el.clientHeight;
-    const pxPerSec = max * crdAutoSpeed / (CRD_AUTO_FULL_SECS_AT_15 * 15);
-    crdAutoPos += pxPerSec * dt / 1e3;
+  if (crdAutoTouching || ts < crdAutoHoldUntil) crdAutoResync(el);
+  else {
+    const map = crdAutoTable(el);
+    crdAutoQ = Math.min(1, crdAutoQ + dt / 1e3 / map.secs);
+    crdAutoPos += (crdAutoAt(map, crdAutoQ) - crdAutoPos) * (1 - Math.exp(-dt / 300));
     el.scrollTop = crdAutoPos;
-    if (crdAutoPos >= max - 1) {
+    if (crdAutoQ >= 1) {
       crdAutoStop();
       return;
     }
+    if (crdAutoBadge(map.secs) !== crdAutoShown) crdAutoUpdateUI();
   }
   crdAutoRaf = requestAnimationFrame(crdAutoTick);
 }
@@ -6158,14 +6234,16 @@ const I18N_IT = (
     "Save the root key, playing key and capo": "Salva tonalit\xE0, tonalit\xE0 suonata e capo",
     "Start / stop auto-scroll (Space)": "Avvia / ferma auto-scroll (Spazio)",
     "Slower": "Pi\xF9 lento",
-    "Auto-scroll speed (steps of 5) \u2014 15 is about 3\xBD minutes for a full sheet": "Velocit\xE0 auto-scroll (passi di 5) \u2014 15 \xE8 circa 3 minuti e mezzo per uno spartito intero",
+    "How long the whole sheet takes to scroll: the song's duration, or your own time after \u2212/+ (10 seconds a step)": "Quanto dura lo scorrimento di tutto lo spartito: la durata della canzone, o un tempo tuo dopo \u2212/+ (10 secondi a passo)",
+    "Back to the speed from the song's duration": "Torna alla velocit\xE0 data dalla durata della canzone",
+    "Drop your own scroll time {} and use the song's duration ({})?": "Togliere il tuo tempo di scorrimento {1} e usare la durata della canzone ({2})?",
     "Faster": "Pi\xF9 veloce",
     "Less scroll per key press": "Meno scorrimento per tasto",
     "More scroll per key press": "Pi\xF9 scorrimento per tasto",
     "Smaller text": "Testo pi\xF9 piccolo",
     "Larger text": "Testo pi\xF9 grande",
     "Show / hide the toolbar": "Mostra / nascondi la barra strumenti",
-    "Check the sheet: labels, UG header lines, spelling, spacing, tab blocks, wide lines, key, scroll speed": "Controlla lo spartito: etichette, intestazioni UG, grafia, spazi, blocchi tab, righe larghe, tonalit\xE0, velocit\xE0",
+    "Check the sheet: labels, UG header lines, spelling, spacing, tab blocks, wide lines, key": "Controlla lo spartito: etichette, intestazioni UG, grafia, spazi, blocchi tab, righe larghe, tonalit\xE0",
     "Preview how this will look in the reader": "Anteprima di come apparir\xE0 nel lettore",
     "Paste or type a chord/lyric sheet\u2026": "Incolla o scrivi uno spartito accordi/testo\u2026",
     "Copy the chords in the UG app, then tap this": "Copia gli accordi nell'app UG, poi tocca qui",
@@ -6217,8 +6295,6 @@ const I18N_IT = (
     "Signed in to Firebase": "Accesso a Firebase fatto",
     "Tidy {} chord sheet{} in songs.json? Every band that plays them sees the change (labels, UG header lines, spelling, spacing). Flagged lines aren't touched.\n\nOther devices should \u2B07 Pull before their next \u2B06 Push.": "Sistemare {1} spartiti in songs.json? Ogni band che li suona vede la modifica (etichette, intestazioni UG, grafia, spazi). Le righe segnalate non vengono toccate.\n\nGli altri dispositivi dovrebbero fare \u2B07 Pull prima del loro prossimo \u2B06 Push.",
     "{} sheet{} tidied in songs.json": "{1} spartiti sistemati in songs.json",
-    "Set the guessed scroll speed on {} song{} of {}? Only your own copy, only songs with no speed of their own. They go out with your next \u2B06 Push.": "Impostare la velocit\xE0 stimata su {1} canzoni di {3}? Solo la tua copia, solo canzoni senza una velocit\xE0 propria. Partono con il tuo prossimo \u2B06 Push.",
-    "Scroll speed set on {} song{}": "Velocit\xE0 impostata su {1} canzoni",
     "New band name:": "Nome della nuova band:",
     'Band "{}" created ({})': 'Band "{}" creata ({})',
     'New name for "{}":': 'Nuovo nome per "{}":',
@@ -6447,11 +6523,9 @@ const I18N_IT = (
     "Only songs no band plays or hidden everywhere": "Solo canzoni che nessuna band suona o nascoste ovunque",
     "All songs": "Tutte le canzoni",
     "\u{1F50D} Review chord sheets": "\u{1F50D} Controlla spartiti",
-    "Checks every sheet in songs.json (labels, UG header lines, spelling, spacing, tab blocks, wide lines, key) and guesses scroll speeds. Nothing changes until you fix.": "Controlla ogni spartito in songs.json (etichette, intestazioni UG, grafia, spazi, blocchi tab, righe larghe, tonalit\xE0) e stima le velocit\xE0. Nulla cambia finch\xE9 non correggi.",
+    "Checks every sheet in songs.json (labels, UG header lines, spelling, spacing, tab blocks, wide lines, key). Nothing changes until you fix.": "Controlla ogni spartito in songs.json (etichette, intestazioni UG, grafia, spazi, blocchi tab, righe larghe, tonalit\xE0). Nulla cambia finch\xE9 non correggi.",
     "songs with something to fix or check \xB7 {} can be tidied": "canzoni con qualcosa da correggere o controllare \xB7 {} sistemabili",
     "Fix all only makes the safe fixes. Flagged lines are fixed per song: \u270E \u2192 \u2922 Full editor \u2192 \u{1F50D} Review.": "Correggi tutto fa solo le correzioni sicure. Le righe segnalate si correggono canzone per canzone: \u270E \u2192 \u2922 Editor completo \u2192 \u{1F50D} Controlla.",
-    "\u23E9 Scroll speed guesses": "\u23E9 Velocit\xE0 stimate",
-    "{} \xB7 your own speeds \xB7 {} s per line{}": "{} \xB7 le tue velocit\xE0 \xB7 {} s per riga{}",
     "played as \u2192": "suonata come \u2192",
     "The key the song was originally recorded in. The text here is in this key": "La tonalit\xE0 in cui la canzone \xE8 stata registrata in origine. Il testo qui \xE8 in questa tonalit\xE0",
     "Filter this view by chord sheet \u2014 doesn't change the setlist": "Filtra questa vista per spartito \u2014 non cambia la scaletta",
@@ -7035,7 +7109,7 @@ function getGithubConfig() {
   return cfg;
 }
 const V2_BAND_SONG_FIELDS = ["key", "harp", "tryOut", "attrs", "hidden", "dur"];
-const V2_USER_SONG_FIELDS = ["capo", "autoSpeed", "lyricsOnly", "hl"];
+const V2_USER_SONG_FIELDS = ["capo", "autoSecs", "lyricsOnly", "hl"];
 const V2_CAT_FIELDS = ["title", "artist", "tags"];
 const MINE_LINK = ["from", "fromSha", "fromSig"];
 const V2_DB_SKIP = ["songs", "setlists", "tuneUp", "chordsAsPlayed", "userSettings", "baseSha"];
@@ -7709,7 +7783,7 @@ async function doPull(cfg) {
   document.addEventListener("mouseup", onEnd);
   document.addEventListener("touchend", onEnd);
 })();
-const APP_BUILD = "2026-12-24 16:31";
+const APP_BUILD = "2026-12-26 12:14";
 document.getElementById("app-build").textContent = "Build " + APP_BUILD;
 const UG_TYPES = ["ukulele-chords", "bass-tabs", "drum-tabs", "power-tab", "chords", "tabs", "tab", "official", "pro"];
 function parseUGUrl(url) {
@@ -9560,7 +9634,7 @@ function followScrollSend() {
   fscrollT = null;
   const el = document.getElementById("crd-scroll"), to = followScrollTargets();
   if (!el || !to.length || document.getElementById("crd-reader").classList.contains("hidden")) return;
-  const max = el.scrollHeight - el.clientHeight;
+  const max = crdScrollRange(el);
   const f = max > 0 ? Math.round(Math.max(0, Math.min(1, el.scrollTop / max)) * 1e4) / 1e4 : 0;
   const key = crdSongId + ":" + f;
   if (key === fscrollSent) return;
@@ -9575,6 +9649,9 @@ function followScrollSend() {
     if (!fscrollT && followScrollTargets().length) fscrollT = setTimeout(followScrollSend, FSCROLL_SEND_MS);
   }, { passive: true });
 })();
+function crdScrollRange(el) {
+  return Math.max(0, el.scrollHeight - el.clientHeight - (pedalAutoMode ? window.innerHeight * 0.32 : 0));
+}
 function followScrollApply(cur, force) {
   const p = cur == null ? void 0 : cur.pos;
   if (followMode() !== "follow" || !p || typeof p.f !== "number" || p.id !== crdSongId) return;
@@ -9584,7 +9661,7 @@ function followScrollApply(cur, force) {
   fscrollSeen = key;
   const el = document.getElementById("crd-scroll");
   if (!el) return;
-  const max = Math.max(0, el.scrollHeight - el.clientHeight);
+  const max = crdScrollRange(el);
   const to = Math.round(Math.max(0, Math.min(1, p.f)) * max), from = el.scrollTop, t0 = performance.now(), dur = 450;
   cancelAnimationFrame(fscrollRaf);
   if (Math.abs(to - from) < 1) return;
