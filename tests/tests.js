@@ -496,5 +496,18 @@ const TESTS = {
     const c = make(); c.setlists[0].items[0].collapsed = true;
     eq(app.syncDiff(base, c), [], 'folding a section isn\'t a change');
   },
+  'Italian: patterns match whole messages, with singular and plural'(app, eq) {
+    const it = app.trIt;
+    eq([it('1 song'), it('12 songs'), it('⏱ 1 song · 3:30 · 2:00 left')], ['1 canzone', '12 canzoni', '⏱ 1 canzone · 3:30 · mancano 2:00'], 'counts');
+    eq([it('Folk Song'), it('Write a song for me'), it('My songs are here')], [null, null, null], 'other text with "song" in it is left alone');
+    eq(it('Moved to 👤 My songs, out of the band — ↻ Sync to keep it'), 'Spostata in 👤 Le mie canzoni, fuori dalla band — ↻ Sync per tenerla', 'not half translated');
+    eq([it('LIVE · Gig · 1 song'), it('🧹 Removed 2 labels, tidied spacing'), it('Alpha, song')], ['LIVE · Serata · 1 canzone', '🧹 Tolte 2 etichette, spazi sistemati', null], 'parts');
+    eq(it('Durations found: 2 of 3 (↻ Sync to save them)'), 'Durate trovate: 2 su 3 (↻ Sync per salvarle)', 'the most specific pattern wins');
+    const bad = Object.entries(app.I18N_IT).filter(([k, v]) => {
+      const n = (k.match(/\{[#s]?\}/g) || []).length, u = v.match(/\{\d*(?=[:}])/g) || [];
+      return u.filter(x => x === '{').length > n || u.some(x => +x.slice(1) > n) || (n && !u.length && !/\{s\}/.test(k));
+    }).map(e => e[0]);
+    eq(bad, [], 'every Italian side uses only parts its English side catches');
+  },
 };
 if (typeof module !== 'undefined') module.exports = { TESTS };

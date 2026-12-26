@@ -846,7 +846,7 @@ async function loadPastPoster(g) {
   }
 }
 function pastSub(g) {
-  return !g.hideSongs && g.songs.length ? "".concat(g.songs.length, " canzoni") : "";
+  return !g.hideSongs && g.songs.length ? "".concat(g.songs.length, " ").concat(g.songs.length === 1 ? "canzone" : "canzoni") : "";
 }
 function pastThumb(g) {
   var _a;
@@ -921,7 +921,7 @@ function renderPast() {
   }
   const showSongs = !g.hideSongs && g.songs.length;
   document.getElementById("subtitle").textContent = showSongs ? "Metti un \u2764 alle canzoni che ti sono piaciute" : "Com\u2019\xE8 andata? Scrivici qualcosa";
-  box.innerHTML = '<button class="back" onclick="location.hash=\'\'">\u2039 Serate passate</button>\n    <div class="gig past-gig">'.concat(pastThumb(g), '<span class="gig-text">').concat(g.name ? "<b>".concat(esc(g.name), "</b><span>").concat(esc(pastDate(g.at)), "</span>") : "<b>".concat(esc(pastDate(g.at)), "</b>")).concat(showSongs ? '<span class="dim">'.concat(g.songs.length, " canzoni suonate</span>") : "", '</span></div>\n    <button class="btn btn-secondary btn-wide" id="past-note-btn" onclick="openPastForm(').concat(jsq(g.id), ')">\u270E Com\u2019\xE8 andata? Scrivici qualcosa</button>\n    ').concat(showSongs ? '<p class="or-pick">o metti un \u2764 alle canzoni che ti sono piaciute</p>' : "", "\n    ").concat((showSongs ? g.songs : []).map((s, i) => {
+  box.innerHTML = '<button class="back" onclick="location.hash=\'\'">\u2039 Serate passate</button>\n    <div class="gig past-gig">'.concat(pastThumb(g), '<span class="gig-text">').concat(g.name ? "<b>".concat(esc(g.name), "</b><span>").concat(esc(pastDate(g.at)), "</span>") : "<b>".concat(esc(pastDate(g.at)), "</b>")).concat(showSongs ? '<span class="dim">'.concat(g.songs.length, " ").concat(g.songs.length === 1 ? "canzone suonata" : "canzoni suonate", "</span>") : "", '</span></div>\n    <button class="btn btn-secondary btn-wide" id="past-note-btn" onclick="openPastForm(').concat(jsq(g.id), ')">\u270E Com\u2019\xE8 andata? Scrivici qualcosa</button>\n    ').concat(showSongs ? '<p class="or-pick">o metti un \u2764 alle canzoni che ti sono piaciute</p>' : "", "\n    ").concat((showSongs ? g.songs : []).map((s, i) => {
     const on = pLiked(g.id, s.id);
     return '<button class="song" onclick="togglePastLike('.concat(jsq(g.id), ", ").concat(jsq(s.id), ')" aria-pressed="').concat(on, '"><span class="num">').concat(i + 1, '</span><span class="song-title">').concat(esc(s.t), '</span><span class="heart mini').concat(on ? " on" : "", '" aria-hidden="true">').concat(on ? "\u2764" : "\u2661", "</span></button>");
   }).join(""));
@@ -1121,6 +1121,8 @@ const RQ_EN = {
   "Le richieste si aprono quando suoniamo. Intanto guarda cosa abbiamo suonato!": "Requests open when we play. Meanwhile, see what we played!",
   "Serate passate": "Past nights",
   "\u2039 Serate passate": "\u2039 Past nights",
+  "1 canzone suonata": "1 song played",
+  "1 canzone": "1 song",
   "{} canzoni suonate": "{} songs played",
   "{} canzoni": "{} songs",
   "Com\u2019\xE8 andata? Scrivici qualcosa": "How was it? Write to us",

@@ -987,7 +987,7 @@ async function loadPastPoster(g) {
 // The small line under a past gig in the list: the song count, or nothing (Hide songs). Gigs and
 // showcases are listed together, newest first, with no label telling them apart (Andrea).
 function pastSub(g) {
-  return !g.hideSongs && g.songs.length ? `${g.songs.length} canzoni` : '';
+  return !g.hideSongs && g.songs.length ? `${g.songs.length} ${g.songs.length === 1 ? 'canzone' : 'canzoni'}` : '';
 }
 function pastThumb(g) {
   const img = pastPosters[g.id]?.img;
@@ -1040,7 +1040,7 @@ function renderPast() {
   const showSongs = !g.hideSongs && g.songs.length;
   document.getElementById('subtitle').textContent = showSongs ? 'Metti un ❤ alle canzoni che ti sono piaciute' : 'Com’è andata? Scrivici qualcosa';
   box.innerHTML = `<button class="back" onclick="location.hash=''">‹ Serate passate</button>
-    <div class="gig past-gig">${pastThumb(g)}<span class="gig-text">${g.name ? `<b>${esc(g.name)}</b><span>${esc(pastDate(g.at))}</span>` : `<b>${esc(pastDate(g.at))}</b>`}${showSongs ? `<span class="dim">${g.songs.length} canzoni suonate</span>` : ''}</span></div>
+    <div class="gig past-gig">${pastThumb(g)}<span class="gig-text">${g.name ? `<b>${esc(g.name)}</b><span>${esc(pastDate(g.at))}</span>` : `<b>${esc(pastDate(g.at))}</b>`}${showSongs ? `<span class="dim">${g.songs.length} ${g.songs.length === 1 ? 'canzone suonata' : 'canzoni suonate'}</span>` : ''}</span></div>
     <button class="btn btn-secondary btn-wide" id="past-note-btn" onclick="openPastForm(${jsq(g.id)})">✎ Com’è andata? Scrivici qualcosa</button>
     ${showSongs ? '<p class="or-pick">o metti un ❤ alle canzoni che ti sono piaciute</p>' : ''}
     ${(showSongs ? g.songs : []).map((s, i) => { const on = pLiked(g.id, s.id);
@@ -1229,6 +1229,8 @@ const RQ_EN = {
   'Le richieste si aprono quando suoniamo. Intanto guarda cosa abbiamo suonato!': 'Requests open when we play. Meanwhile, see what we played!',
   'Serate passate': 'Past nights',
   '‹ Serate passate': '‹ Past nights',
+  '1 canzone suonata': '1 song played',
+  '1 canzone': '1 song',
   '{} canzoni suonate': '{} songs played',
   '{} canzoni': '{} songs',
   'Com’è andata? Scrivici qualcosa': 'How was it? Write to us',
@@ -1335,7 +1337,7 @@ else { poll(); countVisit(); }
 <script>
 // Old Safari (iOS 12/13) can't parse the script above (`?.`, `??`), so nothing in it ran:
 // load the converted copy instead. tools/build-legacy.mjs makes it and sets v (its hash).
-if (typeof render !== 'function') document.write('<script src="request-legacy.js?v=7841c19a81"><\/script>');
+if (typeof render !== 'function') document.write('<script src="request-legacy.js?v=b2b83edb97"><\/script>');
 </script>
 </body>
 </html>
