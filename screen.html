@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Translation screen</title>
+<style>
+* { box-sizing: border-box; }
+html, body { margin: 0; background: #020408; color: #e6edf3; font-family: -apple-system, system-ui, "Segoe UI", Roboto, sans-serif; }
+button { font: inherit; color: #e6edf3; background: #1b2430; border: 1px solid #30404f; border-radius: 10px; min-height: 48px; padding: 8px 16px; cursor: pointer; }
+button.on { background: #3d9e8c; border-color: #3d9e8c; color: #04110e; font-weight: 700; }
+.hidden { display: none !important; }
+#pick { max-width: 560px; margin: 0 auto; padding: 32px 20px; }
+#pick h1 { font-size: 1.5rem; margin: 0 0 20px; }
+#pick h2 { font-size: .95rem; color: #8b9bab; margin: 26px 0 10px; font-weight: 600; }
+#langs button { margin: 0 8px 8px 0; }
+#leads button { display: block; width: 100%; text-align: left; margin-bottom: 10px; min-height: 60px; }
+#leads small { color: #8b9bab; margin-left: 8px; }
+.dim { color: #8b9bab; }
+#show { min-height: 100vh; padding: 16px 5vw 45vh; }
+#title { color: #8b9bab; font-size: 1.05rem; padding: 6px 0 14px; min-height: 48px; }
+#words { font-size: 2.2rem; line-height: 1.45; white-space: pre-wrap; word-wrap: break-word; overflow-wrap: break-word; }
+#bar { position: fixed; top: 0; right: 0; padding: 8px; background: #020408; border-bottom-left-radius: 12px; }
+#bar button { margin-left: 6px; min-width: 48px; }
+#net { position: fixed; bottom: 0; left: 0; padding: 8px 14px; background: #020408; color: #e3a04f; font-size: .9rem; }
+</style>
+</head>
+<body>
+<div id="pick">
+  <h1 id="t-head"></h1>
+  <h2 id="t-lang"></h2>
+  <div id="langs"></div>
+  <h2 id="t-who"></h2>
+  <div id="leads"></div>
+</div>
+<div id="show" class="hidden">
+  <div id="title" class="notranslate" translate="no"></div>
+  <div id="words"></div>
+</div>
+<div id="bar" class="hidden notranslate" translate="no"><button id="b-less">A−</button><button id="b-more">A+</button><button id="b-pick">⚙</button></div>
+<div id="net" class="hidden notranslate" translate="no"></div>
+<script>
+// The translation screen (Andrea, 2026-12-31): a device with no account that shows only the words of the song a
+// global leader has open, in the chosen language, or the original words when there's no translation. Read-only.
+// Reads Firebase `gfollow/live` (public): `leads` = who is leading, `songs/<uid>` = that person's open song
+// (`song.tr` = translations, `song.lyrics` = the original words, `pos.f` = the scroll). See docs/bands.md.
+// Safari's own Translate (Andrea, 2026-12-31) looks at the page as it is when it has loaded, so the words have to be
+// in it by then: they're read before the page finishes loading (readNow), and a new song opens the page again
+// (again), unless the browser is translating already and it's the same language: then it translates new words by itself.
+// Written for old browsers too (ES5, no build): keep it that way.
+(function () {
+var FB_DB_URL = 'https://two-of-us-live-default-rtdb.europe-west1.firebasedatabase.app';
+var ROOT = FB_DB_URL + '/gfollow/live/', FRESH = 10 * 60 * 1000;
+var LANGS = [['it', 'Italiano'], ['en', 'English'], ['fr', 'Français'], ['de', 'Deutsch'], ['es', 'Español'], ['pt', 'Português']];
+var TXT = {
+  en: { head: 'Translation screen', lang: 'Language', who: 'Who to follow', load: 'Loading…', none: 'Nobody is leading right now', off: 'No connection, retrying…', wait: 'Waiting for a song from {}', old: '{} has to update the app first', empty: 'This song has no words here' },
+  it: { head: 'Schermo traduzione', lang: 'Lingua', who: 'Chi seguire', load: 'Caricamento…', none: 'Nessuno sta guidando in questo momento', off: 'Nessuna connessione, riprovo…', wait: 'In attesa di una canzone da {}', old: '{} deve prima aggiornare l\'app', empty: 'Questa canzone non ha testo qui' }
+};
+var KEY = 'rep_screen', st = { uid: '', name: '', lang: '', size: 2.2, app: '' };
+try { var was = JSON.parse(localStorage.getItem(KEY) || '{}'); for (var k in st) if (typeof was[k] === typeof st[k]) st[k] = was[k]; } catch (e) {}
+function known(l) { return LANGS.some(function (x) { return x[0] === l; }); }
+if (!known(st.lang)) { st.lang = String(navigator.language || 'en').slice(0, 2).toLowerCase(); if (!known(st.lang)) st.lang = 'en'; }
+if (!/^[A-Za-z0-9_-]+$/.test(st.uid)) st.uid = '';
+if (!/^[A-Za-z0-9_-]{16,40}$/.test(st.app)) { st.app = 'screen-'; while (st.app.length < 24) st.app += 'abcdefghijklmnopqrstuvwxyz0123456789'.charAt(Math.floor(Math.random() * 36)); }
+function keep() { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) {} }
+function $(id) { return document.getElementById(id); }
+function say(k, x) { return (TXT[st.lang] || TXT.en)[k].replace('{}', x || ''); }
+function show(id, on) { $(id).classList.toggle('hidden', !on); }
+function req(method, path, body, done) {
+  var x = new XMLHttpRequest();
+  x.open(method, ROOT + path + '.json');
+  x.onload = function () { var v = null; try { v = JSON.parse(x.responseText); } catch (e) {} if (done) done(x.status === 200, v); };
+  x.onerror = function () { if (done) done(false); };
+  x.send(body === undefined ? null : JSON.stringify(body));
+}
+
+// ── Choosing who to follow and the language ──
+var leads = null, picking = true;
+function button(text, on, tap) { var b = document.createElement('button'); b.textContent = text; if (on) b.className = 'on'; b.onclick = tap; return b; }
+function drawPick() {
+  document.documentElement.lang = st.lang;
+  $('t-head').textContent = say('head'); $('t-lang').textContent = say('lang'); $('t-who').textContent = say('who');
+  $('langs').innerHTML = ''; $('leads').innerHTML = '';
+  LANGS.forEach(function (l) { $('langs').appendChild(button(l[1], l[0] === st.lang, function () { st.lang = l[0]; keep(); drawPick(); })); });
+  var now = Date.now(), list = Object.keys(leads || {}).filter(function (u) { return /^[A-Za-z0-9_-]+$/.test(u) && leads[u] && now - leads[u].at < FRESH; });
+  list.sort(function (a, b) { return String(leads[a].name).localeCompare(String(leads[b].name)); });
+  list.forEach(function (u) {
+    var name = String(leads[u].name || '?'), b = button(name, false, function () { st.uid = u; st.name = name; keep(); go('u' + Date.now()); }), s = document.createElement('small');
+    s.textContent = leads[u].title || ''; b.appendChild(s); $('leads').appendChild(b);
+  });
+  if (!list.length) { var d = document.createElement('div'); d.className = 'dim'; d.textContent = say(leads ? 'none' : 'load'); $('leads').appendChild(d); }
+}
+function loadLeads() {
+  req('GET', 'leads', undefined, function (ok, v) {
+    if (!picking) return;
+    show('net', !ok); $('net').textContent = say('off');
+    if (!ok) return;
+    var next = v || {}, same = leads && JSON.stringify(next) === JSON.stringify(leads);
+    leads = next; if (!same) drawPick();                    // left alone otherwise, so a tap isn't lost
+  });
+}
+function pick() {
+  picking = true; stop(); gone(); clearTimeout(againT); put0 = '';
+  st.uid = ''; keep(); leads = null; window.scrollTo(0, 0);
+  show('pick', true); show('show', false); show('bar', false); show('net', false);
+  drawPick(); loadLeads();
+}
+setInterval(function () { if (picking && !document.hidden) loadLeads(); }, 10000);
+
+// ── Following: one event stream on that person's open song ──
+var es = null, cur = null, heard = 0, retry = null, drawn = '';
+function follow() {
+  picking = false; cur = null; drawn = '';
+  show('pick', false); show('show', true); show('net', false);
+  readNow(); draw(); scroll(); wake(); start(); bar();
+}
+// The open song, read while the page is still loading (that's why it isn't in the background).
+function readNow() {
+  try {
+    var x = new XMLHttpRequest(); x.open('GET', ROOT + 'songs/' + st.uid + '.json', false); x.send();
+    if (x.status === 200) cur = JSON.parse(x.responseText);
+  } catch (e) {}
+  loaded = songKey();
+}
+function songKey() { return cur && cur.id ? cur.id + '.' + cur.at : ''; }
+function go(key) { location.replace(location.pathname + '?s=' + encodeURIComponent(key)); }
+// The words' language, by their most common little words ('' = can't tell).
+var LITTLE = {
+  en: 'the and you i my to of in it is me your that for on be with this all we she he was', it: 'che non il di la un per mi ti una sono è e io tu come più gli se con del della ho',
+  fr: 'le les des je et est pas que dans une pour tu qui sur mon ne au moi du elle nous', de: 'der die und ich nicht das ist du ein mich mir wir es zu mit den auf so wie dich',
+  es: 'que el los y no en mi yo por las con un una es tu lo se te para como más del', pt: 'que não eu você o os um uma em para com meu é e se por mais do da minha te'
+};
+function language(text) {
+  var n = {}, best = '', second = 0;
+  String(text).replace(/\[[^\]]*\]/g, ' ').toLowerCase().replace(/[^\s.,;:!?()"'’“”«»-]+/g, function (w) {
+    for (var l in LITTLE) if ((' ' + LITTLE[l] + ' ').indexOf(' ' + w + ' ') >= 0) n[l] = (n[l] || 0) + 1;
+    return w;
+  });
+  for (var l in n) if (!best || n[l] > n[best]) best = l;
+  for (var m in n) if (m !== best) second = Math.max(second, n[m]);
+  return best && n[best] >= 3 && n[best] > second ? best : '';
+}
+// Is the browser translating? Then the words on the page aren't the ones put there.
+var loaded = '', put0 = '', lang0 = '', active = false, againT = null;
+function translated() { return !!put0 && $('words').textContent !== put0; }
+// After a new song: open the page again, so the browser looks at it afresh, unless it's translating it already.
+function again(same) {
+  clearTimeout(againT);
+  againT = setTimeout(function () {
+    if (picking || songKey() === loaded || (active && same && translated())) return;
+    var q = '?s=' + encodeURIComponent(songKey());
+    if (location.search !== q) go(songKey());               // once per song, so it can't go round in circles
+  }, active && same ? 8000 : 700);
+}
+function stop() { clearTimeout(retry); if (es) { es.close(); es = null; } }
+function start() {
+  stop(); heard = Date.now();
+  var s = es = new EventSource(ROOT + 'songs/' + st.uid + '.json');
+  function on(kind) {
+    return function (e) {
+      if (es !== s) return;
+      heard = Date.now(); show('net', false);
+      var m; try { m = JSON.parse(e.data); } catch (x) { return; }
+      if (!m || typeof m.path !== 'string') return;
+      if (kind === 'put') put(m.path, m.data); else for (var k in m.data || {}) put(m.path + '/' + k, m.data[k]);
+      draw(); scroll();
+    };
+  }
+  s.addEventListener('put', on('put')); s.addEventListener('patch', on('patch'));
+  s.addEventListener('keep-alive', function () { if (es === s) { heard = Date.now(); show('net', false); } });
+  s.addEventListener('cancel', function () { if (es === s) lost(); });
+  s.onopen = function () { if (es === s) beat(); };
+  s.onerror = function () { if (es === s) { offline(); if (s.readyState === 2) lost(); } };
+}
+function offline() { $('net').textContent = say('off'); show('net', true); }
+function lost() { stop(); offline(); retry = setTimeout(start, 10000); }
+// Firebase says keep-alive every 30 seconds: with nothing for 90 the connection is dead.
+setInterval(function () { if (!picking && es && Date.now() - heard > 90000) { offline(); start(); } }, 15000);
+window.addEventListener('online', function () { if (!picking) start(); });
+function put(path, v) {
+  var p = path.split('/').filter(Boolean);
+  if (!p.length) { cur = v; return; }
+  if (!cur || typeof cur !== 'object') cur = {};
+  var o = cur;
+  for (var i = 0; i < p.length - 1; i++) { if (!o[p[i]] || typeof o[p[i]] !== 'object') o[p[i]] = {}; o = o[p[i]]; }
+  if (v === null) delete o[p[p.length - 1]]; else o[p[p.length - 1]] = v;
+}
+// Only what's sung (Andrea, 2026-12-31): no [Verse], Chorus:, (Bridge) and the like, just a gap between the parts.
+var PART = '(?:pre[ -]?|post[ -]?)?(?:chorus|verse|bridge|intro|outro|interlude|refrain|coda|instrumental|strofa|ritornello|pre-?ritornello|ponte|couplet|strophe|estribillo|estrofa|refrão|verso|puente)';
+var PART2 = '(?:solo|hook|tag|break|finale?|ending|(?:guitar|piano|harmonica|harp|sax|bass|drum) solo)';   // may be sung too: only with a number, a colon or brackets
+var LABEL = new RegExp('^\\s*(?:' + PART + '(?:\\s*\\d+)?(?:\\s*\\(?x\\s*\\d+\\)?)?\\s*[:.]?|' + PART2 + '\\s*(?:\\d+\\s*:?|:)|\\((?:' + PART + '|' + PART2 + ')\\s*\\d*\\))\\s*$', 'i');
+function sung(text) {
+  return String(text).replace(/\r/g, '').split('\n').map(function (l) { return LABEL.test(l) ? '' : l.replace(/\[[^\]]*\]/g, '').replace(/\s+$/, ''); })
+    .join('\n').replace(/\n{3,}/g, '\n\n').replace(/^\n+|\n+$/g, '');
+}
+function draw() {
+  var s = cur && cur.id && cur.song, tr = s && s.tr && typeof s.tr[st.lang] === 'string' ? sung(s.tr[st.lang]) : '', text = '', note = '';
+  if (!cur || !cur.id) note = say('wait', st.name);
+  else if (tr) text = tr;
+  else if (!s || typeof s.lyrics !== 'string') note = say('old', st.name);
+  else if (sung(s.lyrics)) text = sung(s.lyrics);
+  else note = say('empty');
+  var sig = JSON.stringify([cur && cur.id, cur && cur.at, text, note, st.lang]);
+  if (sig === drawn) return;
+  drawn = sig;
+  if (translated()) active = true;
+  var from = note || tr ? st.lang : language(text), same = from === lang0;
+  if (from) document.documentElement.lang = from; else document.documentElement.removeAttribute('lang');
+  if (cur && cur.id && !note) document.title = String(cur.title || '');
+  $('title').textContent = cur && cur.id ? String(cur.title || '') : '';
+  var w = $('words'); w.innerHTML = ''; w.className = (note ? 'dim' : '') + (note || tr ? ' notranslate' : '');
+  if (note || tr) w.setAttribute('translate', 'no'); else w.removeAttribute('translate');   // pasted translations stay as they are
+  if (note) w.textContent = note;
+  else text.split('\n').forEach(function (line) {
+    var d = document.createElement('div');
+    d.textContent = line || '\u00a0'; w.appendChild(d);
+  });
+  put0 = note || tr ? '' : w.textContent;
+  if (put0) { lang0 = from; if (songKey() !== loaded) again(same); } else clearTimeout(againT);
+  cancelAnimationFrame(raf); lastF = null;
+  window.scrollTo(0, 0);
+}
+// The lead's scroll, when their app sends it (⋯ → Options → 📡 Lead: songs + scroll): the same share of the way down.
+var raf = 0, lastF = null;
+function scroll(again) {
+  var f = cur && cur.pos && cur.pos.f;
+  if (typeof f !== 'number' || (f === lastF && !again)) return;
+  lastF = f;
+  var range = Math.max(0, document.documentElement.scrollHeight - window.innerHeight), from = window.pageYOffset, to = Math.max(0, Math.min(1, f)) * range, t0 = null;
+  cancelAnimationFrame(raf);
+  raf = requestAnimationFrame(function step(t) {
+    if (t0 === null) t0 = t;
+    var p = Math.min(1, (t - t0) / 450);
+    window.scrollTo(0, from + (to - from) * (1 - Math.pow(1 - p, 3)));
+    if (p < 1) raf = requestAnimationFrame(step);
+  });
+}
+window.addEventListener('resize', function () { if (!picking) scroll(true); });
+
+// ── The buttons (hidden after a few seconds, back with a tap), text size, screen kept on ──
+var barT = null;
+function bar() { if (picking) return; show('bar', true); clearTimeout(barT); barT = setTimeout(function () { show('bar', false); }, 5000); }
+document.addEventListener('click', function (e) { if (!picking && !$('pick').contains(e.target)) { bar(); wake(); } });
+document.addEventListener('mousemove', bar);
+document.addEventListener('keydown', bar);
+function size(d) { st.size = Math.max(1, Math.min(8, Math.round((st.size + d) * 10) / 10)); $('words').style.fontSize = st.size + 'rem'; keep(); if (!picking) scroll(true); }
+$('b-less').onclick = function () { size(-0.2); };
+$('b-more').onclick = function () { size(0.2); };
+$('b-pick').onclick = function (e) { e.stopPropagation(); pick(); };
+var lock = null;
+function wake() {
+  if (lock || picking || !navigator.wakeLock || document.hidden) return;
+  navigator.wakeLock.request('screen').then(function (l) { lock = l; l.addEventListener('release', function () { lock = null; }); }, function () {});
+}
+document.addEventListener('visibilitychange', function () {
+  if (document.hidden) return;
+  if (picking) loadLeads(); else { wake(); if (Date.now() - heard > 40000) start(); }
+});
+// On the Admin tab's list of following apps.
+function beat() {
+  if (picking) return;
+  var ua = navigator.userAgent || '', dev = /iPad/.test(ua) ? 'iPad' : /iPhone/.test(ua) ? 'iPhone' : /Android/.test(ua) ? 'Android' : /Mac OS X/.test(ua) ? (navigator.maxTouchPoints > 1 ? 'iPad' : 'Mac') : /Windows/.test(ua) ? 'Windows' : 'Browser';
+  req('PUT', 'apps/' + st.app, { at: { '.sv': 'timestamp' }, who: 'Translation screen', dev: dev + ' · ' + st.lang.toUpperCase() });
+}
+function gone() { req('DELETE', 'apps/' + st.app); }
+setInterval(beat, 2 * 60 * 1000);
+
+try { history.scrollRestoration = 'manual'; } catch (e) {}
+size(0);
+if (st.uid) follow(); else { drawPick(); loadLeads(); }
+})();
+</script>
+</body>
+</html>
