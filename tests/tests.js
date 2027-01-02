@@ -17,13 +17,22 @@ const TESTS = {
   'The reader leaves out section labels, and shows them again with the option'(app, eq) {
     const r = (x, lo, hl) => app.hlApi.renderCrdHTML(x, 0, lo, hl).replace(/<[^>]+>/g, '');
     const s = '[Intro]\n\nG  C\n\n[Verse 1]\nG    C\nHello there\nChorus:\nla [Am]la\n[Bridge x2]\n(Outro)\nbye';
-    eq(r(s), 'G  C\n\nG    C\nHello there\n\nla Amla\nx2\n\nbye', 'one gap between the parts, a repeat stays');
-    eq(r(s, true), '\nHello there\n\nla la\nx2\n\nbye', 'lyrics only');
-    eq(r('[Intro] G D\n\n[Chorus] sing it\n[Verse] G  D\nxxxxxxx la la'), 'G D\n\nsing it\n        G  D\nxxxxxxx la la', 'a label in front: the chords stay over their words');
+    eq(r(s), 'G  C\n\nG    C\nHello there\n\nla Amla\n\nx2\n\nbye', 'one gap between the parts, a repeat stays');
+    eq(r(s, true), '\nHello there\n\nla la\n\nx2\n\nbye', 'lyrics only');
+    eq(r('[Intro] G D\n\n[Chorus] sing it\n[Verse] G  D\nxxxxxxx la la'), 'G D\n\nsing it\n\n        G  D\nxxxxxxx la la', 'a label in front: the chords stay over their words');
     eq(r('!Intro: G\n[G]\n[C]la\nSolo tu'), ' Intro: G\n[G]\nCla\nSolo tu', 'chords, ! lines and words aren\'t labels');
     const hl = [{ at: 'Hello there\nChorus:\n'.length, t: 'la' }];
-    eq(/there<\/span>\n\n<mark class="crd-hl">la<\/mark> /.test(app.hlApi.renderCrdHTML(s, 0, false, hl)), true, 'highlights stay on their words');
+    eq(/there<\/span>\n<span class="crd-sep"><\/span>\n<mark class="crd-hl">la<\/mark> /.test(app.hlApi.renderCrdHTML(s, 0, false, hl)), true, 'highlights stay on their words');
     app.setCrdLabels(true); eq(r(s), s.replace(/\[(?!Am)([^\]]*)\]/g, '$1').replace('[Am]', 'Am'), 'shown as before'); app.setCrdLabels(false);
+  },
+  'The reader draws a line between the parts, where the labels were'(app, eq) {
+    const r = (x, lo) => app.hlApi.renderCrdHTML(x, 0, lo).replace(/<span class="crd-sep"><\/span>/g, '--').replace(/<[^>]+>/g, '');
+    eq(r('[Intro]\nG  C\n[Verse 1]\none\n\n[Chorus]\ntwo\n[x2]\n[Bridge x2]\nthree\n[Outro]\n'), 'G  C\n--\none\n--\ntwo\nx2\n--\nx2\nthree\n', 'one per label, none at the top, the bottom or before a lone repeat');
+    eq(r('one\n[Chorus] two\n[Solo] G  D'), 'one\n--\ntwo\n--\nG  D', 'a label in front of words or chords');
+    eq(r('a\nb\nc\n\nd\ne\nf'), 'a\nb\nc\n--\nd\ne\nf', 'labels already taken out on paste: the blank line');
+    eq(r('a\n\nb\n\nc\n[Chorus]\nd'), 'a\n\nb\n\nc\n--\nd', 'double-spaced: only where a label was');
+    eq(r('[Intro]\nG  C\n[Verse]\none\n[Solo]\nG  D\n[Chorus]\ntwo\n[Outro]\nG', true), '\none\n\n--\ntwo\n', 'lyrics only: one line over hidden chords');
+    app.setCrdLabels(true); eq(r('one\ntwo\nthree\n\n[Chorus]\nfour'), 'one\ntwo\nthree\n\nChorus\nfour', 'not when the labels are shown'); app.setCrdLabels(false);
   },
   'Translations travel with the shared song, and a song without one is written as before'(app, eq) {
     const f = fixture(), adm = new Set(['a1', 'b2', 'c3']), words = { it: 'Ciao\namico', en: 'Hi\nfriend' };

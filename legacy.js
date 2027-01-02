@@ -4083,6 +4083,7 @@ function crdFixAllFlags(text, key) {
   }
   return text;
 }
+const CRD_REPEAT_ONLY_RE = /^[\s\[(]*(?:[x×]\s*\d+|\d+\s*[x×])[\s\]):]*$/i;
 const CRD_LABELS_KEY = "rep_crd_labels";
 let crdLabelsOn = false;
 try {
@@ -4105,10 +4106,16 @@ function openOptions() {
 function crdShownLines(text) {
   const src = normalizeChordSpacing(String(text || "")).split("\n"), out = [];
   if (crdLabelsOn) return src.map((line, i) => ({ line, i, cut: false }));
+  const gap = (i) => {
+    const last = out[out.length - 1];
+    if (last && last.line) out.push({ line: "", i, cut: false, sep: true });
+    else if (last) last.sep = true;
+  };
   src.forEach((line, i) => {
     let cut = false;
     if (!isForcedChordLine(line) && !crdIsLink(line)) {
       if (crdLabelLine(line)) {
+        if (!CRD_REPEAT_ONLY_RE.test(line)) gap(i);
         const m = line.match(/(?:[x×]\s*\d+|\d+\s*[x×])(?![a-z\d])/i);
         line = m ? "[".concat(m[0], "]") : "";
       } else {
@@ -4116,6 +4123,8 @@ function crdShownLines(text) {
         if (p) line = " ".repeat(p) + line.slice(p);
         else line = line.replace(/\[([^\]]*)\]/g, (w, l) => SECTION_RE.test(l.trim()) ? " ".repeat(w.length) : w);
         cut = line !== was && /^\s/.test(line);
+        const lbl = p ? was.slice(0, p) : (was.match(/^\s*\[([^\]]*)\]/) || ["", ""])[1];
+        if (p ? !CRD_REPEAT_ONLY_RE.test(lbl) : SECTION_RE.test(lbl.trim())) gap(i);
       }
     }
     if (!line.trim()) {
@@ -4129,6 +4138,12 @@ function crdShownLines(text) {
     if (o.cut) o.cut = isChordLine(o.line) ? !(n && n.line && !isChordLine(n.line)) : !(p && isChordLine(p.line));
   });
   return out;
+}
+function crdGapLines(show) {
+  const full = show.filter((o) => o.line.trim()).length;
+  const gaps = show.filter((o, k) => k && !o.line.trim() && show[k - 1].line.trim()).length;
+  const all = full >= 3 * gaps;
+  return show.map((o) => ({ ...o, sep: !o.line.trim() && (all || !!o.sep) }));
 }
 function crdPlayRows(text, lyricsOnly) {
   const lines = crdShownLines(text).map((o) => o.line), rows = [];
@@ -4181,10 +4196,10 @@ function crdTimetable(rows, secs, limit) {
   return out;
 }
 function renderCrdHTML(text, semis, lyricsOnly, hl) {
-  let show = crdShownLines(text), src = normalizeChordSpacing(String(text || "")).split("\n");
+  let show = crdLabelsOn ? crdShownLines(text) : crdGapLines(crdShownLines(text)), src = normalizeChordSpacing(String(text || "")).split("\n");
   if (lyricsOnly) {
-    src = lyricsOnlyText(show.map((o) => o.line).join("\n")).split("\n");
-    show = src.map((line, i) => ({ line, i, cut: !crdLabelsOn }));
+    show = show.map((o) => ({ ...o, line: o.line.trim() ? lyricsOnlyText(o.line) : "", blank: !o.line.trim() })).filter((o) => o.line || o.blank).map((o, i) => ({ line: o.line, i, cut: !crdLabelsOn, sep: o.sep }));
+    src = show.map((o) => o.line);
   }
   const lines = show.map((o) => o.line), out = [];
   const marks = hl && hl.length ? hlLineMarks(src, hl) : null;
@@ -4206,7 +4221,11 @@ function renderCrdHTML(text, semis, lyricsOnly, hl) {
   };
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
-    if (isChordLine(line)) {
+    if (!line.trim()) {
+      let sep = false;
+      if (out.some(Boolean) && (lines[i + 1] || "").trim()) for (let k = i; k >= 0 && !lines[k].trim(); k--) sep = sep || !!show[k].sep;
+      out.push(sep ? '<span class="crd-sep"></span>' : "");
+    } else if (isChordLine(line)) {
       let html = renderChordLineHTML(show[i].cut ? line.replace(/^ +/, "") : line, semis);
       const next = lines[i + 1];
       if (next !== void 0 && next.trim() && !isChordLine(next) && !crdIsLink(next) && !/^\s*\[[^\]]*\]\s*$/.test(next)) {
@@ -10381,7 +10400,7 @@ async function fbBackupPush(cfg, quiet) {
   document.addEventListener("mouseup", onEnd);
   document.addEventListener("touchend", onEnd);
 })();
-const APP_BUILD = "2027-01-02 10:12";
+const APP_BUILD = "2027-01-02 14:12";
 document.getElementById("app-build").textContent = "Build " + APP_BUILD;
 const UG_TYPES = ["ukulele-chords", "bass-tabs", "drum-tabs", "power-tab", "chords", "tabs", "tab", "official", "pro"];
 function parseUGUrl(url) {

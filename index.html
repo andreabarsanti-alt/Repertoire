@@ -704,6 +704,7 @@ textarea.fi { resize: vertical; font-family: var(--fm); line-height: 1.5; }
 #sec-text-body h2 { font-family: var(--fd); font-size: 1.3rem; color: var(--accent); margin: 14px 0 10px; }
 #sec-text-body p { font-size: 26px; line-height: 1.5; color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; margin-bottom: 28px; }
 .crd-chordtext { color: var(--accent); }
+.crd-sep { display: inline-block; width: 100%; height: 0; vertical-align: middle; border-top: 2px solid var(--text-dim); opacity: .85; }   /* between two parts, where Verse, Chorus… were */
 .crd-pair { display: inline-block; white-space: pre; vertical-align: top; }
 #crd-body .crd-chord { cursor: pointer; }
 .crd-link { color: var(--accent3); font-size: 0.75em; text-decoration: underline; word-break: break-all; }
@@ -5549,7 +5550,9 @@ function crdFixAllFlags(text, key) {
 // The sheet as the reader shows it: no section labels (Andrea, 2026-12-31: Verse, Chorus, Bridge… stay in the sheet
 // and in the editors). Lines as {line, i: its number in the sheet, cut: starts with a label's blank}. A label alone on
 // its line becomes the gap between two parts (at most one blank line; a repeat, "[Chorus x2]", stays as x2); before
-// chords or words it's blanked out, so the columns stay put.
+// chords or words it's blanked out, so the columns stay put, with a gap above. sep: a label made this gap.
+// The reader draws a thin line in the gaps (Andrea, 2027-01-02: crdGapLines).
+const CRD_REPEAT_ONLY_RE = /^[\s\[(]*(?:[x×]\s*\d+|\d+\s*[x×])[\s\]):]*$/i;   // "[x2]" alone repeats what's above: no new part
 const CRD_LABELS_KEY = 'rep_crd_labels';   // ⋯ → Options: '1' = labels shown as before
 let crdLabelsOn = false; try { crdLabelsOn = localStorage.getItem(CRD_LABELS_KEY) === '1'; } catch {}
 function setCrdLabels(on) {
@@ -5565,15 +5568,21 @@ function openOptions() {
 function crdShownLines(text) {
   const src = normalizeChordSpacing(String(text || '')).split('\n'), out = [];
   if (crdLabelsOn) return src.map((line, i) => ({ line, i, cut: false }));
+  const gap = i => {
+    const last = out[out.length - 1];
+    if (last && last.line) out.push({ line: '', i, cut: false, sep: true }); else if (last) last.sep = true;
+  };
   src.forEach((line, i) => {
     let cut = false;
     if (!isForcedChordLine(line) && !crdIsLink(line)) {
-      if (crdLabelLine(line)) { const m = line.match(/(?:[x×]\s*\d+|\d+\s*[x×])(?![a-z\d])/i); line = m ? `[${m[0]}]` : ''; }
+      if (crdLabelLine(line)) { if (!CRD_REPEAT_ONLY_RE.test(line)) gap(i); const m = line.match(/(?:[x×]\s*\d+|\d+\s*[x×])(?![a-z\d])/i); line = m ? `[${m[0]}]` : ''; }
       else {
         const p = crdLabelPrefix(line), was = line;
         if (p) line = ' '.repeat(p) + line.slice(p);
         else line = line.replace(/\[([^\]]*)\]/g, (w, l) => SECTION_RE.test(l.trim()) ? ' '.repeat(w.length) : w);
         cut = line !== was && /^\s/.test(line);
+        const lbl = p ? was.slice(0, p) : (was.match(/^\s*\[([^\]]*)\]/) || ['', ''])[1];
+        if (p ? !CRD_REPEAT_ONLY_RE.test(lbl) : SECTION_RE.test(lbl.trim())) gap(i);
       }
     }
     if (!line.trim()) { if (out.length && out[out.length - 1].line) out.push({ line: '', i, cut: false }); return; }
@@ -5585,6 +5594,15 @@ function crdShownLines(text) {
     if (o.cut) o.cut = isChordLine(o.line) ? !(n && n.line && !isChordLine(n.line)) : !(p && isChordLine(p.line));
   });
   return out;
+}
+// Marks the gaps (blank lines) that get a line across: the ones a label left, and plain blank lines too, since a
+// pasted sheet has its labels already turned into blanks; but not in a double-spaced sheet (under 3 lines a part).
+// Never above the first line or below the last one; of several blanks in a row, only the last.
+function crdGapLines(show) {
+  const full = show.filter(o => o.line.trim()).length;
+  const gaps = show.filter((o, k) => k && !o.line.trim() && show[k - 1].line.trim()).length;
+  const all = full >= 3 * gaps;
+  return show.map(o => ({ ...o, sep: !o.line.trim() && (all || !!o.sep) }));
 }
 function crdPlayRows(text, lyricsOnly) {
   const lines = crdShownLines(text).map(o => o.line), rows = [];
@@ -5636,8 +5654,12 @@ function crdTimetable(rows, secs, limit) {
 // one): it never wraps, so the chords stay over their words, and crdFitPairs shrinks a pair that's
 // wider than the screen until it fits (Andrea, 2026-11-30: a chord line never goes over two lines).
 function renderCrdHTML(text, semis, lyricsOnly, hl) {
-  let show = crdShownLines(text), src = normalizeChordSpacing(String(text || '')).split('\n');
-  if (lyricsOnly) { src = lyricsOnlyText(show.map(o => o.line).join('\n')).split('\n'); show = src.map((line, i) => ({ line, i, cut: !crdLabelsOn })); }
+  let show = crdLabelsOn ? crdShownLines(text) : crdGapLines(crdShownLines(text)), src = normalizeChordSpacing(String(text || '')).split('\n');
+  if (lyricsOnly) {
+    show = show.map(o => ({ ...o, line: o.line.trim() ? lyricsOnlyText(o.line) : '', blank: !o.line.trim() })).filter(o => o.line || o.blank)
+      .map((o, i) => ({ line: o.line, i, cut: !crdLabelsOn, sep: o.sep }));
+    src = show.map(o => o.line);
+  }
   const lines = show.map(o => o.line), out = [];
   const marks = hl && hl.length ? hlLineMarks(src, hl) : null;   // counted in the whole sheet, as they're saved
   const plainHTML = line => /\[[^\]]*\]/.test(line) ? renderInlineLineHTML(line, semis) : esc(line);
@@ -5652,7 +5674,12 @@ function renderCrdHTML(text, semis, lyricsOnly, hl) {
   };
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
-    if (isChordLine(line)) {
+    if (!line.trim()) {
+      // Hidden chords can leave blanks in a row: the line goes in the last one if any of them has it.
+      let sep = false;
+      if (out.some(Boolean) && (lines[i + 1] || '').trim()) for (let k = i; k >= 0 && !lines[k].trim(); k--) sep = sep || !!show[k].sep;
+      out.push(sep ? '<span class="crd-sep"></span>' : '');
+    } else if (isChordLine(line)) {
       let html = renderChordLineHTML(show[i].cut ? line.replace(/^ +/, '') : line, semis);
       const next = lines[i + 1];
       if (next !== undefined && next.trim() && !isChordLine(next) && !crdIsLink(next) && !/^\s*\[[^\]]*\]\s*$/.test(next)) {
@@ -11665,7 +11692,7 @@ async function fbBackupPush(cfg, quiet) {
 // ─────────────────────────────────────────
 // App build stamp (Italian time), shown at the bottom of the header ⋯ menu so a reload can be
 // checked against the latest deploy. Bump it in every commit that changes the app.
-const APP_BUILD = '2027-01-02 10:12';
+const APP_BUILD = '2027-01-02 14:12';
 document.getElementById('app-build').textContent = 'Build ' + APP_BUILD;
 
 const UG_TYPES = ['ukulele-chords','bass-tabs','drum-tabs','power-tab','chords','tabs','tab','official','pro'];
@@ -15818,7 +15845,7 @@ boot();
 <script>
 // Old Safari (iOS 12/13) can't parse the script above (`?.`, `??`), so nothing in it ran:
 // load the converted copy instead. tools/build-legacy.mjs makes it and sets v (its hash).
-if (typeof boot !== 'function') document.write('<script src="legacy.js?v=ff5e1629bc"><\/script>');
+if (typeof boot !== 'function') document.write('<script src="legacy.js?v=2b902f49ca"><\/script>');
 </script>
 
 <div id="print-area"></div>
