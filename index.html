@@ -1046,6 +1046,7 @@ select.fi { cursor: pointer; }
 .rv-row { display: flex; align-items: center; gap: 10px; padding: 7px 0; border-top: 1px solid var(--border); font-size: .85rem; }
 .rv-row:first-child { border-top: none; }
 .rv-row > span { flex: 1; }
+#crd-ai-text { width: 100%; height: 40vh; padding: 10px; font-size: .8rem; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 8px; }
 .adm-sec-h { font-weight: 700; margin-bottom: 8px; display: flex; align-items: center; gap: 10px; }
 .adm-band { border: 1px solid var(--border); border-radius: 10px; padding: 8px 10px; margin-bottom: 8px; background: var(--surface); }
 .adm-band-h { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
@@ -1833,7 +1834,7 @@ label.cb.cb, span.cb.cb { display: inline-grid; }   /* over .fg label, .f-checks
       <div id="crd-editor-title">Chord Sheet Editor</div>
       <div id="crd-editor-meta"></div>
       <span id="crd-editor-hint">Chords inline like [G], or on their own line above the lyrics · [Verse]/[Chorus] for section labels</span>
-      <button type="button" class="crd-expand-btn" onclick="crdReviewOpen()" title="Check the sheet: labels, header lines, spelling, spacing, tab blocks, wide lines, key">🔍 Review</button>
+      <button type="button" class="crd-expand-btn" onclick="crdReviewOpen()" title="Check the sheet: labels, header lines, spelling, spacing, tab blocks, broken chord rows, wide lines, key">🔍 Review</button>
       <button type="button" class="crd-expand-btn" id="crd-editor-preview-btn" onclick="toggleCrdEditorPreview()" title="Preview how this will look in the reader">👁 Preview</button>
     </div>
     <div class="crd-editor-pane">
@@ -1871,6 +1872,10 @@ label.cb.cb, span.cb.cb { display: inline-grid; }   /* over .fg label, .f-checks
       <button class="btn btn-primary" id="crd-review-all" onclick="crdReviewFixAll()">Fix all</button>
     </div>
     <div id="crd-review-body"></div>
+    <div class="rv-row"><span>✨ For what this can't judge, such as gaps in the wrong place: a prompt with this sheet, for any AI assistant. Put the sheet it gives back in the editor.</span>
+      <button class="btn btn-secondary btn-sm" id="crd-ai-show" onclick="crdAiToggle()">Show</button>
+      <button class="btn btn-secondary btn-sm" onclick="crdAiCopy()">Copy</button></div>
+    <textarea id="crd-ai-text" class="no-tr" readonly spellcheck="false" style="display:none"></textarea>
   </div>
 </div>
 
@@ -4515,7 +4520,7 @@ function renderAdminTab() {
 // 🔍 Review all sheets: a dry run over songs.json (the safe fixes and the flags, per song), then
 // Fix all writes songs.json once (confirm).
 let adminReview = null;
-const CRD_FLAG_SHORT = { tab: 'tab block', words: 'chords with words', wide: 'wide line', nochords: 'no chords', empty: 'empty' };
+const CRD_FLAG_SHORT = { tab: 'tab block', words: 'chords with words', rows: 'broken chord rows', wide: 'wide line', nochords: 'no chords', empty: 'empty' };
 function adminReviewScan() {
   const cat = adminData.cat.json?.songs || {}, rows = [];
   for (const [id, c] of Object.entries(cat)) {
@@ -4531,7 +4536,7 @@ function adminReviewScan() {
 function adminReviewHtml() {
   const r = adminReview;
   const head = `<div class="adm-sec-h">🔍 Review chord sheets <button class="btn btn-secondary btn-sm" onclick="adminReviewScan()">${r ? '↻ Scan again' : 'Scan'}</button></div>`;
-  if (!r) return `<div class="adm-sec">${head}<div class="adm-dim">Checks every sheet in songs.json (labels, header lines, spelling, spacing, tab blocks, wide lines, key). Nothing changes until you fix.</div></div>`;
+  if (!r) return `<div class="adm-sec">${head}<div class="adm-dim">Checks every sheet in songs.json (labels, header lines, spelling, spacing, tab blocks, broken chord rows, wide lines, key). Nothing changes until you fix.</div></div>`;
   const nFix = r.rows.filter(x => x.fixed).length;
   const rows = r.rows.slice(0, 200).map(x => `<div class="adm-song"><span class="adm-song-t">${esc(x.title)}<small>${esc(x.sum)}</small></span>
       <span class="adm-dim">${x.flags.map(f => esc(f.type === 'key' ? f.msg : CRD_FLAG_SHORT[f.type])).join(' · ')}</span></div>`).join('');
@@ -5446,13 +5451,69 @@ function crdChordNames(text) {
 }
 // Their roots (pitch index).
 function crdChordRoots(text) { return crdChordNames(text).map(c => noteIndex(c.match(/^[A-G][#b]?/)[0])); }
+// Chord-only rows (intro, break, ending) that cut a repeating pattern in the middle, as narrow pastes do:
+// "Em B7 B Em / B7 B Em B7 / B" is Em B7 B played again and again. Returns [{line, end, rows, pat}]: the lines and
+// the same chords in rows of whole patterns. Only when the pattern runs from the first chord and is played at least
+// twice; rows with bar lines, x2, words or a leading ! are left alone, and so is the row over a lyric.
+function crdBrokenRows(lines) {
+  const out = [], lone = {};
+  for (const [i, j] of crdPairs(lines)) {
+    const t = lines[i].trim().split(/\s+/);
+    if (j < 0 && !isForcedChordLine(lines[i]) && t.every(x => CHORD_RE.test(x))) lone[i] = t;
+  }
+  for (let i = 0; i < lines.length; i++) {
+    if (!lone[i]) continue;
+    let e = i; while (lone[e + 1]) e++;
+    const rows = []; for (let k = i; k <= e; k++) rows.push(lone[k]);
+    const seq = [].concat(...rows), start = i;
+    i = e;
+    if (rows.length < 2) continue;
+    let p = 2; while (p * 2 <= seq.length && !seq.every((c, k) => c === seq[k % p])) p++;
+    if (p * 2 > seq.length || seq.every(c => c === seq[0])) continue;
+    // Fine as it is when every turn starts a row and is split the same way ("Bm F# A E / G D Em F#7" played twice).
+    let at = 0; const starts = rows.map(r => { const a = at; at += r.length; return a; });
+    const split = t => starts.filter(a => a >= t * p && a < (t + 1) * p).map(a => a % p).join();
+    const turns = Math.floor(seq.length / p), multi = starts.every(a => a % p === 0);
+    let cut = false;
+    if (!multi) for (let t = 1; t < turns; t++) if (split(t) !== split(0)) cut = true;
+    // A last turn that goes on in the row over the next lyric can't be put right here.
+    if (!cut || (seq.length % p && crdIsChord(lines[e + 1] || ''))) continue;
+    const n = p * Math.max(1, Math.floor(Math.max(...rows.map(r => r.length)) / p)), fixed = [];
+    for (let k = 0; k < seq.length; k += n) fixed.push(seq.slice(k, k + n).join('  '));
+    out.push({ line: start, end: e, rows: fixed, pat: seq.slice(0, p).join(' ') });
+  }
+  return out;
+}
+// ✨ The prompt for what the review can't judge (Andrea, 2027-01-02): for any AI assistant, so it names none. The sheet goes at the end.
+function crdAiPrompt(text, title, artist) {
+  const name = [title, artist].map(x => String(x || '').trim()).filter(Boolean).join(' – ');
+  return `Clean up the layout of a song's chord sheet. It is plain text in a fixed-width font: chord lines sit above the lyric lines, and blank lines separate the parts of the song (intro, verse, chorus, solo, ending). Copying broke the layout. Fix only the layout.
+
+What to fix
+1. Gaps between parts. Put one blank line between two parts and none inside a part. Common faults: the blank line comes one line too late, so the first line of a verse or chorus is stuck to the part before it; the blank line before a chorus is missing; a part is cut in two. Use the meaning, the rhymes and the lines that come back to decide where each part starts. You may look up the song's structure, but never copy words or chords from elsewhere.
+2. Chord-only rows (intro, breaks, solo, ending). Each row should hold a whole phrase, usually 4 or 8 bars, or whole turns of the pattern that repeats. Join or split rows that break in the middle of a phrase, and keep every chord in the same order.
+3. Chords on the wrong side of a gap. Sometimes the last chords of a chord-only part sit at the start of the chord line over the next sung line. Move them back to the end of the chord-only part and put spaces in their place, so that the other chords stay over the same words.
+
+What to leave alone
+- Do not add, remove, rename or transpose any chord. Do not add, remove, correct or translate any word.
+- Every chord stays over the same syllable: keep the spaces in the chord lines and never use tabs.
+- A chord line stays directly above its lyric line, with no blank line between them.
+- Keep bar lines (|), repeats (x2), notes in brackets and lines starting with ! as they are.
+- Some sheets write the chords once at the top of a part. That is on purpose, so do not fill them in.
+- Do not add section labels such as Verse or Chorus.
+- If you are not sure about a change, do not make it: list it as a doubt.
+
+How to answer
+First the whole sheet in one code block. Then a short list of what you changed, your doubts, and any chord-only part that looks like a wrong copy of another one, for example a semitone higher. Do not correct that one yourself.
+${name ? '\nSong: ' + name + '\n' : ''}${String(text || '').trim() ? '\nSheet:\n```\n' + String(text).replace(/\s+$/, '') + '\n```\n' : ''}`;
+}
 function crdWordsLine(line) {
   if (!line.trim() || crdIsChord(line) || /\[/.test(line)) return false;
   const toks = line.trim().split(/\s+/);
   const n = toks.filter(t => CHORD_RE.test(tokenParts(t).core)).length;
   return toks.length >= 2 && n >= 2 && n / toks.length >= 0.5;
 }
-// Flags: {type: empty|nochords|key|tab|words|wide, line (0-based), msg, fix (has a one-tap fix)}.
+// Flags: {type: empty|nochords|key|tab|words|rows|wide, line (0-based), msg, fix (has a one-tap fix)}.
 function crdReviewFlags(text, key) {
   const t = String(text || '');
   if (!t.trim()) return [{ type: 'empty', line: 0, msg: 'Empty sheet', fix: false }];
@@ -5466,6 +5527,7 @@ function crdReviewFlags(text, key) {
     i = e;
   }
   lines.forEach((l, i) => { if (crdWordsLine(l) && !CRD_TAB_RE.test(l)) flags.push({ type: 'words', line: i, msg: `Chords with words, shown as lyrics: “${l.trim().slice(0, 40)}”`, fix: true }); });
+  for (const b of crdBrokenRows(lines)) flags.push({ type: 'rows', line: b.line, end: b.end, msg: `Chord rows cut the repeating pattern: ${b.pat}`, fix: true });
   for (const [i, j] of crdPairs(lines)) {
     const w = Math.max(lines[i].length, j < 0 ? 0 : lines[j].length);
     if (w > CRD_WIDE) flags.push({ type: 'wide', line: i, msg: `${w} characters wide, shrinks on screen: “${(j < 0 ? lines[i] : lines[j]).trim().slice(0, 30)}…”`, fix: true });
@@ -5521,6 +5583,12 @@ function crdFixFlag(text, f) {
     const l = lines[f.line], n = lines[f.line + 1];
     if (l[0] === ' ') lines[f.line] = '!' + l.slice(1);
     else { lines[f.line] = '!' + l; if (n !== undefined && n.trim() && !crdIsChord(n) && !crdIsLink(n)) lines[f.line + 1] = ' ' + n; }
+    return lines.join('\n');
+  }
+  if (f.type === 'rows') {
+    const b = crdBrokenRows(lines).find(x => x.line === f.line);
+    if (!b) return text;
+    lines.splice(b.line, b.end - b.line + 1, ...b.rows);
     return lines.join('\n');
   }
   if (f.type === 'wide') {
@@ -6919,17 +6987,42 @@ function crdEditorKeyEdited(value) {
 
 // 🔍 Review in the full editor: the safe fixes as one line, each flag with its one-tap fix. Works on the text as written (original key); nothing is transposed.
 let crdReviewFlagsNow = [];
-const CRD_FIX_LABEL = { tab: 'Remove', words: 'Add !', wide: 'Split' };
-const CRD_FLAG_ICON = { empty: '⚠', nochords: '⚠', key: '🔑', tab: '🎼', words: '❗', wide: '↔' };
+const CRD_FIX_LABEL = { tab: 'Remove', words: 'Add !', rows: 'Fix rows', wide: 'Split' };
+const CRD_FLAG_ICON = { empty: '⚠', nochords: '⚠', key: '🔑', tab: '🎼', words: '❗', rows: '🔁', wide: '↔' };
 function crdEditorSong() {
   const t = crdEditorTargetId, id = t === 'ie-crd' ? inlineEditId : t === 'sl-ie-crd' ? slEditSongId : t === 'ugl-crd' ? ugEditId : null;
   return id ? db.songs.find(s => s.id === id) : null;
 }
-function crdReviewOpen() { openModal('crd-review-modal'); renderCrdReview(); }
+function crdReviewOpen() { crdAiToggle(false); openModal('crd-review-modal'); renderCrdReview(); }
+// ✨ AI prompt: Show opens it under the flags, Copy puts it on the clipboard (always with the sheet as it is now).
+function crdAiFill() {
+  const s = crdEditorSong() || {}, el = document.getElementById('crd-ai-text');
+  const val = f => (document.getElementById(String(crdEditorTargetId).replace(/crd$/, f)) || {}).value;   // the form's own boxes, maybe not saved yet
+  el.value = crdAiPrompt(document.getElementById('crd-editor-textarea').value, val('title') || s.title, val('artist') || songArtist(s));
+  return el;
+}
+function crdAiToggle(on) {
+  const el = document.getElementById('crd-ai-text');
+  if (on === undefined) on = el.style.display === 'none';
+  if (on) crdAiFill();
+  el.style.display = on ? '' : 'none';
+  document.getElementById('crd-ai-show').textContent = on ? 'Hide' : 'Show';
+}
+function crdAiCopy() {
+  const t = crdAiFill().value, ok = () => toast('Prompt copied');
+  const old = () => {   // no clipboard access: select the text and copy the old way
+    crdAiToggle(true);
+    const el = document.getElementById('crd-ai-text'); el.focus(); el.setSelectionRange(0, t.length);
+    let done = false; try { done = document.execCommand('copy'); } catch {}
+    if (done) ok(); else toast('Can’t copy — long-press the text and Copy');
+  };
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(ok, old); else old();
+}
 function crdReviewSet(t) {
   document.getElementById('crd-editor-textarea').value = t;
   if (crdEditorPreviewing) setCrdEditorPreviewing(true);
   renderCrdReview();
+  if (document.getElementById('crd-ai-text').style.display !== 'none') crdAiFill();
 }
 function renderCrdReview() {
   const text = document.getElementById('crd-editor-textarea').value, key = crdEditorSheetKey();
@@ -9248,7 +9341,7 @@ const I18N_IT = /*I18N-DICT-START*/{
 "Smaller text": "Testo più piccolo",
 "Larger text": "Testo più grande",
 "Show / hide the toolbar": "Mostra / nascondi la barra strumenti",
-"Check the sheet: labels, header lines, spelling, spacing, tab blocks, wide lines, key": "Controlla lo spartito: etichette, intestazioni, grafia, spazi, blocchi tab, righe larghe, tonalità",
+"Check the sheet: labels, header lines, spelling, spacing, tab blocks, broken chord rows, wide lines, key": "Controlla lo spartito: etichette, intestazioni, grafia, spazi, blocchi tab, righe di accordi spezzate, righe larghe, tonalità",
 "Preview how this will look in the reader": "Anteprima di come apparirà nel lettore",
 "Paste or type a chord/lyric sheet…": "Incolla o scrivi uno spartito accordi/testo…",
 "Copy the chords in the chords app, then tap this": "Copia gli accordi nell'app degli accordi, poi tocca qui",
@@ -9538,7 +9631,7 @@ const I18N_IT = /*I18N-DICT-START*/{
 "Only songs no band plays or hidden everywhere": "Solo canzoni che nessuna band suona o nascoste ovunque",
 "All songs": "Tutte le canzoni",
 "🔍 Review chord sheets": "🔍 Controlla spartiti",
-"Checks every sheet in songs.json (labels, header lines, spelling, spacing, tab blocks, wide lines, key). Nothing changes until you fix.": "Controlla ogni spartito in songs.json (etichette, intestazioni, grafia, spazi, blocchi tab, righe larghe, tonalità). Nulla cambia finché non correggi.",
+"Checks every sheet in songs.json (labels, header lines, spelling, spacing, tab blocks, broken chord rows, wide lines, key). Nothing changes until you fix.": "Controlla ogni spartito in songs.json (etichette, intestazioni, grafia, spazi, blocchi tab, righe di accordi spezzate, righe larghe, tonalità). Nulla cambia finché non correggi.",
 "songs with something to fix or check · {} can be tidied": "canzoni con qualcosa da correggere o controllare · {} sistemabili",
 "Fix all only makes the safe fixes. Flagged lines are fixed per song: ✎ → ⤢ Full editor → 🔍 Review.": "Correggi tutto fa solo le correzioni sicure. Le righe segnalate si correggono canzone per canzone: ✎ → ⤢ Editor completo → 🔍 Controlla.",
 "played as →": "suonata come →",
@@ -10212,6 +10305,14 @@ const I18N_IT = /*I18N-DICT-START*/{
 "{#} characters wide, shrinks on screen: “{}”": "Larga {} caratteri, si rimpicciolisce sullo schermo: “{}”",
 "May not be in {}: starts on {}, ends on {}, mostly {}": "Forse non è in {}: inizia con {}, finisce con {}, soprattutto {}",
 "Split": "Dividi",
+"Chord rows cut the repeating pattern: {}": "Le righe di accordi spezzano il giro: {}",
+"Fix rows": "Sistema righe",
+"Show": "Mostra",
+"Hide": "Nascondi",
+"broken chord rows": "righe di accordi spezzate",
+"✨ For what this can't judge, such as gaps in the wrong place: a prompt with this sheet, for any AI assistant. Put the sheet it gives back in the editor.": "✨ Per quello che qui non si può giudicare, come gli spazi nel posto sbagliato: un prompt con questo spartito, per qualsiasi assistente AI. Metti nell'editor lo spartito che ti restituisce.",
+"Prompt copied": "Prompt copiato",
+"Can’t copy — long-press the text and Copy": "Non riesco a copiare — tieni premuto sul testo e Copia",
 "Chords pasted — {}": "Accordi incollati — {}",
 "capo {#} from the sheet": "capo {} dallo spartito",
 "No guitar shape found": "Nessuna posizione trovata per chitarra",
@@ -11692,7 +11793,7 @@ async function fbBackupPush(cfg, quiet) {
 // ─────────────────────────────────────────
 // App build stamp (Italian time), shown at the bottom of the header ⋯ menu so a reload can be
 // checked against the latest deploy. Bump it in every commit that changes the app.
-const APP_BUILD = '2027-01-02 14:12';
+const APP_BUILD = '2027-01-02 14:45';
 document.getElementById('app-build').textContent = 'Build ' + APP_BUILD;
 
 const UG_TYPES = ['ukulele-chords','bass-tabs','drum-tabs','power-tab','chords','tabs','tab','official','pro'];
@@ -15845,7 +15946,7 @@ boot();
 <script>
 // Old Safari (iOS 12/13) can't parse the script above (`?.`, `??`), so nothing in it ran:
 // load the converted copy instead. tools/build-legacy.mjs makes it and sets v (its hash).
-if (typeof boot !== 'function') document.write('<script src="legacy.js?v=2b902f49ca"><\/script>');
+if (typeof boot !== 'function') document.write('<script src="legacy.js?v=4e0225dfae"><\/script>');
 </script>
 
 <div id="print-area"></div>

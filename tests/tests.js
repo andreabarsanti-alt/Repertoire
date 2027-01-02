@@ -487,6 +487,26 @@ const TESTS = {
     eq(types('C  D  G\nla\nEm  G\nla'), [], 'in G');
     eq(app.crdReviewFlags('F  Bb  C\nla\nC  F\nla', 'Dm').length, 0, 'relative major counts');
   },
+  'reviewer: chord rows that cut a repeating pattern'(app, eq) {
+    const fix = t => { const f = app.crdReviewFlags(t, 'Em').filter(x => x.type === 'rows'); return f.length ? app.crdFixFlag(t, f[0]) : null; };
+    eq(fix('Em Bsus4 B Em\nBsus4 B Em Bsus4\nB Em Bsus4\nB\n\nEm\nla'), 'Em  Bsus4  B\nEm  Bsus4  B\nEm  Bsus4  B\nEm  Bsus4  B\n\nEm\nla', 'whole patterns');
+    eq(fix('D A Bm G\nD A Bm\nG'), 'D  A  Bm  G\nD  A  Bm  G', 'last chord on its own');
+    eq(fix('A E F#m D A E F#m D\nA E F#m D A E\nF#m D'), 'A  E  F#m  D  A  E  F#m  D\nA  E  F#m  D  A  E  F#m  D', 'two patterns a row stay two');
+    eq(fix('E D A E\nD A E D\nA E'), 'E  D  A\nE  D  A\nE  D  A\nE', 'a last turn cut short');
+    eq(fix('G D Am\nG D Am'), null, 'whole rows');
+    eq(fix('G Am7 G Am7\nG'), null, 'rows start with the pattern');
+    eq(fix('Bm F# A E\nG D Em F#7\nBm F# A E\nG D Em F#7'), null, 'every turn split the same way');
+    eq(fix('Am D Fmaj7\nG'), null, 'played once: can\'t tell');
+    eq(fix('Em B A Em\nB A Em B\nA Em B\nla la la'), null, 'the row over a lyric is not touched');
+    eq(fix('E | A | B | E\nA | B | E | A\nB'), null, 'bar lines');
+    eq(fix('!Em B A Em\nB A Em B\nA'), null, 'a ! line');
+  },
+  'reviewer: AI prompt'(app, eq) {
+    const p = app.crdAiPrompt('G  C\nla\n\n', 'One', 'U2');
+    eq(p.endsWith('\nSong: One – U2\n\nSheet:\n```\nG  C\nla\n```\n'), true, 'song and sheet at the end');
+    eq(/claude|chatgpt|gemini|copilot/i.test(p), false, 'names no assistant');
+    eq(/Sheet:|Song:/.test(app.crdAiPrompt('', '', '')), false, 'nothing to add');
+  },
   'reviewer: wide pairs split, chords stay over their words'(app, eq) {
     const c = 'G              C                 D              G', l = 'Hello darkness my old friend I have come to talk with you again';
     const f = app.crdReviewFlags(c + '\n' + l, 'G');
