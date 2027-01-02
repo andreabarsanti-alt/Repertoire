@@ -17,9 +17,9 @@ This file holds the current state and the rules. **How each part works is in `do
 
 ## Current state (2026-12-31)
 
-- **Version 3.4.0** (tag `v3.4.0`, 2026-12-31). `main` = the live app.
-- **History restarted** (Andrea, 2027-01-02): this repo's history is a single commit from that day on; the older history is a private backup in the project files (`history-cleanup/`). Never push or merge from a clone made before it: that would make the old history public again.
-- **No `dev` any more** (Andrea, 2026-12-23): the `dev` branch (tag `archive/dev`) and the `dev/` test page were removed. The app's test-copy code (`IS_DEV_COPY`, `DATA_NS`) is still there but only switches on at a `/dev/` address.
+- **Version 3.4.0** (2026-12-31). `main` = the live app.
+- **History restarted** (Andrea, 2027-01-02): this repo's history is a single commit from that day on; the older history is a private backup in the project files (`history-cleanup/`). The old tags and releases went with it. Never push or merge from a clone made before it: that would make the old history public again.
+- **No `dev` any more** (Andrea, 2026-12-23): the `dev` branch and the `dev/` test page were removed. The app's test-copy code (`IS_DEV_COPY`, `DATA_NS`) is still there but only switches on at a `/dev/` address.
 - **Repos**: the app is `andreabarsanti-alt/Repertoire` (public, Pages from `main`). The data is private: `repertoire-bands/Repertoire-data`, branch `data` (`songs.json`, `band_<band>.json`, live snapshots, Firebase backups). Each person's own files (`user_<band>_<login>.json`, `mine_<login>.json`, `proposals/<band>/…`) are in `repertoire-bands/Repertoire-personal`, branch `user/<login>`. People sign in with one email and password (Firebase); the app then uses one shared GitHub token kept in Firebase `secrets/github`. Lead or mate is applied by the app. People not switched yet use their own token.
 - **Firebase** (project `two-of-us-live`, Realtime Database): `admins`, `members/<band>/<uid>`, `people/<uid>`, `users/<uid>`, `secrets/github`, `secrets/accounts`, `gigs/<band>`, `follow/<band>` (📡 any member leads, one at a time), `gfollow/<live|next>` (🌍 Global lead, anyone signed in). The rules are in `FIREBASE_SETUP.md`; Andrea pastes them in the console (a token can't publish them). Andrea is the admin.
 - **Bands**: `two_of_us`, `loose_ends`, `loose_ends_acoustic`.

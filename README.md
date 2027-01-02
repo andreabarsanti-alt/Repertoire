@@ -2,7 +2,7 @@
 
 A single-page web app for managing a musical repertoire — built to run on an iPad via GitHub Pages, with no backend or build step required. Export and Import live behind the header's `⋯` button. Also usable on a phone: under 600px wide, the header folds all its less-used controls behind `⋯`.
 
-**Version 3.4.0** (2026-12-31, tag `v3.4.0`): one email and password per person, changes to a song approved by the admin, anyone can lead, Translation screen, texts before setlist sections, 🔍 Keys and 🎸 Chord links. **3.3.0** (2026-12-28): one ↻ Sync and the Local tab, bulk tags and artists, song durations and auto-scroll timed from them, next song with the pedal, Requests and Encore sections, Lead with scroll, Ready per band, old iPads. **3.2.0** (2026-12-06): Live and Gigs tabs split, guest mode and Global lead, compact iPad layout. **3.1.0** (2026-12-05): ✓ Ready, Harp box, chord sheet reviewer, daily update check. **3.0.0** (2026-12-01): bandmates — roles, your own data, My songs, proposals, Follow lead, setlist copy/move.
+**Version 3.4.0** (2026-12-31): one email and password per person, changes to a song approved by the admin, anyone can lead, Translation screen, texts before setlist sections, 🔍 Keys and 🎸 Chord links. **3.3.0** (2026-12-28): one ↻ Sync and the Local tab, bulk tags and artists, song durations and auto-scroll timed from them, next song with the pedal, Requests and Encore sections, Lead with scroll, Ready per band, old iPads. **3.2.0** (2026-12-06): Live and Gigs tabs split, guest mode and Global lead, compact iPad layout. **3.1.0** (2026-12-05): ✓ Ready, Harp box, chord sheet reviewer, daily update check. **3.0.0** (2026-12-01): bandmates — roles, your own data, My songs, proposals, Follow lead, setlist copy/move.
 
 ## Features
 
